@@ -10,6 +10,10 @@ const STRIPE_HEIGHT = 44;
 const MAX_TILT = 24;
 const TITLE_TOP = 0.07;
 const TITLE_HEIGHT = 780;
+const GAMES = [
+  { name: 'Kółko i krzyżyk', scene: 'ticTacToeLevel' },
+  { name: 'Snake', scene: 'snake' },
+];
 
 /** Ekran tytułowy z wyborem gry. */
 export class TitleScene extends Phaser.Scene {
@@ -82,14 +86,18 @@ export class TitleScene extends Phaser.Scene {
         .setShadow(11, 11, COLORS.titleShadow, 0);
     });
 
-    addButton(this, {
-      x: width / 2,
-      y: top + 690,
-      width: 760,
-      height: 150,
-      label: 'Kółko i krzyżyk',
-      highlighted: true,
-      onPress: () => this.scene.start('ticTacToeLevel'),
+    // Puste dane są potrzebne, bo bez nich Phaser oddaje ekranowi gry dane z poprzedniej partii.
+    GAMES.forEach(({ name, scene }, i) => {
+      addButton(this, {
+        x: width / 2 + (i - (GAMES.length - 1) / 2) * 500,
+        y: top + 690,
+        width: 475,
+        height: 150,
+        label: name,
+        highlighted: true,
+        fontSize: 68,
+        onPress: () => this.scene.start(scene, {}),
+      });
     });
   }
 

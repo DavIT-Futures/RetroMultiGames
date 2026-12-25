@@ -10,11 +10,13 @@ interface ButtonOptions {
   /** Mniejszy napis pod etykietą. */
   details?: string;
   highlighted?: boolean;
+  fontSize?: number;
   onPress: () => void;
 }
 
 export function addButton(scene: Phaser.Scene, options: ButtonOptions): void {
   const { x, y, width, height = 124, label, details, highlighted = false, onPress } = options;
+  const { fontSize = highlighted || details ? 76 : 64 } = options;
   const border = 8;
   const background = scene.add
     .graphics()
@@ -30,7 +32,7 @@ export function addButton(scene: Phaser.Scene, options: ButtonOptions): void {
   const text = scene.add
     .text(0, details ? -34 : 0, label, {
       fontFamily: TEXT_FONT,
-      fontSize: highlighted || details ? 76 : 64,
+      fontSize,
       color: highlighted ? COLORS.textOnAccent : COLORS.text,
     })
     .setOrigin(0.5);

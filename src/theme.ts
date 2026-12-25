@@ -17,4 +17,6 @@ export const COLORS = {
   boardLine: 0x8d8375,
   playerMark: 0xf0452f,
   computerMark: 0x5cc4b4,
+  snake: 0x9dc13c,
+  snakePattern: 0x5f7d22,
 };

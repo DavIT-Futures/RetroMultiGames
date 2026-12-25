@@ -77,7 +77,7 @@ section { max-width: 40rem; margin-top: 3rem; }
 h2 { margin: 0 0 1rem; font-size: 1.25rem; line-height: 1.5; color: #ffb000; }
 h3 { margin: 0 0 0.5rem; font-size: 1.75rem; }
 main p { margin: 0; }
-main .note { margin-top: 1rem; }
+main .note, main p + p { margin-top: 1rem; }
 ul + h3 { margin-top: 1.5rem; }
 ol, ul { margin: 0; padding-left: 1.4rem; }
 li + li { margin-top: 0.4rem; }
