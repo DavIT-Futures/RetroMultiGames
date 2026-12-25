@@ -1,6 +1,6 @@
 # Retro Multi Games
 
-Kilka prostych gier retro w jednej aplikacji. Na razie są cztery: kółko i krzyżyk oraz gomoku (pięć w rzędzie) z komputerem na czterech poziomach trudności, klasyczny Snake i Kret, czyli ucieczka przed łasicami w losowanych tunelach.
+Kilka prostych gier retro w jednej aplikacji. Na razie jest ich pięć: kółko i krzyżyk oraz gomoku (pięć w rzędzie) z komputerem na czterech poziomach trudności, klasyczny Snake, Kret, czyli ucieczka przed łasicami w losowanych tunelach, oraz Klocki, czyli układanie spadających klocków w pełne rzędy.
 
 - **Strona projektu:** https://rmg.davit.com.pl/
 - **Aplikacja na Androida:** [najnowszy plik APK](https://github.com/DavIT-Futures/RetroMultiGames/releases/latest/download/RetroMultiGames.apk)
@@ -25,6 +25,7 @@ npm run dev
 - `src/levels.ts`, `src/scores.ts` i `src/marks.ts`: poziomy, wyniki i znaki wspólne dla obu tych gier.
 - `src/snake/`: zasady Snake'a.
 - `src/mole/`: Kret: losowanie tuneli, zasady i rysunki postaci.
+- `src/blocks/`: zasady Klocków.
 - `src/records.ts`: zapis rekordów w grach na punkty.
 - `src/controls.ts` i `src/grid.ts`: sterowanie przesunięciem palca i kierunki na planszy.
 - `src/ui.ts`: wspólne przyciski i linie starego telewizora.

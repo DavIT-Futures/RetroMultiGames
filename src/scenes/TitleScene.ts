@@ -14,6 +14,7 @@ const GAMES = [
   { name: 'Snake', scene: 'snake' },
   { name: 'Kret', scene: 'mole' },
   { name: 'Gomoku', scene: 'gomokuLevel' },
+  { name: 'Klocki', scene: 'blocks' },
 ];
 const GAMES_IN_ROW = 2;
 const GAME_ROW_HEIGHT = 175;

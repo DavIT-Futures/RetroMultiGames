@@ -1,6 +1,7 @@
 import '@fontsource/press-start-2p/400.css';
 import '@fontsource/vt323/400.css';
 import * as Phaser from 'phaser';
+import { BlocksScene } from './scenes/BlocksScene';
 import { GomokuScene } from './scenes/GomokuScene';
 import { LevelScene } from './scenes/LevelScene';
 import { MoleScene } from './scenes/MoleScene';
@@ -25,6 +26,7 @@ function start(): void {
       MoleScene,
       new LevelScene('gomoku', ['Gomoku'], 'Ułóż pięć w rzędzie'),
       GomokuScene,
+      BlocksScene,
     ],
   });
   watchForUpdates((update) => game.registry.set('update', update));

@@ -1,5 +1,5 @@
 /** Rekordy gier na punkty, każda gra pod własnym kluczem. */
-type ScoredGame = 'snake' | 'mole';
+type ScoredGame = 'snake' | 'mole' | 'blocks';
 
 const key = (game: ScoredGame) => `retromultigames.${game}`;
 
