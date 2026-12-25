@@ -1,9 +1,11 @@
 import * as Phaser from 'phaser';
+import { levelName, type Level } from '../levels';
+import { drawMark } from '../marks';
+import { addResult, loadScore } from '../scores';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
-import { chooseMove, LEVELS, type Level } from '../ticTacToe/computer';
-import { addResult, loadScore } from '../ticTacToe/records';
+import { chooseMove } from '../ticTacToe/computer';
 import { emptyBoard, freeCells, opponentOf, placeMark, winningCells, type Board, type Mark } from '../ticTacToe/rules';
-import { addButton, addScanlines, onResize } from '../ui';
+import { addButton, addLevelScore, addScanlines, onResize } from '../ui';
 
 const PLAYER: Mark = 'X';
 const COMPUTER: Mark = 'O';
@@ -12,36 +14,6 @@ const LINE = 16;
 const THINKING_MS = 600;
 
 const MARK_PIXEL = 22;
-const MARKS: Record<Mark, { color: number; rows: string[] }> = {
-  X: {
-    color: COLORS.playerMark,
-    rows: [
-      '##.....##',
-      '###...###',
-      '.###.###.',
-      '..#####..',
-      '...###...',
-      '..#####..',
-      '.###.###.',
-      '###...###',
-      '##.....##',
-    ],
-  },
-  O: {
-    color: COLORS.computerMark,
-    rows: [
-      '..#####..',
-      '.#######.',
-      '###...###',
-      '##.....##',
-      '##.....##',
-      '##.....##',
-      '###...###',
-      '.#######.',
-      '..#####..',
-    ],
-  },
-};
 
 interface Round {
   level: Level;
@@ -71,7 +43,7 @@ export class TicTacToeScene extends Phaser.Scene {
 
   create(): void {
     this.addHeader();
-    this.addScore();
+    addLevelScore(this, 305 + this.spare() * 0.25, loadScore('ticTacToe', this.round.level));
     this.addBoard();
     this.addSpeech();
     this.addFooter();
@@ -99,7 +71,7 @@ export class TicTacToeScene extends Phaser.Scene {
     this.round = { ...this.round, board: placeMark(board, cell, turn), turn: opponentOf(turn) };
     if (this.isOver()) {
       const winner = this.winner();
-      addResult(level, winner === PLAYER ? 'wins' : winner === COMPUTER ? 'losses' : 'draws');
+      addResult('ticTacToe', level, winner === PLAYER ? 'wins' : winner === COMPUTER ? 'losses' : 'draws');
     }
     this.scene.restart(this.round);
   }
@@ -116,26 +88,9 @@ export class TicTacToeScene extends Phaser.Scene {
       .text(x, y, 'Kółko i krzyżyk', { fontFamily: TITLE_FONT, fontSize: 64, color: COLORS.title })
       .setOrigin(0.5, 0)
       .setShadow(4, 4, COLORS.titleShadow, 0);
-    const { name } = LEVELS.find(({ id }) => id === this.round.level)!;
     this.add
-      .text(x, y + 90, `Poziom: ${name}`, { fontFamily: TEXT_FONT, fontSize: 64, color: COLORS.accent })
+      .text(x, y + 90, `Poziom: ${levelName(this.round.level)}`, { fontFamily: TEXT_FONT, fontSize: 64, color: COLORS.accent })
       .setOrigin(0.5, 0);
-  }
-
-  private addScore(): void {
-    const { wins, draws, losses } = loadScore(this.round.level);
-    const y = 305 + this.spare() * 0.25;
-    const columns: [string, number, number][] = [
-      ['Ty', wins, COLORS.playerMark],
-      ['Remisy', draws, COLORS.stripes[4]!],
-      ['Komputer', losses, COLORS.computerMark],
-    ];
-    columns.forEach(([label, value, color], i) => {
-      const x = this.scale.width / 2 + (i - 1) * 320;
-      const css = Phaser.Display.Color.IntegerToColor(color).rgba;
-      this.add.text(x, y, label, { fontFamily: TEXT_FONT, fontSize: 56, color: css }).setOrigin(0.5, 0);
-      this.add.text(x, y + 62, `${value}`, { fontFamily: TITLE_FONT, fontSize: 56, color: css }).setOrigin(0.5, 0);
-    });
   }
 
   private addBoard(): void {
@@ -174,16 +129,8 @@ export class TicTacToeScene extends Phaser.Scene {
   }
 
   private addMark(x: number, y: number, mark: Mark): Phaser.GameObjects.Graphics {
-    const { color, rows } = MARKS[mark];
-    const graphics = this.add.graphics({ x, y }).fillStyle(color);
-    const offset = (-rows.length * MARK_PIXEL) / 2;
-    rows.forEach((row, r) =>
-      [...row].forEach((pixel, c) => {
-        if (pixel === '#') {
-          graphics.fillRect(offset + c * MARK_PIXEL, offset + r * MARK_PIXEL, MARK_PIXEL, MARK_PIXEL);
-        }
-      }),
-    );
+    const graphics = this.add.graphics({ x, y });
+    drawMark(graphics, 0, 0, mark, MARK_PIXEL);
     return graphics;
   }
 

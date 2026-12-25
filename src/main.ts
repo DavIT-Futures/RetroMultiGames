@@ -1,9 +1,10 @@
 import '@fontsource/press-start-2p/400.css';
 import '@fontsource/vt323/400.css';
 import * as Phaser from 'phaser';
+import { GomokuScene } from './scenes/GomokuScene';
+import { LevelScene } from './scenes/LevelScene';
 import { MoleScene } from './scenes/MoleScene';
 import { SnakeScene } from './scenes/SnakeScene';
-import { TicTacToeLevelScene } from './scenes/TicTacToeLevelScene';
 import { TicTacToeScene } from './scenes/TicTacToeScene';
 import { TitleScene } from './scenes/TitleScene';
 import { TEXT_FONT, TITLE_FONT } from './theme';
@@ -16,7 +17,15 @@ function start(): void {
     backgroundColor: '#16120f',
     // Logiczny rozmiar ekranu. EXPAND dodaje miejsce na wyższych i szerszych ekranach zamiast pasów po bokach.
     scale: { mode: Phaser.Scale.EXPAND, width: 1080, height: 1920 },
-    scene: [TitleScene, TicTacToeLevelScene, TicTacToeScene, SnakeScene, MoleScene],
+    scene: [
+      TitleScene,
+      new LevelScene('ticTacToe', ['Kółko', 'i krzyżyk']),
+      TicTacToeScene,
+      SnakeScene,
+      MoleScene,
+      new LevelScene('gomoku', ['Gomoku'], 'Ułóż pięć w rzędzie'),
+      GomokuScene,
+    ],
   });
   watchForUpdates((update) => game.registry.set('update', update));
 }

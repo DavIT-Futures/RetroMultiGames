@@ -1,13 +1,5 @@
+import type { Level } from '../levels';
 import { freeCells, opponentOf, placeMark, winningCells, type Board, type Mark } from './rules';
-
-export const LEVELS = [
-  { id: 'easy', name: 'Łatwy' },
-  { id: 'medium', name: 'Średni' },
-  { id: 'hard', name: 'Trudny' },
-  { id: 'master', name: 'Mistrz' },
-] as const;
-
-export type Level = (typeof LEVELS)[number]['id'];
 
 /** Jak często komputer na średnim poziomie zauważa, że trzeba zablokować gracza. */
 const MEDIUM_BLOCK_CHANCE = 0.6;

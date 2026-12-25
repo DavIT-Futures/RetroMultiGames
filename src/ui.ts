@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
-import { COLORS, TEXT_FONT } from './theme';
+import type { Score } from './scores';
+import { COLORS, TEXT_FONT, TITLE_FONT } from './theme';
 
 interface ButtonOptions {
   x: number;
@@ -50,6 +51,21 @@ export function addButton(scene: Phaser.Scene, options: ButtonOptions): void {
     if (button.scale === 1) return;
     button.setScale(1);
     onPress();
+  });
+}
+
+/** Wygrane, remisy i porażki z komputerem, każde w kolorze swojej strony. */
+export function addLevelScore(scene: Phaser.Scene, y: number, { wins, draws, losses }: Score): void {
+  const columns: [string, number, number][] = [
+    ['Ty', wins, COLORS.playerMark],
+    ['Remisy', draws, COLORS.stripes[4]!],
+    ['Komputer', losses, COLORS.computerMark],
+  ];
+  columns.forEach(([label, value, color], i) => {
+    const x = scene.scale.width / 2 + (i - 1) * 320;
+    const css = Phaser.Display.Color.IntegerToColor(color).rgba;
+    scene.add.text(x, y, label, { fontFamily: TEXT_FONT, fontSize: 56, color: css }).setOrigin(0.5, 0);
+    scene.add.text(x, y + 62, `${value}`, { fontFamily: TITLE_FONT, fontSize: 56, color: css }).setOrigin(0.5, 0);
   });
 }
 

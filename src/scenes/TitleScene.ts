@@ -13,6 +13,7 @@ const GAMES = [
   { name: 'Kółko i krzyżyk', scene: 'ticTacToeLevel' },
   { name: 'Snake', scene: 'snake' },
   { name: 'Kret', scene: 'mole' },
+  { name: 'Gomoku', scene: 'gomokuLevel' },
 ];
 const GAMES_IN_ROW = 2;
 const GAME_ROW_HEIGHT = 175;
