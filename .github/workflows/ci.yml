@@ -53,6 +53,10 @@ jobs:
             exit 1
           fi
           base64 --decode --ignore-garbage <<< "$ANDROID_KEYSTORE" > "$RUNNER_TEMP/retromultigames.p12"
+          if ! keytool -list -keystore "$RUNNER_TEMP/retromultigames.p12" -storepass retromultigames -alias retromultigames > /dev/null; then
+            echo "::error::Sekret ANDROID_KEYSTORE ma złą treść ($(stat -c %s "$RUNNER_TEMP/retromultigames.p12") bajtów zamiast 4298). Wklej jeszcze raz cały plik ANDROID_KEYSTORE.txt."
+            exit 1
+          fi
           echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/retromultigames.p12" >> "$GITHUB_ENV"
       - run: ./gradlew assembleRelease
         working-directory: android

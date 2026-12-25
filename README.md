@@ -2,8 +2,8 @@
 
 Kilka prostych gier retro w jednej aplikacji. Na razie jest ekran tytułowy, bez żadnej gry.
 
-- **Strona projektu:** https://davit-futures.github.io/retromultigames/
-- **Aplikacja na Androida:** [najnowszy plik APK](https://github.com/DavIT-Futures/retromultigames/releases/latest/download/RetroMultiGames.apk)
+- **Strona projektu:** https://davit-futures.github.io/RetroMultiGames/
+- **Aplikacja na Androida:** [najnowszy plik APK](https://github.com/DavIT-Futures/RetroMultiGames/releases/latest/download/RetroMultiGames.apk)
 - **Wydawca:** [DavIT Futures](https://davit.com.pl)
 
 ## Uruchomienie na komputerze
