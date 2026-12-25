@@ -1,0 +1,94 @@
+@font-face {
+  font-family: 'Press Start 2P';
+  font-weight: 400;
+  font-display: swap;
+  src: url('fonts/press-start-2p-latin-ext-400-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+1E00-1E9F, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Press Start 2P';
+  font-weight: 400;
+  font-display: swap;
+  src: url('fonts/press-start-2p-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+2000-206F, U+20AC;
+}
+@font-face {
+  font-family: 'VT323';
+  font-weight: 400;
+  font-display: swap;
+  src: url('fonts/vt323-latin-ext-400-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+1E00-1E9F, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'VT323';
+  font-weight: 400;
+  font-display: swap;
+  src: url('fonts/vt323-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+2000-206F, U+20AC;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #16120f;
+  color: #e6dac0;
+  font: 1.125rem/1.6 system-ui, 'Segoe UI', Roboto, sans-serif;
+}
+
+.wrap { max-width: 60rem; margin: 0 auto; padding: 0 1.5rem; }
+
+h1, h2 { font-family: 'Press Start 2P', monospace; font-weight: 400; }
+h3, .lead, .version, .button { font-family: VT323, monospace; font-weight: 400; line-height: 1.2; }
+
+a { color: #ffb000; }
+a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+/* Pasy jak na obudowach konsol z lat 70. */
+.hero {
+  background: linear-gradient(
+      #8f1c14 0 20%, #d8321f 20% 40%, #f07a1c 40% 60%, #ffb000 60% 80%, #f1e3c2 80%
+    ) 0 100% / 100% 6rem no-repeat #0d0a08;
+}
+.hero .wrap { display: flex; align-items: flex-end; justify-content: space-between; gap: 2rem; padding-top: 4rem; }
+.intro { padding-bottom: 9rem; }
+.mascot { width: 19rem; height: auto; margin-bottom: 2rem; flex-shrink: 0; image-rendering: pixelated; }
+
+h1 { margin: 0; font-size: clamp(2.75rem, 9vw, 4.5rem); line-height: 1.2; color: #f1e3c2; text-shadow: 0.0625em 0.0625em #8f1c14; }
+h1 span { display: block; }
+.lead { margin: 1.5rem 0 1.75rem; font-size: 1.75rem; color: #ffb000; }
+.version { margin: 1rem 0 0; font-size: 1.4rem; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 1rem; }
+.button {
+  padding: 0.8rem 1.25rem;
+  border: 4px solid #ffb000;
+  background: #2b2521;
+  color: #f1e3c2;
+  font-size: 1.6rem;
+  text-align: center;
+  text-decoration: none;
+}
+.button.primary { background: #ffb000; color: #16120f; }
+.button:hover { filter: brightness(1.1); }
+
+main.wrap { padding-bottom: 3rem; }
+section { max-width: 40rem; margin-top: 3rem; }
+h2 { margin: 0 0 1rem; font-size: 1.25rem; line-height: 1.5; color: #ffb000; }
+h3 { margin: 0 0 0.5rem; font-size: 1.75rem; }
+main p { margin: 0; }
+main .note { margin-top: 1rem; }
+ul + h3 { margin-top: 1.5rem; }
+ol, ul { margin: 0; padding-left: 1.4rem; }
+li + li { margin-top: 0.4rem; }
+
+footer { background: #0d0a08; }
+footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 2rem; padding-top: 1.5rem; padding-bottom: 1.5rem; }
+footer p { margin: 0; }
+
+@media (max-width: 45rem) {
+  .hero .wrap { flex-direction: column; align-items: center; gap: 1.5rem; padding-top: 3rem; text-align: center; }
+  .intro { padding-bottom: 0; }
+  .actions { flex-direction: column; }
+  .mascot { width: 14rem; }
+}

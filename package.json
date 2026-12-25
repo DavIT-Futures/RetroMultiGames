@@ -1,0 +1,28 @@
+{
+  "name": "retromultigames",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "site": "npm run build && node scripts/build-site.mjs",
+    "android": "npm run build && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capawesome/capacitor-live-update": "^9.1.0",
+    "@fontsource/press-start-2p": "^6.0.0",
+    "@fontsource/vt323": "^6.0.0",
+    "phaser": "^4.3.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "nativeVersion": 1
+}

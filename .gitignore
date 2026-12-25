@@ -1,0 +1,11 @@
+node_modules
+dist
+pages
+*.log
+.DS_Store
+
+# Klucz do podpisywania APK nigdy nie trafia do repo.
+*.p12
+*.jks
+*.keystore
+ANDROID_KEYSTORE*

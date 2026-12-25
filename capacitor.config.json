@@ -1,0 +1,16 @@
+{
+  "appId": "pl.com.davit.retromultigames",
+  "appName": "Retro Multi Games",
+  "webDir": "dist",
+  "backgroundColor": "#16120f",
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    },
+    "LiveUpdate": {
+      "readyTimeout": 15000,
+      "autoBlockRolledBackBundles": true,
+      "autoDeleteBundles": true
+    }
+  }
+}

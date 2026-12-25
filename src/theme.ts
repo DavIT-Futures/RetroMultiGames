@@ -1,0 +1,16 @@
+/** Pikselowa czcionka do dużych napisów. Najostrzejsza w rozmiarach podzielnych przez 8. */
+export const TITLE_FONT = '"Press Start 2P", monospace';
+/** Czcionka starego terminala do reszty tekstu. */
+export const TEXT_FONT = 'VT323, monospace';
+
+export const COLORS = {
+  background: 0x16120f,
+  floor: 0x0d0a08,
+  stripes: [0x8f1c14, 0xd8321f, 0xf07a1c, 0xffb000, 0xf1e3c2],
+  button: 0x2b2521,
+  buttonBorder: 0xffb000,
+  title: '#f1e3c2',
+  titleShadow: '#8f1c14',
+  accent: '#ffb000',
+  text: '#f1e3c2',
+};
