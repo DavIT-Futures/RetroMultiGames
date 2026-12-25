@@ -2,15 +2,16 @@ import * as Phaser from 'phaser';
 import { version } from '../../package.json';
 import { PROJECT_URL, PUBLISHER_URL } from '../links';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
+import { addButton, addScanlines, onResize } from '../ui';
 import { confirmStarted, type Update } from '../updates';
 
 const FLOOR_HEIGHT = 430;
 const STRIPE_HEIGHT = 44;
 const MAX_TILT = 24;
 const TITLE_TOP = 0.07;
-const TITLE_HEIGHT = 720;
+const TITLE_HEIGHT = 780;
 
-/** Ekran tytułowy. Tu pojawi się wybór gier. */
+/** Ekran tytułowy z wyborem gry. */
 export class TitleScene extends Phaser.Scene {
   constructor() {
     super('title');
@@ -25,15 +26,13 @@ export class TitleScene extends Phaser.Scene {
     this.addTitle();
     this.addMascot();
     this.addFooter();
-    this.addScanlines();
+    addScanlines(this);
 
-    // Po obróceniu lub zmianie rozmiaru okna układamy ekran od nowa.
     const relayout = () => this.scene.restart();
-    this.scale.on(Phaser.Scale.Events.RESIZE, relayout);
+    onResize(this, relayout);
     this.registry.events.on('setdata', relayout);
     this.registry.events.on('changedata-update', relayout);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.scale.off(Phaser.Scale.Events.RESIZE, relayout);
       this.registry.events.off('setdata', relayout);
       this.registry.events.off('changedata-update', relayout);
     });
@@ -83,15 +82,15 @@ export class TitleScene extends Phaser.Scene {
         .setShadow(11, 11, COLORS.titleShadow, 0);
     });
 
-    const soon = this.add
-      .text(width / 2, top + 625, 'Pierwsza gra wkrótce', {
-        fontFamily: TEXT_FONT,
-        fontSize: 80,
-        color: COLORS.accent,
-      })
-      .setOrigin(0.5, 0);
-    // Miga skokowo, jak napis na automacie.
-    this.time.addEvent({ delay: 800, loop: true, callback: () => soon.setVisible(!soon.visible) });
+    addButton(this, {
+      x: width / 2,
+      y: top + 690,
+      width: 760,
+      height: 150,
+      label: 'Kółko i krzyżyk',
+      highlighted: true,
+      onPress: () => this.scene.start('ticTacToeLevel'),
+    });
   }
 
   /** Na niższych ekranach postać maleje, żeby nie zasłaniać tytułu. */
@@ -141,12 +140,20 @@ export class TitleScene extends Phaser.Scene {
   private addFooter(): void {
     const { width, height } = this.scale;
     const open = (url: string) => () => window.open(url, '_blank', 'noopener');
-    this.addButton(width / 2 - 245, height - 270, 460, 'Strona projektu', open(PROJECT_URL));
-    this.addButton(width / 2 + 245, height - 270, 460, 'DavIT Futures', open(PUBLISHER_URL));
+    const y = height - 270;
+    addButton(this, { x: width / 2 - 245, y, width: 460, label: 'Strona projektu', onPress: open(PROJECT_URL) });
+    addButton(this, { x: width / 2 + 245, y, width: 460, label: 'DavIT Futures', onPress: open(PUBLISHER_URL) });
 
     const update = this.registry.get('update') as Update | undefined;
     if (update) {
-      this.addButton(width / 2, height - 115, 950, 'Jest nowa wersja! Dotknij', update.apply, true);
+      addButton(this, {
+        x: width / 2,
+        y: height - 115,
+        width: 950,
+        label: 'Jest nowa wersja! Dotknij',
+        highlighted: true,
+        onPress: update.apply,
+      });
       return;
     }
     this.add
@@ -156,52 +163,5 @@ export class TitleScene extends Phaser.Scene {
         color: COLORS.text,
       })
       .setOrigin(0.5);
-  }
-
-  private addButton(
-    x: number,
-    y: number,
-    width: number,
-    label: string,
-    onPress: () => void,
-    highlighted = false,
-  ): void {
-    const height = 124;
-    const border = 8;
-    const background = this.add
-      .graphics()
-      .fillStyle(COLORS.buttonBorder)
-      // Ścięte rogi, jak w ramkach ze starych gier.
-      .fillRect(-width / 2 + border, -height / 2, width - 2 * border, height)
-      .fillRect(-width / 2, -height / 2 + border, width, height - 2 * border);
-    if (!highlighted) {
-      background
-        .fillStyle(COLORS.button)
-        .fillRect(-width / 2 + border, -height / 2 + border, width - 2 * border, height - 2 * border);
-    }
-    const text = this.add
-      .text(0, 0, label, {
-        fontFamily: TEXT_FONT,
-        fontSize: highlighted ? 76 : 64,
-        color: highlighted ? '#16120f' : COLORS.text,
-      })
-      .setOrigin(0.5);
-
-    const button = this.add.container(x, y, [background, text]).setSize(width, height).setInteractive();
-    button.on('pointerdown', () => button.setScale(0.95));
-    button.on('pointerout', () => button.setScale(1));
-    button.on('pointerup', () => {
-      // Przycisk działa tylko wtedy, gdy dotknięcie zaczęło się na tym przycisku.
-      if (button.scale === 1) return;
-      button.setScale(1);
-      onPress();
-    });
-  }
-
-  /** Delikatne poziome linie starego telewizora na całym ekranie. */
-  private addScanlines(): void {
-    const { width, height } = this.scale;
-    const lines = this.add.graphics().fillStyle(0x000000, 0.16);
-    for (let y = 0; y < height; y += 12) lines.fillRect(0, y, width, 4);
   }
 }

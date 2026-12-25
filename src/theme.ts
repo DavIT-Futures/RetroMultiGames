@@ -13,4 +13,8 @@ export const COLORS = {
   titleShadow: '#8f1c14',
   accent: '#ffb000',
   text: '#f1e3c2',
+  textOnAccent: '#16120f',
+  boardLine: 0x8d8375,
+  playerMark: 0xf0452f,
+  computerMark: 0x5cc4b4,
 };

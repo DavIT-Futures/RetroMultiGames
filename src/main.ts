@@ -1,6 +1,8 @@
 import '@fontsource/press-start-2p/400.css';
 import '@fontsource/vt323/400.css';
 import * as Phaser from 'phaser';
+import { TicTacToeLevelScene } from './scenes/TicTacToeLevelScene';
+import { TicTacToeScene } from './scenes/TicTacToeScene';
 import { TitleScene } from './scenes/TitleScene';
 import { TEXT_FONT, TITLE_FONT } from './theme';
 import { watchForUpdates } from './updates';
@@ -12,7 +14,7 @@ function start(): void {
     backgroundColor: '#16120f',
     // Logiczny rozmiar ekranu. EXPAND dodaje miejsce na wyższych i szerszych ekranach zamiast pasów po bokach.
     scale: { mode: Phaser.Scale.EXPAND, width: 1080, height: 1920 },
-    scene: [TitleScene],
+    scene: [TitleScene, TicTacToeLevelScene, TicTacToeScene],
   });
   watchForUpdates((update) => game.registry.set('update', update));
 }

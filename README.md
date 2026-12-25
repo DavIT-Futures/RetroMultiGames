@@ -1,6 +1,6 @@
 # Retro Multi Games
 
-Kilka prostych gier retro w jednej aplikacji. Na razie jest ekran tytułowy, bez żadnej gry.
+Kilka prostych gier retro w jednej aplikacji. Na razie jest jedna: kółko i krzyżyk z komputerem, z czterema poziomami trudności.
 
 - **Strona projektu:** https://davit-futures.github.io/RetroMultiGames/
 - **Aplikacja na Androida:** [najnowszy plik APK](https://github.com/DavIT-Futures/RetroMultiGames/releases/latest/download/RetroMultiGames.apk)
@@ -19,7 +19,9 @@ npm run dev
 
 ## Gdzie co jest
 
-- `src/scenes/`: ekrany gry. Teraz jest tam tylko ekran tytułowy.
+- `src/scenes/`: ekrany: tytułowy i ekrany gier.
+- `src/ticTacToe/`: kółko i krzyżyk: zasady, ruchy komputera i zapis wyników.
+- `src/ui.ts`: wspólne przyciski i linie starego telewizora.
 - `src/theme.ts` i `src/links.ts`: kolory, czcionki i adresy linków.
 - `public/mascot.svg`: joystick w okularach z ekranu tytułowego.
 - `site/`: strona projektu.
