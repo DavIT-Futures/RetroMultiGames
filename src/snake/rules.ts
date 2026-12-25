@@ -1,9 +1,4 @@
-export type Direction = 'up' | 'down' | 'left' | 'right';
-
-export interface Cell {
-  x: number;
-  y: number;
-}
+import { isSame, OPPOSITE, STEPS, type Cell, type Direction } from '../grid';
 
 export interface Game {
   /** Od głowy do ogona. */
@@ -19,14 +14,6 @@ export interface Game {
 
 export const COLUMNS = 17;
 export const ROWS = 20;
-
-export const STEPS: Record<Direction, Cell> = {
-  up: { x: 0, y: -1 },
-  down: { x: 0, y: 1 },
-  left: { x: -1, y: 0 },
-  right: { x: 1, y: 0 },
-};
-const OPPOSITE: Record<Direction, Direction> = { up: 'down', down: 'up', left: 'right', right: 'left' };
 
 /** Tyle skrętów można zadać z wyprzedzeniem, na przykład przy szybkim zawracaniu. */
 const MAX_TURNS = 2;
@@ -85,8 +72,4 @@ function randomFreeCell(snake: Cell[]): Cell | null {
     }
   }
   return free[Math.floor(Math.random() * free.length)] ?? null;
-}
-
-function isSame(a: Cell, b: Cell): boolean {
-  return a.x === b.x && a.y === b.y;
 }

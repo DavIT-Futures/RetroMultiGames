@@ -1,5 +1,7 @@
 import * as Phaser from 'phaser';
-import { loadRecord, saveRecord } from '../snake/records';
+import { SwipeControls } from '../controls';
+import { STEPS, type Direction } from '../grid';
+import { loadRecord, saveRecord } from '../records';
 import {
   COLUMNS,
   isOver,
@@ -7,11 +9,8 @@ import {
   ROWS,
   startTowards,
   step,
-  STEPS,
   stepTime,
   turn,
-  type Cell,
-  type Direction,
   type Game,
 } from '../snake/rules';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
@@ -21,21 +20,12 @@ const PIXEL = 8;
 /** Pole planszy ma 7 na 7 dużych pikseli. */
 const CELL = 7 * PIXEL;
 const FRAME = 12;
-/** Tyle musi przesunąć się palec, żeby wąż skręcił. */
-const SWIPE = 40;
 
 const APPLE: { color: number; rows: string[] }[] = [
   { color: COLORS.playerMark, rows: ['.......', '.......', '.##.##.', '#######', '#######', '.#####.', '..#.#..'] },
   { color: COLORS.snake, rows: ['...##..', '...#...'] },
   { color: COLORS.stripes[4]!, rows: ['.......', '.......', '.......', '.#.....'] },
 ];
-
-const KEYS: Record<string, Direction> = {
-  ArrowUp: 'up',
-  ArrowDown: 'down',
-  ArrowLeft: 'left',
-  ArrowRight: 'right',
-};
 
 type Phase = 'ready' | 'playing' | 'paused' | 'over';
 
@@ -50,8 +40,7 @@ interface Round {
 export class SnakeScene extends Phaser.Scene {
   private round!: Round;
   private sinceStep = 0;
-  /** Miejsce, od którego liczy się przesunięcie palca. Przetrwa zmianę ekranu w trakcie gestu. */
-  private swipeFrom: Cell | null = null;
+  private readonly controls = new SwipeControls();
   private snake!: Phaser.GameObjects.Graphics;
   private food!: Phaser.GameObjects.Graphics;
   private scoreText!: Phaser.GameObjects.Text;
@@ -78,7 +67,10 @@ export class SnakeScene extends Phaser.Scene {
     this.addFooter();
     addScanlines(this);
     this.drawGame();
-    this.addControls();
+    this.controls.listen(this, {
+      steer: (direction) => this.steer(direction),
+      mainButton: () => this.pressMainButton(),
+    });
 
     onResize(this, () => this.pauseOrRedraw());
     const pause = () => this.pauseOrRedraw();
@@ -108,7 +100,7 @@ export class SnakeScene extends Phaser.Scene {
       this.round.record = game.score;
       this.round.newRecord = true;
       // Od razu, żeby rekord nie przepadł po zamknięciu aplikacji w trakcie gry.
-      saveRecord(game.score);
+      saveRecord('snake', game.score);
     }
     if (isOver(game)) {
       this.show('over');
@@ -127,28 +119,6 @@ export class SnakeScene extends Phaser.Scene {
 
   private pauseOrRedraw(): void {
     this.show(this.round.phase === 'playing' ? 'paused' : this.round.phase);
-  }
-
-  private addControls(): void {
-    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer, touched: Phaser.GameObjects.GameObject[]) => {
-      this.swipeFrom = touched.length ? null : { x: pointer.worldX, y: pointer.worldY };
-    });
-    // Skręca już w trakcie ruchu, więc można kierować bez odrywania palca.
-    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
-      if (!pointer.isDown || !this.swipeFrom) return;
-      const x = pointer.worldX - this.swipeFrom.x;
-      const y = pointer.worldY - this.swipeFrom.y;
-      if (Math.max(Math.abs(x), Math.abs(y)) < SWIPE) return;
-      this.swipeFrom = { x: pointer.worldX, y: pointer.worldY };
-      if (Math.abs(x) > Math.abs(y)) this.steer(x > 0 ? 'right' : 'left');
-      else this.steer(y > 0 ? 'down' : 'up');
-    });
-
-    this.input.keyboard?.on('keydown', (event: KeyboardEvent) => {
-      const direction = KEYS[event.key];
-      if (direction) this.steer(direction);
-      else if (event.key === ' ' && !event.repeat) this.pressMainButton();
-    });
   }
 
   private steer(direction: Direction): void {
@@ -297,5 +267,5 @@ export class SnakeScene extends Phaser.Scene {
 }
 
 function newRound(): Round {
-  return { game: newGame(), phase: 'ready', record: loadRecord(), newRecord: false };
+  return { game: newGame(), phase: 'ready', record: loadRecord('snake'), newRecord: false };
 }

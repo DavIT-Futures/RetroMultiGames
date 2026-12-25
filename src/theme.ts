@@ -19,4 +19,12 @@ export const COLORS = {
   computerMark: 0x5cc4b4,
   snake: 0x9dc13c,
   snakePattern: 0x5f7d22,
+  soil: 0x6b4527,
+  soilDark: 0x533419,
+  soilLight: 0x8a5e36,
+  tunnel: 0x24170e,
+  grain: 0xd9a441,
+  mole: 0x8f8b9c,
+  molePaw: 0xf2a69a,
+  weasels: [0xf07a1c, 0xd0a86c, 0xa5623a],
 };

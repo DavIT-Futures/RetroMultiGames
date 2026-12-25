@@ -9,11 +9,15 @@ const FLOOR_HEIGHT = 430;
 const STRIPE_HEIGHT = 44;
 const MAX_TILT = 24;
 const TITLE_TOP = 0.07;
-const TITLE_HEIGHT = 780;
 const GAMES = [
   { name: 'Kółko i krzyżyk', scene: 'ticTacToeLevel' },
   { name: 'Snake', scene: 'snake' },
+  { name: 'Kret', scene: 'mole' },
 ];
+const GAMES_IN_ROW = 2;
+const GAME_ROW_HEIGHT = 175;
+/** Napis i przyciski wszystkich gier. */
+const TITLE_HEIGHT = 605 + Math.ceil(GAMES.length / GAMES_IN_ROW) * GAME_ROW_HEIGHT;
 
 /** Ekran tytułowy z wyborem gry. */
 export class TitleScene extends Phaser.Scene {
@@ -88,9 +92,11 @@ export class TitleScene extends Phaser.Scene {
 
     // Puste dane są potrzebne, bo bez nich Phaser oddaje ekranowi gry dane z poprzedniej partii.
     GAMES.forEach(({ name, scene }, i) => {
+      const row = Math.floor(i / GAMES_IN_ROW);
+      const inRow = Math.min(GAMES_IN_ROW, GAMES.length - row * GAMES_IN_ROW);
       addButton(this, {
-        x: width / 2 + (i - (GAMES.length - 1) / 2) * 500,
-        y: top + 690,
+        x: width / 2 + ((i % GAMES_IN_ROW) - (inRow - 1) / 2) * 500,
+        y: top + 690 + row * GAME_ROW_HEIGHT,
         width: 475,
         height: 150,
         label: name,
