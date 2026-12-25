@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { LiveUpdate } from '@capawesome/capacitor-live-update';
 import { nativeVersion, version } from '../package.json';
-import { APK_URL, UPDATE_URL } from './links';
+import { APK_URL, UPDATE_URLS } from './links';
 
 /** Aktualizacje aplikacji na Androida. Strona w przeglądarce zawsze jest najnowsza, więc ich nie potrzebuje. */
 export interface Update {
@@ -45,10 +45,23 @@ export function watchForUpdates(onUpdate: (update: Update) => void): void {
   void check();
 }
 
+/** Bierze opis z pierwszego adresu, który odpowie poprawnie. */
+async function fetchLatest(): Promise<{ latest: Latest; source: string }> {
+  let lastError: unknown;
+  for (const source of UPDATE_URLS) {
+    try {
+      const response = await fetch(source, { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return { latest: (await response.json()) as Latest, source };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
 async function findUpdate(): Promise<Update | null> {
-  const response = await fetch(UPDATE_URL, { cache: 'no-store' });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const latest = (await response.json()) as Latest;
+  const { latest, source } = await fetchLatest();
   if (!isNewer(latest.version, version)) return null;
 
   if (latest.nativeVersion !== nativeVersion) {
@@ -60,7 +73,7 @@ async function findUpdate(): Promise<Update | null> {
   // Ta wersja już raz się nie uruchomiła, więc czekamy na następną.
   if (blocked.bundleIds.includes(bundleId)) return null;
   if (!downloaded.bundleIds.includes(bundleId)) {
-    const url = new URL(latest.url, UPDATE_URL).href;
+    const url = new URL(latest.url, source).href;
     await LiveUpdate.downloadBundle({ bundleId, url, checksum: latest.checksum });
   }
   // Nawet bez dotknięcia przycisku nowa wersja włączy się przy następnym uruchomieniu.

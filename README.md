@@ -2,7 +2,7 @@
 
 Kilka prostych gier retro w jednej aplikacji. Na razie jest jedna: kółko i krzyżyk z komputerem, z czterema poziomami trudności.
 
-- **Strona projektu:** https://davit-futures.github.io/RetroMultiGames/
+- **Strona projektu:** https://rmg.davit.com.pl/
 - **Aplikacja na Androida:** [najnowszy plik APK](https://github.com/DavIT-Futures/RetroMultiGames/releases/latest/download/RetroMultiGames.apk)
 - **Wydawca:** [DavIT Futures](https://davit.com.pl)
 
@@ -35,7 +35,7 @@ npm run dev
 
 ## Aktualizacje na Androidzie
 
-Aplikacja przy starcie sprawdza `aktualizacja/latest.json` na stronie projektu i sama pobiera nową wersję gry. Nie trzeba wtedy instalować APK.
+Aplikacja przy starcie sprawdza `aktualizacja/latest.json` na stronie projektu (a gdy domena nie działa, pod adresem davit-futures.github.io) i sama pobiera nową wersję gry. Nie trzeba wtedy instalować APK.
 
 Wyjątkiem są zmiany w części androidowej, na przykład nowa wtyczka Capacitora. Trzeba wtedy zwiększyć `nativeVersion` w `package.json`, a aplikacja pokaże przycisk do pobrania nowego APK.
 
@@ -43,6 +43,6 @@ Wyjątkiem są zmiany w części androidowej, na przykład nowa wtyczka Capacito
 
 APK podpisuje klucz z sekretu `ANDROID_KEYSTORE` w ustawieniach repo. Klucza nie wolno dodawać do repo.
 
-Strona dzieli adres z innymi projektami, więc klucze w `localStorage` muszą zaczynać się od `retromultigames`.
+Klucze w `localStorage` muszą zaczynać się od `retromultigames`.
 
 Projekt używa [Phaser](https://phaser.io), TypeScript i [Capacitor](https://capacitorjs.com).
