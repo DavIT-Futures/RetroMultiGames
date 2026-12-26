@@ -35,12 +35,12 @@ interface GameEntry {
 }
 
 const GAMES: GameEntry[] = [
-  { poster: 'ticTacToe', scene: 'ticTacToeLevel', name: ['Kółko', 'i krzyżyk'], fontSize: 80, hint: 'Trzy w rzędzie wygrywają', result: () => wins('ticTacToe'), color: 0x9c8cf4 },
+  { poster: 'race', scene: 'raceTracks', name: ['Poślizg'], fontSize: 112, hint: 'Wyścigi bokiem przez zakręty', result: wonTracks, color: 0x5ca4f8 },
   { poster: 'snake', scene: 'snake', name: ['Snake'], fontSize: 144, hint: 'Jedz jabłka i nie ugryź ogona', result: () => record(loadRecord('snake')), color: 0x9cd848 },
   { poster: 'mole', scene: 'mole', name: ['Kret'], fontSize: 168, hint: 'Zbieraj ziarna, uciekaj łasicom', result: () => record(loadRecord('mole')), color: 0xf09cb0 },
   { poster: 'gomoku', scene: 'gomokuLevel', name: ['Gomoku'], fontSize: 128, hint: 'Ułóż pięć w rzędzie', result: () => wins('gomoku'), color: 0x74ccec },
   { poster: 'blocks', scene: 'blocks', name: ['Klocki'], fontSize: 128, hint: 'Układaj pełne rzędy', result: () => record(loadRecord('blocks')), color: 0x3fd6b8 },
-  { poster: 'race', scene: 'raceTracks', name: ['Poślizg'], fontSize: 112, hint: 'Wyścigi bokiem przez zakręty', result: wonTracks, color: 0x5ca4f8 },
+  { poster: 'ticTacToe', scene: 'ticTacToeLevel', name: ['Kółko', 'i krzyżyk'], fontSize: 80, hint: 'Trzy w rzędzie wygrywają', result: () => wins('ticTacToe'), color: 0x9c8cf4 },
 ];
 
 const CARD_WIDTH = POSTER_WIDTH * PIXEL;
@@ -54,6 +54,8 @@ const DRAG = 18;
 const FLICK = 0.45;
 /** Tyle czasu w jednej klatce zajmuje malowanie plakatów. */
 const WORK_TIME = 13;
+/** Na plakat, na który ktoś właśnie patrzy, idzie więcej czasu. */
+const URGENT_WORK_TIME = 40;
 const MAX_TILT = 24;
 const PAGE_KEY = 'retromultigames.lastGame';
 const SWIPED_KEY = 'retromultigames.swiped';
@@ -125,8 +127,8 @@ export class TitleScene extends Phaser.Scene {
   override update(): void {
     if (!this.work.length || this.drag?.moved || !Number.isInteger(this.scroll.at)) return;
     this.work.sort((a, b) => Math.abs(a.page - this.page) - Math.abs(b.page - this.page));
-    const { steps } = this.work[0]!;
-    const end = performance.now() + WORK_TIME;
+    const { page, steps } = this.work[0]!;
+    const end = performance.now() + (page === this.page ? URGENT_WORK_TIME : WORK_TIME);
     while (performance.now() < end) {
       if (steps.next().done) {
         this.work.shift();

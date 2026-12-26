@@ -540,7 +540,7 @@ export function paintPortrait(scene: Phaser.Scene, model: CarModel): void {
 
 /** Auto w dowolnym powiększeniu na plakat z ekranu tytułowego. */
 export function* carPicture(model: CarModel, angle: number, scale: number): Generator<void, Picture> {
-  const step = Math.min(0.29, 2.3 / scale);
+  const step = Math.min(0.29, 2.6 / scale);
   const surface = yield* carveSurface(model.body, step);
   const picture = new Picture(Math.ceil(scale * 28), Math.ceil(scale * 24));
   const [centerX, centerY] = [picture.width / 2, picture.height * 0.6];
