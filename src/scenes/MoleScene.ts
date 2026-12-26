@@ -1,19 +1,32 @@
 import * as Phaser from 'phaser';
 import { SwipeControls } from '../controls';
 import type { Direction } from '../grid';
-import { drawArt, MOLE_IMAGE, ONION_IMAGE, SCARED_IMAGE, weaselImage } from '../mole/art';
-import { COLUMNS, openCells, ROWS } from '../mole/maze';
+import { addJoystick } from '../joystick';
+import {
+  drawArt,
+  MOLE_IMAGE,
+  MOUND_IMAGE,
+  MOUND_SIZE,
+  ONION_IMAGE,
+  SCARED_IMAGE,
+  SEED_IMAGE,
+  SEED_SIZE,
+  walkFrame,
+  weaselImage,
+} from '../mole/art';
+import { addGround } from '../mole/ground';
+import { COLUMNS, ROWS } from '../mole/maze';
 import { backToStart, newGame, nextLevel, pileMound, position, steer, tick, type Game } from '../mole/rules';
+import { PIXEL } from '../pixels';
 import { loadRecord, saveRecord } from '../records';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
-import { addButton, addScanlines, onResize } from '../ui';
+import { addButton, onResize } from '../ui';
 
 const CELL = 56;
-const FRAME = 12;
-const ANGLES: Record<Direction, number> = { up: 0, right: 90, down: 180, left: 270 };
 /** Dłuższa klatka, na przykład po przycięciu, nie może przerzucić postaci przez kilka pól. */
 const MAX_FRAME = 50;
-const STEP_TIME = 130;
+/** Czas jednej z ośmiu klatek chodu. */
+const STEP_TIME = 45;
 /** Tyle widać złapanego kreta albo puste tunele przed dalszą grą. */
 const BREAK_TIME = 1300;
 
@@ -30,8 +43,8 @@ interface Round {
 export class MoleScene extends Phaser.Scene {
   private round!: Round;
   private readonly controls = new SwipeControls();
-  private seeds!: Phaser.GameObjects.Graphics;
-  private mounds!: Phaser.GameObjects.Graphics;
+  private seeds!: Phaser.GameObjects.Blitter;
+  private mounds!: Phaser.GameObjects.Blitter;
   private onions: Phaser.GameObjects.Image[] = [];
   private mole!: Phaser.GameObjects.Image;
   private weasels: Phaser.GameObjects.Image[] = [];
@@ -49,18 +62,13 @@ export class MoleScene extends Phaser.Scene {
     this.round = data.game ? (data as Round) : newRound();
   }
 
-  preload(): void {
-    if (!this.textures.exists('mascot')) this.load.svg('mascot', 'mascot.svg');
-  }
-
   create(): void {
     drawArt(this);
-    this.addHeader();
     this.addBoard();
+    this.addHeader();
     this.addStatus();
     this.addSpeech();
     this.addFooter();
-    addScanlines(this);
     this.drawGame();
     this.controls.listen(this, {
       steer: (direction) => this.steer(direction),
@@ -145,54 +153,35 @@ export class MoleScene extends Phaser.Scene {
       .setShadow(5, 5, COLORS.titleShadow, 0);
 
     const addNumber = (offset: number, label: string, value: number, color: string) => {
-      this.add.text(x + offset, y, label, { fontFamily: TEXT_FONT, fontSize: 56, color }).setOrigin(0.5, 0);
+      this.add.text(x + offset, y, label, { fontFamily: TEXT_FONT, fontSize: 56, color }).setOrigin(0.5, 0).setShadow(4, 4, '#0a0a2a', 0);
       return this.add
         .text(x + offset, y + 62, `${value}`, { fontFamily: TITLE_FONT, fontSize: 56, color })
-        .setOrigin(0.5, 0);
+        .setOrigin(0.5, 0)
+        .setShadow(4, 4, '#0a0a2a', 0);
     };
     this.scoreText = addNumber(-370, 'Punkty', this.round.game.score, COLORS.text);
     this.recordText = addNumber(370, 'Rekord', this.round.record, COLORS.accent);
   }
 
   private boardTop(): number {
-    return 290 + this.spare() * 0.45;
+    // Parzysta liczba, żeby plansza trafiała w piksele tła.
+    return Math.round((290 + this.spare() * 0.45) / PIXEL) * PIXEL;
   }
 
   private addBoard(): void {
     const { game } = this.round;
     const width = COLUMNS * CELL;
-    const height = ROWS * CELL;
-    const ground = this.add
-      .graphics()
-      .fillStyle(COLORS.boardLine)
-      .fillRect(-FRAME, 0, width + 2 * FRAME, height + FRAME)
-      // Trawa nad tunelami.
-      .fillStyle(COLORS.snake)
-      .fillRect(-FRAME, -FRAME, width + 2 * FRAME, FRAME)
-      .fillStyle(COLORS.soil)
-      .fillRect(0, 0, width, height);
-    // Kamyki i grudki rozrzucone tak samo przy każdym rysowaniu.
-    for (let i = 0; i < 260; i++) {
-      ground
-        .fillStyle(i % 3 ? COLORS.soilDark : COLORS.soilLight)
-        .fillRect(((i * 137) % (width / 8)) * 8, ((i * 59 + (i >> 3) * 7) % (height / 8)) * 8, i % 2 ? 16 : 8, 8);
-    }
-    ground.fillStyle(COLORS.tunnel);
-    for (const { x, y } of openCells(game.maze)) ground.fillRect(x * CELL, y * CELL, CELL, CELL);
+    const left = Math.round((this.scale.width - width) / 2 / PIXEL) * PIXEL;
+    const top = this.boardTop();
+    addGround(this, game.maze, { width: this.scale.width, height: this.scale.height, left, top, cell: CELL });
 
-    this.seeds = this.add.graphics();
-    this.mounds = this.add.graphics();
-    this.onions = game.onions.map((cell) => this.add.image(center(cell.x), center(cell.y), `${ONION_IMAGE}0`));
-    this.weasels = game.weasels.map((_, i) => this.add.image(0, 0, `${weaselImage(i)}0`));
-    this.mole = this.add.image(0, 0, `${MOLE_IMAGE}0`);
-    this.add.container((this.scale.width - width) / 2, this.boardTop(), [
-      ground,
-      this.seeds,
-      this.mounds,
-      ...this.onions,
-      ...this.weasels,
-      this.mole,
-    ]);
+    const addSprite = (image: string) => this.add.image(0, 0, image).setScale(PIXEL);
+    this.seeds = this.add.blitter(0, 0, SEED_IMAGE);
+    this.mounds = this.add.blitter(0, 0, MOUND_IMAGE);
+    this.onions = game.onions.map((cell) => addSprite(ONION_IMAGE).setPosition(center(cell.x), center(cell.y)));
+    this.weasels = game.weasels.map((_, i) => addSprite(weaselImage(i)));
+    this.mole = addSprite(MOLE_IMAGE);
+    this.add.container(left, top, [this.seeds, this.mounds, ...this.onions, ...this.weasels, this.mole]);
   }
 
   private drawGame(): void {
@@ -202,25 +191,14 @@ export class MoleScene extends Phaser.Scene {
     this.moundsText.setText(`Kopce ${game.moundsLeft}`);
     this.speechText.setText(this.speech());
 
+    /** Lewy lub górny brzeg obrazka, który leży na środku pola. */
+    const edge = (cell: number, size: number) => center(cell) - size / 2;
     this.seeds.clear();
-    for (const { x, y } of game.seeds) {
-      // Skośne ziarno zboża z jaśniejszym brzegiem.
-      this.seeds
-        .fillStyle(COLORS.grain)
-        .fillRect(center(x) - 8, center(y) - 4, 12, 12)
-        .fillRect(center(x) - 4, center(y) - 8, 12, 12)
-        .fillStyle(COLORS.stripes[4]!)
-        .fillRect(center(x), center(y) - 8, 4, 8);
-    }
+    for (const cell of game.seeds) this.seeds.create(edge(cell.x, SEED_SIZE), edge(cell.y, SEED_SIZE));
     this.mounds.clear();
+    // Kopiec osypuje się, więc widać, ile jeszcze postoi.
     for (const { cell, left } of game.mounds) {
-      // Kopiec osypuje się, więc widać, ile jeszcze postoi.
-      const height = left > 2 ? 40 : 20;
-      const bottom = (cell.y + 1) * CELL - 4;
-      this.mounds
-        .fillStyle(COLORS.soilLight)
-        .fillRect(cell.x * CELL, bottom - height / 2, CELL, height / 2)
-        .fillRect(cell.x * CELL + 12, bottom - height, CELL - 24, height);
+      this.mounds.create(edge(cell.x, MOUND_SIZE), edge(cell.y, MOUND_SIZE), left > 2 ? 0 : 1);
     }
     this.onions = this.onions.filter((onion) => {
       const { x, y } = onion;
@@ -229,19 +207,20 @@ export class MoleScene extends Phaser.Scene {
       return false;
     });
 
-    const frame = Math.floor(this.time.now / STEP_TIME) % 2;
+    const step = this.time.now / STEP_TIME;
     const mole = position(game.mole);
     this.mole
       .setPosition(center(mole.x), center(mole.y))
-      .setAngle(ANGLES[game.mole.facing])
-      .setTexture(`${MOLE_IMAGE}${game.mole.direction ? frame : 0}`);
+      .setFrame(walkFrame(game.mole.facing, game.mole.direction ? step : 0));
     game.weasels.forEach((weasel, i) => {
       const { x, y } = position(weasel);
       // Pod koniec działania cebuli łasice migają.
       const looksScared = weasel.scared && (game.onionLeft > 1.5 || game.onionLeft % 0.4 > 0.2);
       this.weasels[i]!.setPosition(center(x), center(y))
-        .setAngle(ANGLES[weasel.direction ?? 'down'])
-        .setTexture(`${looksScared ? SCARED_IMAGE : weaselImage(i)}${weasel.wait > 0 ? 0 : frame}`)
+        .setTexture(
+          looksScared ? SCARED_IMAGE : weaselImage(i),
+          walkFrame(weasel.direction ?? 'down', weasel.wait > 0 ? 0 : step),
+        )
         .setAlpha(weasel.wait > 0 ? 0.45 : 1);
     });
   }
@@ -252,7 +231,8 @@ export class MoleScene extends Phaser.Scene {
     const add = (offset: number, text: string) =>
       this.add
         .text(this.scale.width / 2 + offset, y, text, { fontFamily: TEXT_FONT, fontSize: 64, color: COLORS.accent })
-        .setOrigin(0.5);
+        .setOrigin(0.5)
+        .setShadow(4, 4, '#000000', 0);
     add(-350, `Poziom ${level}`);
     add(0, `Życia ${lives}`);
     this.moundsText = add(350, `Kopce ${moundsLeft}`);
@@ -262,14 +242,15 @@ export class MoleScene extends Phaser.Scene {
   private addSpeech(): void {
     const x = this.scale.width / 2;
     const y = 1590 + this.spare() * 0.65;
-    this.add.image(x - 370, y, 'mascot').setDisplaySize(176, 220);
+    addJoystick(this, x - 370, y, 176);
     this.speechText = this.add
       .text(x - 230, y, this.speech(), {
         fontFamily: TEXT_FONT,
         fontSize: 80,
         color: this.round.phase === 'over' ? COLORS.accent : COLORS.text,
       })
-      .setOrigin(0, 0.5);
+      .setOrigin(0, 0.5)
+      .setShadow(4, 4, '#000000', 0);
   }
 
   private speech(): string {

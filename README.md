@@ -24,8 +24,9 @@ npm run dev
 - `src/gomoku/`: gomoku: zasady i ruchy komputera.
 - `src/levels.ts`, `src/scores.ts` i `src/marks.ts`: poziomy, wyniki i znaki wspólne dla obu tych gier.
 - `src/snake/`: zasady Snake'a.
-- `src/mole/`: Kret: losowanie tuneli, zasady i rysunki postaci.
-- `src/blocks/`: zasady Klocków.
+- `src/mole/`: Kret: losowanie tuneli, zasady, rysunki postaci i tło z tunelami.
+- `src/blocks/`: zasady i rysunki Klocków.
+- `src/pixels.ts` i `src/joystick.ts`: malowanie grafiki w stylu Amigi 1200 (odcienie, raster, światło) i joystick w tej jakości.
 - `src/race/`: Poślizg: trasy, jazda, rywale, rysunki i zapis wyników.
 - `src/records.ts`: zapis rekordów w grach na punkty.
 - `src/controls.ts` i `src/grid.ts`: sterowanie przesunięciem palca i kierunki na planszy.

@@ -1,0 +1,216 @@
+import * as Phaser from 'phaser';
+
+/**
+ * Malowanie grafiki w stylu Amigi 1200: małe piksele, płynne przejścia barw z rastrem i światło z lewej od góry.
+ * Obrazki powstają przy starcie gry, więc nie ma żadnych plików do pobrania.
+ */
+
+/** Bok jednego piksela rysunku na ekranie. */
+export const PIXEL = 2;
+
+export type Rgb = readonly [number, number, number];
+/** Odcienie jednej barwy, od cienia do blasku. */
+export type Ramp = readonly Rgb[];
+
+const RAMP_STEPS = 20;
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((step) => (step + 0.5) / 16);
+
+/** Kierunek do światła: x w prawo, y w dół, z do patrzącego. */
+const LIGHT = [-0.48, -0.6, 0.64] as const;
+
+export function toRgb(color: number): Rgb {
+  return [(color >> 16) & 255, (color >> 8) & 255, color & 255];
+}
+
+/** Rozkłada barwy równo na wszystkie odcienie. */
+export function ramp(...colors: number[]): Ramp {
+  const stops = colors.map(toRgb);
+  return Array.from({ length: RAMP_STEPS }, (_, i) => {
+    const place = (i / (RAMP_STEPS - 1)) * (stops.length - 1);
+    const from = Math.min(Math.floor(place), stops.length - 2);
+    return blend(stops[from]!, stops[from + 1]!, place - from);
+  });
+}
+
+/** Odcień o jasności od 0 do 1. Raster miesza sąsiednie odcienie, więc przejścia są gładkie. */
+export function shade(colors: Ramp, light: number, x: number, y: number): Rgb {
+  const step = Math.floor(light * (colors.length - 1) + dither(x, y));
+  return colors[Math.max(0, Math.min(colors.length - 1, step))]!;
+}
+
+/** Próg rastra w danym pikselu, od 0 do 1. */
+export function dither(x: number, y: number): number {
+  return BAYER[(y & 3) * 4 + (x & 3)]!;
+}
+
+function blend(a: Rgb, b: Rgb, part: number): Rgb {
+  return [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part, a[2] + (b[2] - a[2]) * part];
+}
+
+export function clamp(value: number, min = 0, max = 1): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+export function smoothstep(from: number, to: number, value: number): number {
+  const t = clamp((value - from) / (to - from));
+  return t * t * (3 - 2 * t);
+}
+
+/** Stała liczba losowa od 0 do 1 dla danego punktu. */
+export function random(x: number, y: number): number {
+  let hash = Math.imul(x, 374761393) + Math.imul(y, 668265263);
+  hash = Math.imul(hash ^ (hash >>> 13), 1274126177);
+  return ((hash ^ (hash >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Łagodny szum o wartościach od 0 do 1. */
+export function noise(x: number, y: number): number {
+  const left = Math.floor(x);
+  const top = Math.floor(y);
+  const u = smoothstep(0, 1, x - left);
+  const v = smoothstep(0, 1, y - top);
+  const upper = random(left, top) * (1 - u) + random(left + 1, top) * u;
+  const lower = random(left, top + 1) * (1 - u) + random(left + 1, top + 1) * u;
+  return upper * (1 - v) + lower * v;
+}
+
+/** Jasność powierzchni zwróconej w danym kierunku. */
+export function lightOn(x: number, y: number, z: number): number {
+  const length = Math.hypot(x, y, z) || 1;
+  return clamp((x * LIGHT[0] + y * LIGHT[1] + z * LIGHT[2]) / length);
+}
+
+/** Obrazek malowany piksel po pikselu. */
+export class Picture {
+  private readonly image: ImageData;
+
+  constructor(
+    readonly width: number,
+    readonly height: number,
+  ) {
+    this.image = new ImageData(width, height);
+  }
+
+  /** Kładzie kolor. Przy kryciu mniejszym od 1 miesza go z tym, co już jest. */
+  set(x: number, y: number, color: Rgb, alpha = 1): void {
+    if (x < 0 || y < 0 || x >= this.width || y >= this.height) return;
+    const { data } = this.image;
+    const i = (y * this.width + x) * 4;
+    const below = data[i + 3]! / 255;
+    const total = alpha + below * (1 - alpha);
+    if (!total) return;
+    for (let c = 0; c < 3; c++) data[i + c] = (color[c]! * alpha + data[i + c]! * below * (1 - alpha)) / total;
+    data[i + 3] = total * 255;
+  }
+
+  isEmpty(x: number, y: number): boolean {
+    if (x < 0 || y < 0 || x >= this.width || y >= this.height) return true;
+    return this.image.data[(y * this.width + x) * 4 + 3] === 0;
+  }
+
+  fill(x: number, y: number, width: number, height: number, color: Rgb, alpha = 1): void {
+    for (let row = y; row < y + height; row++) for (let column = x; column < x + width; column++) this.set(column, row, color, alpha);
+  }
+
+  /** Ciemny kontur, a pod nim cień rzucony w prawo i w dół. */
+  finish(outline: Rgb, shadow: { x: number; y: number; alpha: number }): void {
+    const solid = Array.from({ length: this.width * this.height }, (_, i) => this.image.data[i * 4 + 3]! > 0);
+    const isSolid = (x: number, y: number) =>
+      x >= 0 && y >= 0 && x < this.width && y < this.height && solid[y * this.width + x]!;
+    for (let y = 0; y < this.height; y++) {
+      for (let x = 0; x < this.width; x++) {
+        if (isSolid(x, y)) continue;
+        if (isSolid(x - 1, y) || isSolid(x + 1, y) || isSolid(x, y - 1) || isSolid(x, y + 1)) this.set(x, y, outline);
+        else if (isSolid(x - shadow.x, y - shadow.y)) this.set(x, y, [0, 0, 0], shadow.alpha);
+      }
+    }
+  }
+
+  /** Wstawia obrazek do Phasera, zastępując poprzedni o tej nazwie. */
+  addTo(scene: Phaser.Scene, name: string): void {
+    if (scene.textures.exists(name)) scene.textures.remove(name);
+    const canvas = scene.textures.createCanvas(name, this.width, this.height)!;
+    canvas.context.putImageData(this.image, 0, 0);
+    canvas.refresh();
+    // Bez wygładzania piksele zostają ostre po powiększeniu.
+    canvas.setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
+  /** Dzieli wstawiony obrazek na klatki o podanej szerokości, od lewej, ponumerowane od zera. */
+  addFramesTo(scene: Phaser.Scene, name: string, frameWidth: number): void {
+    this.addTo(scene, name);
+    const texture = scene.textures.get(name);
+    for (let i = 0; i * frameWidth < this.width; i++) texture.add(i, 0, i * frameWidth, 0, frameWidth, this.height);
+  }
+
+  /** Kopia w rozmiarze ekranu. Blitter z Phasera nie umie powiększać. */
+  enlarged(): Picture {
+    const copy = new Picture(this.width * PIXEL, this.height * PIXEL);
+    const from = new Uint32Array(this.image.data.buffer);
+    const to = new Uint32Array(copy.image.data.buffer);
+    for (let y = 0; y < copy.height; y++) {
+      const row = Math.floor(y / PIXEL) * this.width;
+      for (let x = 0; x < copy.width; x++) to[y * copy.width + x] = from[row + Math.floor(x / PIXEL)]!;
+    }
+    return copy;
+  }
+
+  paste(other: Picture, left: number, top: number): void {
+    const { data } = other.image;
+    for (let y = 0; y < other.height; y++) {
+      for (let x = 0; x < other.width; x++) {
+        const i = (y * other.width + x) * 4;
+        if (data[i + 3]) this.set(left + x, top + y, [data[i]!, data[i + 1]!, data[i + 2]!], data[i + 3]! / 255);
+      }
+    }
+  }
+}
+
+/** Bryła z elipsoid: środek, promienie i barwa. Oś z wychodzi z ekranu. */
+export interface Ball {
+  x: number;
+  y: number;
+  z?: number;
+  rx: number;
+  ry: number;
+  rz?: number;
+  colors: Ramp;
+  /** Futro: drobne pasma cieni o podanej sile. */
+  fur?: number;
+  shine?: number;
+}
+
+/**
+ * Rysuje elipsoidy oświetlone z lewej od góry. W każdym pikselu widać tę, która jest najwyżej.
+ * Obrót o ćwiartki zmienia tylko kształt, a światło zostaje na miejscu.
+ */
+export function drawBalls(picture: Picture, balls: Ball[], centerX: number, centerY: number, quarters = 0): void {
+  const cos = [1, 0, -1, 0][quarters]!;
+  const sin = [0, 1, 0, -1][quarters]!;
+  for (let py = 0; py < picture.height; py++) {
+    for (let px = 0; px < picture.width; px++) {
+      const sx = px + 0.5 - centerX;
+      const sy = py + 0.5 - centerY;
+      const x = sx * cos + sy * sin;
+      const y = sy * cos - sx * sin;
+      let top = -Infinity;
+      let found: Ball | null = null;
+      for (const ball of balls) {
+        const inside = 1 - ((x - ball.x) / ball.rx) ** 2 - ((y - ball.y) / ball.ry) ** 2;
+        if (inside <= 0) continue;
+        const z = (ball.z ?? 0) + (ball.rz ?? Math.min(ball.rx, ball.ry)) * Math.sqrt(inside);
+        if (z > top) [top, found] = [z, ball];
+      }
+      if (!found) continue;
+      const rz = found.rz ?? Math.min(found.rx, found.ry);
+      const nx = (x - found.x) / found.rx ** 2;
+      const ny = (y - found.y) / found.ry ** 2;
+      const nz = (top - (found.z ?? 0)) / rz ** 2;
+      let light = lightOn(nx * cos - ny * sin, nx * sin + ny * cos, nz);
+      const glint = (found.shine ?? 0) * light ** 14;
+      light = 0.12 + light * 0.72 + glint;
+      if (found.fur) light += (noise(x * 1.1 + 50, y * 0.45 + 50) - 0.5) * found.fur;
+      picture.set(px, py, shade(found.colors, light, px, py));
+    }
+  }
+}

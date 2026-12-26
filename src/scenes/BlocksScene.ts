@@ -1,5 +1,14 @@
 import * as Phaser from 'phaser';
 import {
+  addBackdrop,
+  blockFrame,
+  BLOCKS_IMAGE,
+  drawBlocks,
+  outlineFrame,
+  VANISH_FRAMES,
+  vanishFrame,
+} from '../blocks/art';
+import {
   cellsOf,
   clearRows,
   COLUMNS,
@@ -16,21 +25,29 @@ import {
   shapeOf,
   shift,
   type Game,
-  type Kind,
 } from '../blocks/rules';
+import { addJoystick } from '../joystick';
+import { PIXEL } from '../pixels';
 import { loadRecord, saveRecord } from '../records';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
-import { addButton, addScanlines, onResize } from '../ui';
+import { addButton, onResize } from '../ui';
 
-const PIXEL = 8;
-/** Pole planszy ma 8 na 8 dużych pikseli. */
-const CELL = 8 * PIXEL;
+/** Bok pola planszy. */
+const CELL = 64;
 const FRAME = 12;
 /** Tyle klocek leży, zanim zostanie na miejscu. Ruch zaczyna to odliczanie od nowa. */
 const REST_TIME = 500;
 /** Po tylu ruchach leżący klocek nie zyskuje już czasu, więc nie da się nim kręcić bez końca. */
 const MAX_DELAYS = 15;
-const CLEAR_TIME = 320;
+const CLEAR_TIME = 420;
+/** Okienka obok planszy: górna krawędź i wysokość. */
+const PANEL_WIDTH = 280;
+const WINDOWS = {
+  next: { y: 0, height: 250 },
+  score: { y: 286, height: 150 },
+  record: { y: 472, height: 150 },
+  level: { y: 658, height: 150 },
+};
 /** Dotknięcie krótsze i spokojniejsze od tych wartości to obrót. */
 const TAP_TIME = 300;
 const TAP_MOVE = 30;
@@ -67,8 +84,8 @@ export class BlocksScene extends Phaser.Scene {
   private delays = 0;
   private clearingFor = 0;
   private gesture: Gesture | null = null;
-  private blocks!: Phaser.GameObjects.Graphics;
-  private nextBlock!: Phaser.GameObjects.Graphics;
+  private blocks!: Phaser.GameObjects.Blitter;
+  private nextBlock!: Phaser.GameObjects.Blitter;
   private scoreText!: Phaser.GameObjects.Text;
   private recordText!: Phaser.GameObjects.Text;
   private levelText!: Phaser.GameObjects.Text;
@@ -85,17 +102,13 @@ export class BlocksScene extends Phaser.Scene {
     this.resetFall();
   }
 
-  preload(): void {
-    if (!this.textures.exists('mascot')) this.load.svg('mascot', 'mascot.svg');
-  }
-
   create(): void {
-    this.addTitle();
+    drawBlocks(this, CELL);
     this.addBoard();
+    this.addTitle();
     this.addPanel();
     this.addSpeech();
     this.addFooter();
-    addScanlines(this);
     this.drawGame();
     this.addControls();
 
@@ -297,7 +310,9 @@ export class BlocksScene extends Phaser.Scene {
   }
 
   private boardPlace(): { left: number; top: number } {
-    return { left: this.scale.width / 2 - 490, top: 212 + this.spare() * 0.45 };
+    // Parzyste liczby, żeby plansza trafiała w piksele tła.
+    const even = (value: number) => Math.round(value / PIXEL) * PIXEL;
+    return { left: even(this.scale.width / 2 - 490), top: even(212 + this.spare() * 0.45) };
   }
 
   private addTitle(): void {
@@ -313,65 +328,63 @@ export class BlocksScene extends Phaser.Scene {
 
   private addBoard(): void {
     const { left, top } = this.boardPlace();
-    const width = COLUMNS * CELL;
-    const height = ROWS * CELL;
-    const board = this.add
-      .graphics({ x: left, y: top })
-      .fillStyle(COLORS.boardLine)
-      .fillRect(-FRAME, -FRAME, width + 2 * FRAME, height + 2 * FRAME)
-      .fillStyle(COLORS.floor)
-      .fillRect(0, 0, width, height)
-      .fillStyle(COLORS.button);
-    // Kropki na rogach pól pomagają ocenić, gdzie spadnie klocek.
-    for (let y = 1; y < ROWS; y++) {
-      for (let x = 1; x < COLUMNS; x++) board.fillRect(x * CELL - 4, y * CELL - 4, PIXEL, PIXEL);
-    }
-    this.blocks = this.add.graphics({ x: left, y: top });
+    const x = this.panelX() - PANEL_WIDTH / 2;
+    const windows = Object.values(WINDOWS).map(({ y, height }) => ({ x, y: top + y, width: PANEL_WIDTH, height }));
+    addBackdrop(this, { x: left, y: top, width: COLUMNS * CELL, height: ROWS * CELL }, windows);
+    this.blocks = this.add.blitter(left, top, BLOCKS_IMAGE);
+  }
+
+  /** Środek okienek obok planszy. */
+  private panelX(): number {
+    return this.boardPlace().left + COLUMNS * CELL + 184;
   }
 
   /** Obok planszy: następny klocek, wyniki i joystick. */
   private addPanel(): void {
-    const { left, top } = this.boardPlace();
-    const x = left + COLUMNS * CELL + 180;
+    const { top } = this.boardPlace();
+    const x = this.panelX();
     const { game, record } = this.round;
     const addLabel = (y: number, label: string, color: string) =>
-      this.add.text(x, top + y, label, { fontFamily: TEXT_FONT, fontSize: 56, color }).setOrigin(0.5, 0);
-    const addNumber = (y: number, label: string, value: number, color: string) => {
+      this.add.text(x, top + y + 6, label, { fontFamily: TEXT_FONT, fontSize: 56, color }).setOrigin(0.5, 0);
+    const addNumber = ({ y }: { y: number }, label: string, value: number, color: string) => {
       addLabel(y, label, color);
       return this.add
-        .text(x, top + y + 62, `${value}`, { fontFamily: TITLE_FONT, fontSize: 48, color })
+        .text(x, top + y + 76, `${value}`, { fontFamily: TITLE_FONT, fontSize: 48, color })
         .setOrigin(0.5, 0);
     };
 
-    addLabel(-14, 'Następny', COLORS.text);
-    this.nextBlock = this.add.graphics({ x, y: top + 140 });
-    this.scoreText = addNumber(290, 'Punkty', game.score, COLORS.text);
-    this.recordText = addNumber(470, 'Rekord', record, COLORS.accent);
-    this.levelText = addNumber(650, 'Poziom', levelOf(game), COLORS.text);
-    this.add
-      .image(x, top + ROWS * CELL + FRAME, 'mascot')
-      .setDisplaySize(256, 320)
-      .setOrigin(0.5, 1);
+    addLabel(WINDOWS.next.y, 'Następny', COLORS.text);
+    this.nextBlock = this.add.blitter(x, top + 154, BLOCKS_IMAGE);
+    this.scoreText = addNumber(WINDOWS.score, 'Punkty', game.score, COLORS.text);
+    this.recordText = addNumber(WINDOWS.record, 'Rekord', record, COLORS.accent);
+    this.levelText = addNumber(WINDOWS.level, 'Poziom', levelOf(game), COLORS.text);
+    addJoystick(this, x, top + ROWS * CELL + FRAME, 256).setOrigin(0.5, 1);
   }
 
   private drawGame(): void {
     const { game } = this.round;
     this.blocks.clear();
-    // Pełne rzędy znikają pole po polu, od środka do brzegów.
-    const cleared = game.fullRows.length ? Math.ceil((this.clearingFor / CLEAR_TIME) * (COLUMNS / 2)) : 0;
+    const addBlock = (layer: Phaser.GameObjects.Blitter, x: number, y: number, frame: number) =>
+      layer.create(x * CELL, y * CELL, frame);
     game.board.forEach((row, y) =>
       row.forEach((kind, x) => {
+        if (!kind) return;
+        if (!game.fullRows.includes(y)) {
+          addBlock(this.blocks, x, y, blockFrame(kind));
+          return;
+        }
+        // Pełne rzędy rozsypują się od środka do brzegów.
         const fromMiddle = x < COLUMNS / 2 ? COLUMNS / 2 - 1 - x : x - COLUMNS / 2;
-        if (kind && !(game.fullRows.includes(y) && fromMiddle < cleared)) drawBlock(this.blocks, x, y, kind);
+        const step = Math.floor((this.clearingFor / CLEAR_TIME) * (VANISH_FRAMES + COLUMNS / 2) - fromMiddle);
+        if (step < VANISH_FRAMES) addBlock(this.blocks, x, y, vanishFrame(kind, Math.max(0, step)));
       }),
     );
 
     if (game.piece) {
       const { kind } = game.piece;
       // Obrys w miejscu, w które klocek spadnie.
-      this.blocks.fillStyle(COLORS.blocks[kind], 0.5);
-      for (const { x, y } of cellsOf(landing(game).piece!)) if (y >= 0) drawOutline(this.blocks, x * CELL, y * CELL);
-      for (const { x, y } of cellsOf(game.piece)) if (y >= 0) drawBlock(this.blocks, x, y, kind);
+      for (const { x, y } of cellsOf(landing(game).piece!)) if (y >= 0) addBlock(this.blocks, x, y, outlineFrame(kind));
+      for (const { x, y } of cellsOf(game.piece)) if (y >= 0) addBlock(this.blocks, x, y, blockFrame(kind));
     }
 
     this.nextBlock.clear();
@@ -379,7 +392,7 @@ export class BlocksScene extends Phaser.Scene {
     const middle = (values: number[]) => (Math.min(...values) + Math.max(...values) + 1) / 2;
     const middleX = middle(shape.map(({ x }) => x));
     const middleY = middle(shape.map(({ y }) => y));
-    for (const { x, y } of shape) drawBlock(this.nextBlock, x - middleX, y - middleY, game.next);
+    for (const { x, y } of shape) addBlock(this.nextBlock, x - middleX, y - middleY, blockFrame(game.next));
   }
 
   /** Joystick podpowiada i komentuje. */
@@ -392,7 +405,8 @@ export class BlocksScene extends Phaser.Scene {
         color: this.round.phase === 'over' ? COLORS.accent : COLORS.text,
         align: 'center',
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setShadow(4, 4, '#000000', 0);
   }
 
   private speech(): string {
@@ -431,30 +445,6 @@ export class BlocksScene extends Phaser.Scene {
       onPress: () => this.pressMainButton(),
     });
   }
-}
-
-/** Klocek jak przycisk starego magnetofonu: ciemniejszy brzeg na dole i błysk w rogu. */
-function drawBlock(graphics: Phaser.GameObjects.Graphics, column: number, row: number, kind: Kind): void {
-  const x = column * CELL;
-  const y = row * CELL;
-  graphics
-    .fillStyle(COLORS.blocks[kind])
-    .fillRect(x + 2, y + 2, CELL - 4, CELL - 4)
-    .fillStyle(0x000000, 0.35)
-    .fillRect(x + 2, y + CELL - 2 - PIXEL, CELL - 4, PIXEL)
-    .fillRect(x + CELL - 2 - PIXEL, y + 2, PIXEL, CELL - 4 - PIXEL)
-    .fillStyle(0xffffff, 0.55)
-    .fillRect(x + 2 + PIXEL, y + 2 + PIXEL, 2 * PIXEL, PIXEL)
-    .fillRect(x + 2 + PIXEL, y + 2 + 2 * PIXEL, PIXEL, PIXEL);
-}
-
-function drawOutline(graphics: Phaser.GameObjects.Graphics, x: number, y: number): void {
-  const side = CELL - 8;
-  graphics
-    .fillRect(x + 4, y + 4, side, 4)
-    .fillRect(x + 4, y + CELL - 8, side, 4)
-    .fillRect(x + 4, y + 8, 4, side - 8)
-    .fillRect(x + CELL - 8, y + 8, 4, side - 8);
 }
 
 function newRound(): Round {
