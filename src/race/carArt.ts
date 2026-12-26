@@ -20,7 +20,9 @@ const POSES = [
   { pitch: 0, roll: 0.65 },
 ];
 /** Bok klatki w pikselach rysunku. */
-const FRAME = 84;
+const FRAME = 100;
+/** Tyle klatek mieści się w jednym rzędzie arkusza, żeby był mniejszy niż limit tekstur w telefonach. */
+const COLUMNS = 24;
 export const SHADOW_IMAGE = 'race-shadow';
 export const carImage = ({ id }: CarModel): string => `race-car-${id}`;
 export const portraitImage = ({ id }: CarModel): string => `race-portrait-${id}`;
@@ -452,20 +454,21 @@ function draw(picture: Picture, surface: Surface, colors: Record<Part, Ramp>, { 
   }
 }
 
-/** Arkusz auta na trasę: kierunki w poziomie, a ustawienia w pionie. */
+/** Arkusz auta na trasę: po kolei wszystkie kierunki w każdym ustawieniu. */
 export function paintCar(scene: Phaser.Scene, model: CarModel): void {
   const name = carImage(model);
   if (scene.textures.exists(name)) return;
-  const surface = surfaceOf(model.body, 0.29);
+  const surface = surfaceOf(model.body, 0.72 / DETAIL);
   const colors = colorsOf(model);
-  const sheet = new Picture(DIRECTIONS * FRAME, POSES.length * FRAME);
+  const sheet = new Picture(COLUMNS * FRAME, ((POSES.length * DIRECTIONS) / COLUMNS) * FRAME);
   POSES.forEach(({ pitch, roll }, row) => {
     for (let direction = 0; direction < DIRECTIONS; direction++) {
       const frame = new Picture(FRAME, FRAME);
       const angle = (direction / DIRECTIONS) * Math.PI * 2;
       draw(frame, surface, colors, { angle, pitch, roll, scale: DETAIL, centerX: FRAME / 2, centerY: FRAME / 2 });
       frame.finish(INK, { x: 0, y: 0, alpha: 0 });
-      sheet.paste(frame, direction * FRAME, row * FRAME);
+      const { x, y } = frameCorner(row * DIRECTIONS + direction);
+      sheet.paste(frame, x, y);
     }
   });
   addFrames(scene, sheet, name, POSES.length);
@@ -474,8 +477,9 @@ export function paintCar(scene: Phaser.Scene, model: CarModel): void {
 /** Miękki cień w kształcie nadwozia, wspólny dla wszystkich aut. */
 export function paintShadow(scene: Phaser.Scene): void {
   if (scene.textures.exists(SHADOW_IMAGE)) return;
-  const sheet = new Picture(DIRECTIONS * FRAME, FRAME);
+  const sheet = new Picture(COLUMNS * FRAME, (DIRECTIONS / COLUMNS) * FRAME);
   for (let direction = 0; direction < DIRECTIONS; direction++) {
+    const corner = frameCorner(direction);
     const angle = (direction / DIRECTIONS) * Math.PI * 2;
     for (let py = 0; py < FRAME; py++) {
       for (let px = 0; px < FRAME; px++) {
@@ -484,18 +488,21 @@ export function paintShadow(scene: Phaser.Scene): void {
         const x = Math.abs(across * Math.cos(angle) + deep * Math.sin(angle)) - 9;
         const y = Math.abs(deep * Math.cos(angle) - across * Math.sin(angle)) - 4;
         const outside = Math.hypot(Math.max(0, x), Math.max(0, y));
-        if (outside < 3) sheet.set(direction * FRAME + px, py, INK, 0.5 * smoothstep(3, 0.8, outside));
+        if (outside < 3) sheet.set(corner.x + px, corner.y + py, INK, 0.5 * smoothstep(3, 0.8, outside));
       }
     }
   }
   addFrames(scene, sheet, SHADOW_IMAGE, 1);
 }
 
+const frameCorner = (index: number) => ({ x: (index % COLUMNS) * FRAME, y: Math.floor(index / COLUMNS) * FRAME });
+
 function addFrames(scene: Phaser.Scene, sheet: Picture, name: string, rows: number): void {
   sheet.addTo(scene, name);
   const texture = scene.textures.get(name);
   for (let i = 0; i < rows * DIRECTIONS; i++) {
-    texture.add(i, 0, (i % DIRECTIONS) * FRAME, Math.floor(i / DIRECTIONS) * FRAME, FRAME, FRAME);
+    const { x, y } = frameCorner(i);
+    texture.add(i, 0, x, y, FRAME, FRAME);
   }
 }
 

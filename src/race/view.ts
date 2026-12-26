@@ -3,7 +3,7 @@
 /** Widok pod kątem 45 stopni: odległości w głąb ekranu i wysokości są tak samo skrócone. */
 export const VIEW = 0.7;
 /** Tyle pikseli rysunku przypada na jednostkę trasy. */
-export const DETAIL = 2.5;
+export const DETAIL = 3;
 /** Miejsce nad trasą na garby i korony drzew, w jednostkach trasy. */
 const TOP = 60;
 

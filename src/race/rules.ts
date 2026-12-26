@@ -33,16 +33,23 @@ const GRAVITY = 270;
 const AIR_TURN = 0.45;
 /** Od takiej prędkości w bok opony piszczą i zostawiają ślady. */
 const SKID = 18;
-const CAR_SIZE = 15;
+/** Auto przy zderzeniach to dwa koła, z przodu i z tyłu, więc jest dłuższe niż szersze. */
+const BUMPER = { offset: 3.6, radius: 5.4 };
+/** Jaka część prędkości zderzenia wraca jako odbicie. */
+const BOUNCE = 0.15;
+/** Spychanie: od jakiej prędkości działa, jak mocno popycha, ile trwa poślizg zepchniętego auta i ile zostaje mu przyczepności. */
+const SHOVE = { from: 6, part: 0.6, max: 40, time: 0.35, grip: 0.35 };
 /** Jak mocno rampa pomaga w zakręcie i od jakiego nachylenia już nie pomaga bardziej. */
 const RAMP_PULL = 0.8;
 const MAX_TILT = 0.9;
 /** Dodatkowe wybicie z garbu jako część prędkości auta. */
-const HOP = 0.02;
+const HOP = 0.08;
+/** Szybsza jazda nie daje już wyższych skoków, tylko taki sam lot przebyty szybciej. */
+const JUMP_SPEED = 140;
 /** Największa prędkość w górę, żeby auto nie wyleciało poza ekran. */
 const MAX_LIFT = 117;
 /** Wyskok z krawędzi rampy: prędkość w górę zależy od prędkości, z jaką auto w nią wjechało. */
-const LAUNCH = { from: 14, base: 40, part: 0.7, max: 100, back: 11 };
+const LAUNCH = { from: 14, base: 55, part: 0.35, max: 90, back: 11 };
 /** Rywale za graczem trochę przyspieszają, a przed nim zwalniają, żeby wyścig był wyrównany. */
 const CATCH_UP = 0.1;
 /** Pole turbo: na ile sekund działa i ile razy podnosi prędkość i przyspieszenie. */
@@ -90,7 +97,10 @@ export interface Car {
   acceleration: number;
   /** Mnożnik przyczepności trasy. */
   grip: number;
-  mass: number;
+  /** Siła w zderzeniach: rośnie z masą i przyczepnością. */
+  power: number;
+  /** Ile sekund auto jeszcze się ślizga po zepchnięciu. */
+  shoved: number;
   /** Jaka część prędkości zostaje na poboczu. */
   roadside: number;
   /** Tor jazdy rywala: ile w prawo od środka drogi. */
@@ -135,6 +145,7 @@ export function newRace(track: Track, model: CarModel): Race {
       pitchShown: 0,
       rollShown: 0,
       boost: 0,
+      shoved: 0,
       place: { along: course.length + distance, side },
       distance,
       model: carModel,
@@ -171,7 +182,7 @@ export function drive(race: Race, controls: Controls, seconds: number): void {
       car.topSpeed = car.baseSpeed * (1 + Math.max(-CATCH_UP, Math.min(CATCH_UP, behind)));
       move(race.course, car, car === player && !race.finished ? controls : autopilot(race, car), time);
     }
-    collide(race.cars);
+    collide(race.cars, time);
     if (race.finished) continue;
     race.time += time;
     if (player!.distance >= LAPS * race.course.length) race.finished = true;
@@ -197,7 +208,7 @@ export function goesBackwards({ cars, course }: Race): boolean {
 function move(course: Course, car: Car, { steer, brake }: Controls, time: number): void {
   const isOff = isOffRoad(course, car.place);
   const surface = SURFACES[isOff ? course.track.roadside : surfaceAt(course, car.place.along)];
-  const grip = surface.grip * car.grip;
+  const grip = surface.grip * car.grip * (car.shoved > 0 ? SHOVE.grip : 1);
   car.boost = !car.flying && isTurbo(course, car.place) ? BOOST.time : Math.max(0, car.boost - time);
   const [faster, stronger] = car.boost > 0 ? [BOOST.speed, BOOST.acceleration] : [1, 1];
   car.wheels += Math.max(-STEERING * time, Math.min(STEERING * time, steer - car.wheels));
@@ -243,6 +254,7 @@ function move(course: Course, car: Car, { steer, brake }: Controls, time: number
   car.slope = slopeX * cos + slopeY * sin;
   car.roll = slopeY * cos - slopeX * sin;
   const gravity = course.track.gravity ?? GRAVITY;
+  const fast = jumpScale(car);
   // Na rampie auto samo zjeżdża do środka zakrętu, więc przejeżdża go szybciej.
   if (!car.flying) {
     const pull = Math.max(-MAX_TILT, Math.min(MAX_TILT, tilt)) * gravity * RAMP_PULL * time;
@@ -250,7 +262,8 @@ function move(course: Course, car: Car, { steer, brake }: Controls, time: number
     car.vy -= pull * dx;
   }
   const climb = slopeX * car.vx + slopeY * car.vy;
-  car.vz = Math.min(MAX_LIFT, car.vz) - gravity * time;
+  // Silniejsze ciążenie przy dużej prędkości daje ten sam tor lotu co przy zwykłej.
+  car.vz = Math.min(MAX_LIFT * fast, car.vz) - gravity * fast ** 2 * time;
   car.z += car.vz * time;
   // Auto odrywa się od drogi, gdy ta opada szybciej, niż ono spada, i leci aż do lądowania.
   const wasFlying = car.flying;
@@ -267,6 +280,9 @@ function move(course: Course, car: Car, { steer, brake }: Controls, time: number
   car.pitchShown += ((car.flying ? car.vz / 260 : car.slope) - car.pitchShown) * part;
   car.rollShown += ((car.flying ? 0 : car.roll) - car.rollShown) * (car.flying ? part * 0.25 : part);
 }
+
+/** Ile razy auto jedzie szybciej od prędkości, przy której skoki przestają rosnąć. */
+const jumpScale = ({ vx, vy }: Car): number => Math.max(1, Math.hypot(vx, vy) / JUMP_SPEED);
 
 function updatePlace(course: Course, car: Car): void {
   const place = locate(course, car.x, car.y, car.place.along);
@@ -295,7 +311,7 @@ function stopAtFence(course: Course, car: Car): void {
     car.vx -= (into + LAUNCH.back) * outX;
     car.vy -= (into + LAUNCH.back) * outY;
     if (car.flying) return;
-    car.vz = Math.min(LAUNCH.max, LAUNCH.base + into * LAUNCH.part);
+    car.vz = Math.min(LAUNCH.max, LAUNCH.base + into * LAUNCH.part) * jumpScale(car);
     car.z = heightAt(course, car.place) + 0.1;
     car.flying = true;
     return;
@@ -304,32 +320,63 @@ function stopAtFence(course: Course, car: Car): void {
   car.vy = (car.vy - 1.3 * into * outY) * 0.98;
 }
 
-/** Zderzenia: auta odpychają się jak kule, a lżejsze odskakuje dalej. */
-function collide(cars: Car[]): void {
+/** Środki dwóch kół, z których składa się auto przy zderzeniach: przodu i tyłu. */
+const BUMPERS = [BUMPER.offset, -BUMPER.offset];
+
+/**
+ * Zderzenia: auta zapierają się o siebie i spychają, zamiast odskakiwać. Cięższe i bardziej przyczepne spycha mocniej,
+ * a zepchnięte przez chwilę ślizga się na boki.
+ */
+function collide(cars: Car[], time: number): void {
+  for (const car of cars) car.shoved = Math.max(0, car.shoved - time);
   cars.forEach((a, i) => {
-    for (const b of cars.slice(i + 1)) {
-      const x = b.x - a.x;
-      const y = b.y - a.y;
-      const distance = Math.hypot(x, y) || 1;
-      if (distance >= CAR_SIZE || Math.abs(a.z - b.z) > 9) continue;
-      const nx = x / distance;
-      const ny = y / distance;
-      const push = CAR_SIZE - distance;
-      const shareA = b.mass / (a.mass + b.mass);
-      const shareB = 1 - shareA;
-      a.x -= nx * push * shareA;
-      a.y -= ny * push * shareA;
-      b.x += nx * push * shareB;
-      b.y += ny * push * shareB;
-      const closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
-      if (closing <= 0) continue;
-      const impulse = closing * 1.5;
-      a.vx -= impulse * shareA * nx;
-      a.vy -= impulse * shareA * ny;
-      b.vx += impulse * shareB * nx;
-      b.vy += impulse * shareB * ny;
-    }
+    for (const b of cars.slice(i + 1)) if (Math.abs(a.z - b.z) <= 9) bump(a, b);
   });
+}
+
+function bump(a: Car, b: Car): void {
+  // Styka się ta para zderzaków, która jest najbliżej siebie.
+  let distance = Infinity;
+  let [nx, ny, armA, armB] = [0, 0, 0, 0];
+  for (const front of BUMPERS) {
+    for (const other of BUMPERS) {
+      const x = b.x + Math.cos(b.angle) * other - a.x - Math.cos(a.angle) * front;
+      const y = b.y + Math.sin(b.angle) * other - a.y - Math.sin(a.angle) * front;
+      const apart = Math.hypot(x, y) || 0.01;
+      if (apart < distance) [distance, nx, ny, armA, armB] = [apart, x / apart, y / apart, front, other];
+    }
+  }
+  const push = 2 * BUMPER.radius - distance;
+  if (push <= 0) return;
+  // Im silniejsze auto, tym mniejsza część zderzenia przypada na nie.
+  const shareA = b.power / (a.power + b.power);
+  const shareB = 1 - shareA;
+  a.x -= nx * push * shareA;
+  a.y -= ny * push * shareA;
+  b.x += nx * push * shareB;
+  b.y += ny * push * shareB;
+
+  const speedA = a.vx * nx + a.vy * ny;
+  const speedB = -(b.vx * nx + b.vy * ny);
+  const closing = speedA + speedB;
+  if (closing <= 0) return;
+  // Napiera to auto, które szybciej jedzie w stronę drugiego. Tylko ono dostaje premię za pchnięcie.
+  const isFresh = Math.max(a.shoved, b.shoved) === 0;
+  const extra = isFresh && closing > SHOVE.from ? Math.min(SHOVE.max, closing * SHOVE.part) : 0;
+  const impulse = closing * (1 + BOUNCE);
+  const kickA = impulse * shareA + (speedB > speedA ? extra * 2 * shareA : 0);
+  const kickB = impulse * shareB + (speedA >= speedB ? extra * 2 * shareB : 0);
+  hit(a, -nx, -ny, kickA, armA, shareA, closing);
+  hit(b, nx, ny, kickB, armB, shareB, closing);
+}
+
+/** Popycha auto w podanym kierunku. Uderzenie w przód albo tył z boku trochę je też obraca. */
+function hit(car: Car, nx: number, ny: number, kick: number, arm: number, share: number, closing: number): void {
+  car.vx += nx * kick;
+  car.vy += ny * kick;
+  const across = Math.cos(car.angle) * ny - Math.sin(car.angle) * nx;
+  car.angle += Math.max(-0.06, Math.min(0.06, Math.sign(arm) * across * kick * 0.0035));
+  if (closing > 2) car.shoved = Math.max(car.shoved, SHOVE.time * 2 * share);
 }
 
 /** Komputer patrzy na punkt drogi przed sobą i zwalnia przed zakrętem, na który jedzie za szybko. */

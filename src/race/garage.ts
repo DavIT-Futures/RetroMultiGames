@@ -28,7 +28,7 @@ export interface CarModel {
   speed: number;
   acceleration: number;
   grip: number;
-  /** Cięższe auto rozpycha lżejsze. */
+  /** Cięższe auto rozpycha lżejsze. Przyczepność też w tym pomaga. */
   mass?: number;
   /** Nie zwalnia na poboczu. */
   offRoad?: boolean;
@@ -206,7 +206,8 @@ export function performance({ speed, acceleration, grip, mass = 1, offRoad = fal
     acceleration: 92 + acceleration * 8,
     /** Mnożnik przyczepności trasy. */
     grip: 0.82 + grip * 0.035,
-    mass,
+    /** Siła w zderzeniach: ciężkie i przyczepne auto spycha mocniej i trudniej je zepchnąć. */
+    power: mass * (0.4 + grip * 0.1),
     /** Jaka część prędkości zostaje na poboczu. */
     roadside: offRoad ? 0.95 : 0.55,
   };
