@@ -1,6 +1,6 @@
 # Retro Multi Games
 
-Kilka prostych gier retro w jednej aplikacji. Na razie jest ich sześć: kółko i krzyżyk oraz gomoku (pięć w rzędzie) z komputerem na czterech poziomach trudności, klasyczny Snake, Kret, czyli ucieczka przed łasicami w losowanych tunelach, Klocki, czyli układanie spadających klocków w pełne rzędy, oraz Poślizg, czyli wyścigi małych samochodzików na dwunastu trasach.
+Kilka prostych gier retro w jednej aplikacji. Na razie jest ich sześć: kółko i krzyżyk oraz gomoku (pięć w rzędzie) z komputerem na czterech poziomach trudności, klasyczny Snake, Kret, czyli ucieczka przed łasicami w losowanych tunelach, Klocki, czyli układanie spadających klocków w pełne rzędy, oraz Poślizg, czyli wyścigi małych samochodzików na dwunastu trasach, pojedynczo albo w mistrzostwach.
 
 - **Strona projektu:** https://rmg.davit.com.pl/
 - **Aplikacja na Androida:** [najnowszy plik APK](https://github.com/DavIT-Futures/RetroMultiGames/releases/latest/download/RetroMultiGames.apk)

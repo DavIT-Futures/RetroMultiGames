@@ -8,6 +8,7 @@ import { buildCourse, ROAD, type Track } from './tracks';
 const PANEL = ramp(0x0a0820, 0x17143a, 0x2a2660, 0x4a4490, 0x8580c8);
 const METAL = ramp(0x1c1a30, 0x55527a, 0x9a96b8, 0xe4e0f4, 0xffffff);
 const TEAL = ramp(0x0a3c44, 0x1c8c8c, 0x3fd6b8, 0xa8fff0, 0xffffff);
+const BRAKE = ramp(0x5c0c24, 0xc82848, 0xff6078, 0xffc0c8, 0xffffff);
 const INK = toRgb(0x0b0814);
 const CREAM = toRgb(0xf1e3c2);
 
@@ -43,13 +44,14 @@ function paintPanel(width: number, height: number): Picture {
   return picture;
 }
 
-/** Półprzezroczysty okrągły przycisk na trasie: strzałka albo pauza. */
-export function roundButton(scene: Phaser.Scene, sign: 'left' | 'right' | 'pause', isPressed: boolean, size: number): string {
-  const name = `race-round-${sign}-${isPressed}`;
+/** Półprzezroczysty okrągły przycisk na trasie: strzałka albo pauza. Czerwona strzałka skręca z dohamowaniem. */
+export function roundButton(scene: Phaser.Scene, sign: 'left' | 'right' | 'pause', isPressed: boolean, size: number, isBrake = false): string {
+  const name = `race-round-${sign}-${isPressed}-${isBrake}`;
   if (scene.textures.exists(name)) return name;
   const side = size / PIXEL;
   const radius = side / 2;
   const unit = side / 100;
+  const color = isBrake ? BRAKE : TEAL;
   const picture = new Picture(side, side);
   for (let y = 0; y < side; y++) {
     for (let x = 0; x < side; x++) {
@@ -57,11 +59,11 @@ export function roundButton(scene: Phaser.Scene, sign: 'left' | 'right' | 'pause
       const distance = Math.hypot(dx, dy) / radius;
       if (distance > 1) continue;
       const light = 0.55 - (dx + dy) / (radius * 5);
-      if (distance > 0.9) picture.set(x, y, shade(isPressed ? TEAL : METAL, light + 0.1, x, y), 0.85);
-      else picture.set(x, y, shade(isPressed ? TEAL : PANEL, light - 0.1, x, y), isPressed ? 0.75 : 0.42);
+      if (distance > 0.9) picture.set(x, y, shade(isPressed || isBrake ? color : METAL, light + 0.1, x, y), 0.85);
+      else picture.set(x, y, shade(isPressed ? color : PANEL, light - 0.1, x, y), isPressed ? 0.75 : 0.42);
       const [u, v] = [(sign === 'left' ? -dx : dx) / unit, Math.abs(dy / unit)];
       const isSign = sign === 'pause' ? Math.abs(u) > 7 && Math.abs(u) < 20 && v < 24 : u > -28 && (u < 2 ? v < 10 : v < 30 - u);
-      if (isSign) picture.set(x, y, isPressed ? INK : shade(TEAL, 0.62 - (dy / radius) * 0.4, x, y), 0.92);
+      if (isSign) picture.set(x, y, isPressed ? INK : shade(color, 0.62 - (dy / radius) * 0.4, x, y), 0.92);
     }
   }
   picture.addTo(scene, name);

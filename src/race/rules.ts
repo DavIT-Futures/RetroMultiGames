@@ -31,6 +31,8 @@ const STEERING = 8;
 const GRAVITY = 270;
 /** Jaka część skrętu działa w powietrzu. Zmienia tylko ustawienie auta, a nie tor lotu. */
 const AIR_TURN = 0.45;
+/** Skręt z dohamowaniem: do jakiej prędkości zwalnia, jak mocno, ile razy lepiej skręca i trzyma drogę i ile poślizgu zamienia w jazdę. */
+const TUCK = { speed: 125, brake: 130, turn: 1.35, grip: 1.45, drift: 0.6 };
 /** Od takiej prędkości w bok opony piszczą i zostawiają ślady. */
 const SKID = 18;
 /** Auto przy zderzeniach to dwa koła, z przodu i z tyłu, więc jest dłuższe niż szersze. */
@@ -63,6 +65,8 @@ export interface Controls {
   /** Od -1 (w lewo) do 1 (w prawo). */
   steer: number;
   brake: boolean;
+  /** Skręt z dohamowaniem: auto zwalnia tylko trochę, ale skręca ciaśniej. */
+  tuck?: boolean;
 }
 
 export interface Car {
@@ -123,7 +127,8 @@ const RIVALS = [
   { speed: 0.95, lane: 0, rampLane: 38 },
 ];
 
-export function newRace(track: Track, model: CarModel): Race {
+/** Bez podanych aut rywali dobiera je do trasy. Runda mistrzostw zmienia, który z rywali jest najszybszy. */
+export function newRace(track: Track, model: CarModel, models = rivalModels(model, TRACKS.indexOf(track)), round = 0): Race {
   const course = buildCourse(track);
   const place = (row: number, lane: number, rampLane: number, carModel: CarModel, stats: ReturnType<typeof performance>): Car => {
     const distance = -24 - row * 26;
@@ -158,16 +163,16 @@ export function newRace(track: Track, model: CarModel): Race {
     return car;
   };
   // Gracz rusza ostatni, żeby miał kogo wyprzedzać.
-  const models = rivalModels(model, TRACKS.indexOf(track));
   // Osiągi rywali zależą od trasy, a nie od auta, którym akurat jadą.
-  const rivals = RIVALS.map(({ speed, lane, rampLane }, i) =>
-    place(i, lane, rampLane, models[i]!, {
+  const rivals = models.map((_, i) => {
+    const { speed, lane, rampLane } = RIVALS[(i + round) % RIVALS.length]!;
+    return place(i, lane, rampLane, models[i]!, {
       ...performance(models[i]!),
       topSpeed: RIVAL_SPEED * track.rivals * speed,
       acceleration: RIVAL_ACCELERATION,
       grip: 1,
-    }),
-  );
+    });
+  });
   return { course, cars: [place(RIVALS.length, 0, 0, model, performance(model)), ...rivals], time: 0, finished: false };
 }
 
@@ -189,6 +194,11 @@ export function drive(race: Race, controls: Controls, seconds: number): void {
   }
 }
 
+/** Numery aut od pierwszego do ostatniego. */
+export function finishOrder({ cars }: Race): number[] {
+  return cars.map((_, i) => i).sort((a, b) => cars[b]!.distance - cars[a]!.distance);
+}
+
 /** Miejsce gracza, od 1. */
 export function playerPosition({ cars }: Race): number {
   return cars.filter(({ distance }) => distance > cars[0]!.distance).length + 1;
@@ -205,17 +215,17 @@ export function goesBackwards({ cars, course }: Race): boolean {
   return vx * dx + vy * dy < -20;
 }
 
-function move(course: Course, car: Car, { steer, brake }: Controls, time: number): void {
+function move(course: Course, car: Car, { steer, brake, tuck = false }: Controls, time: number): void {
   const isOff = isOffRoad(course, car.place);
   const surface = SURFACES[isOff ? course.track.roadside : surfaceAt(course, car.place.along)];
-  const grip = surface.grip * car.grip * (car.shoved > 0 ? SHOVE.grip : 1);
+  const grip = surface.grip * car.grip * (car.shoved > 0 ? SHOVE.grip : 1) * (tuck ? TUCK.grip : 1);
   car.boost = !car.flying && isTurbo(course, car.place) ? BOOST.time : Math.max(0, car.boost - time);
   const [faster, stronger] = car.boost > 0 ? [BOOST.speed, BOOST.acceleration] : [1, 1];
   car.wheels += Math.max(-STEERING * time, Math.min(STEERING * time, steer - car.wheels));
   if (!car.flying) {
     const speed = Math.hypot(car.vx, car.vy);
     // Stojące auto też trochę skręca, żeby dało się odjechać od płotu.
-    car.angle += car.wheels * TURN * Math.min(1, 0.35 + speed / 90) * time;
+    car.angle += car.wheels * TURN * (tuck ? TUCK.turn : 1) * Math.min(1, 0.35 + speed / 90) * time;
 
     const cos = Math.cos(car.angle);
     const sin = Math.sin(car.angle);
@@ -223,14 +233,15 @@ function move(course: Course, car: Car, { steer, brake }: Controls, time: number
     let sideways = car.vy * cos - car.vx * sin;
     const top = faster * car.topSpeed * (isOff ? car.roadside : surface.speed);
     if (brake) forward -= Math.sign(forward) * Math.min(Math.abs(forward), BRAKES * time);
+    else if (tuck && forward > TUCK.speed) forward -= Math.min(forward - TUCK.speed, TUCK.brake * time);
     else forward += (forward < top ? stronger : 1) * car.acceleration * (1 - forward / top) * time;
     const slowed = Math.min(Math.abs(sideways), grip * time);
     sideways -= Math.sign(sideways) * slowed;
     // Część poślizgu zamienia się w jazdę do przodu, więc bokiem też można jechać szybko.
-    if (!brake && forward < top) forward += slowed * DRIFT;
+    if (!brake && forward < top) forward += slowed * (tuck ? TUCK.drift : DRIFT);
     car.vx = forward * cos - sideways * sin;
     car.vy = forward * sin + sideways * cos;
-    car.skidding = Math.abs(sideways) > SKID || (brake && forward > 40);
+    car.skidding = Math.abs(sideways) > SKID || (brake && forward > 40) || (tuck && forward > TUCK.speed + 10);
   } else {
     car.skidding = false;
     car.angle += car.wheels * TURN * AIR_TURN * time;

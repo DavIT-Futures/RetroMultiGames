@@ -1,0 +1,73 @@
+import * as Phaser from 'phaser';
+import { COMMON, GAME_NAMES, t } from '../language';
+import { PIXEL } from '../pixels';
+import { paintPortrait, portraitImage } from '../race/carArt';
+import { isOver, loadSeason, loadTitles } from '../race/championship';
+import { addPanel, cupImage } from '../race/hud';
+import { loadCar } from '../race/results';
+import { TRACKS } from '../race/tracks';
+import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
+import { addButton, onResize } from '../ui';
+
+const CARD = { width: 980, height: 560 };
+
+/** Wybór: jeden wyścig na dowolnej trasie albo mistrzostwa. */
+export class RaceModeScene extends Phaser.Scene {
+  constructor() {
+    super('raceMode');
+  }
+
+  create(): void {
+    const { width, height } = this.scale;
+    addPanel(this);
+    this.add
+      .text(width / 2, 60 + (height - 1920) * 0.2, t(GAME_NAMES.race), { fontFamily: TITLE_FONT, fontSize: 96, color: COLORS.title })
+      .setOrigin(0.5, 0)
+      .setShadow(6, 6, COLORS.titleShadow, 0);
+
+    const model = loadCar();
+    paintPortrait(this, model);
+    const middle = height / 2 - 20;
+    this.addCard(middle - CARD.height / 2 - 20, portraitImage(model), PIXEL * 2, 'Single Race', t({ en: 'One race on any track', pl: 'Jeden wyścig na dowolnej trasie' }), () =>
+      this.scene.start('raceTracks'),
+    );
+    this.addCard(middle + CARD.height / 2 + 20, cupImage(this), PIXEL * 4, 'Championship', this.seasonState(), () => this.scene.start('raceCup'));
+
+    addButton(this, { x: width / 2, y: height - 110, width: 460, label: t(COMMON.menu), onPress: () => this.scene.start('title') });
+    onResize(this, () => this.scene.restart());
+  }
+
+  private seasonState(): string {
+    const season = loadSeason();
+    if (season.round && !isOver(season)) {
+      return t({ en: `Race ${season.round + 1} of ${TRACKS.length} is next`, pl: `Teraz wyścig ${season.round + 1} z ${TRACKS.length}` });
+    }
+    const titles = loadTitles();
+    if (titles) return t({ en: `Titles won: ${titles}`, pl: `Zdobyte tytuły: ${titles}` });
+    return t({ en: `${TRACKS.length} tracks, points and a cup`, pl: `${TRACKS.length} tras, punkty i puchar` });
+  }
+
+  private addCard(y: number, image: string, scale: number, title: string, details: string, onPress: () => void): void {
+    const [w, h] = [CARD.width, CARD.height];
+    const frame = this.add
+      .graphics()
+      .fillStyle(COLORS.buttonBorder)
+      .fillRect(-w / 2 + 8, -h / 2, w - 16, h)
+      .fillRect(-w / 2, -h / 2 + 8, w, h - 16)
+      .fillStyle(COLORS.button)
+      .fillRect(-w / 2 + 8, -h / 2 + 8, w - 16, h - 16);
+    const card = this.add.container(this.scale.width / 2, y, [
+      frame,
+      this.add.image(0, -90, image).setScale(scale),
+      this.add.text(0, 120, title, { fontFamily: TITLE_FONT, fontSize: 64, color: COLORS.title }).setOrigin(0.5).setShadow(5, 5, COLORS.titleShadow, 0),
+      this.add.text(0, 210, details, { fontFamily: TEXT_FONT, fontSize: 60, color: COLORS.accent }).setOrigin(0.5),
+    ]);
+    card.setSize(w, h).setInteractive();
+    card.on('pointerdown', () => card.setScale(0.97));
+    card.on('pointerout', () => card.setScale(1));
+    card.on('pointerup', () => {
+      // Działa tylko wtedy, gdy dotknięcie zaczęło się na tym kafelku.
+      if (card.scale !== 1) onPress();
+    });
+  }
+}

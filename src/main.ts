@@ -3,11 +3,13 @@ import '@fontsource/vt323/400.css';
 import * as Phaser from 'phaser';
 import { GAME_NAMES, markPage } from './language';
 import { BlocksScene } from './scenes/BlocksScene';
+import { ChampionshipScene } from './scenes/ChampionshipScene';
 import { GarageScene } from './scenes/GarageScene';
 import { GomokuScene } from './scenes/GomokuScene';
 import { LevelScene } from './scenes/LevelScene';
 import { MoleScene } from './scenes/MoleScene';
 import { RaceLoadingScene } from './scenes/RaceLoadingScene';
+import { RaceModeScene } from './scenes/RaceModeScene';
 import { RaceScene } from './scenes/RaceScene';
 import { SnakeScene } from './scenes/SnakeScene';
 import { TicTacToeScene } from './scenes/TicTacToeScene';
@@ -33,6 +35,8 @@ function start(): void {
       new LevelScene('gomoku', GAME_NAMES.gomoku, { en: 'Get five in a row', pl: 'Ułóż pięć w rzędzie' }),
       GomokuScene,
       BlocksScene,
+      RaceModeScene,
+      ChampionshipScene,
       TrackScene,
       GarageScene,
       RaceLoadingScene,

@@ -18,6 +18,8 @@ const SPIN_STEP = 70;
 /** Wybór auta przed wyścigiem. Zablokowane można obejrzeć, ale nie da się nimi jechać. */
 export class GarageScene extends Phaser.Scene {
   private trackId!: Track['id'];
+  /** Czy to wyścig w mistrzostwach. */
+  private isCup = false;
   private model!: CarModel;
   private showroom!: Showroom;
   private angle = 0.6;
@@ -27,8 +29,9 @@ export class GarageScene extends Phaser.Scene {
     super('raceGarage');
   }
 
-  init(data: { trackId?: Track['id']; model?: CarModel; angle?: number }): void {
+  init(data: { trackId?: Track['id']; isCup?: boolean; model?: CarModel; angle?: number }): void {
     this.trackId = data.trackId ?? TRACKS[0]!.id;
+    this.isCup = data.isCup ?? false;
     this.model = data.model ?? loadCar();
     this.angle = data.angle ?? 0.6;
     this.sinceSpin = 0;
@@ -74,7 +77,7 @@ export class GarageScene extends Phaser.Scene {
     const y = height - 110 - spare * 0.08;
     this.addCars(info + 340, y - 90);
 
-    addButton(this, { x: width / 2 - 290, y, width: 370, label: t(COMMON.tracks), onPress: () => this.scene.start('raceTracks') });
+    addButton(this, { x: width / 2 - 290, y, width: 370, label: this.isCup ? t({ en: 'Back', pl: 'Wróć' }) : t(COMMON.tracks), onPress: () => this.scene.start(this.isCup ? 'raceCup' : 'raceTracks') });
     addButton(this, {
       x: width / 2 + 195,
       y,
@@ -84,7 +87,7 @@ export class GarageScene extends Phaser.Scene {
       onPress: () => {
         if (!isOpen) return;
         saveCar(model);
-        this.scene.start('race', { trackId: this.trackId });
+        this.scene.start('race', { trackId: this.trackId, isCup: this.isCup });
       },
     });
     onResize(this, () => this.show(this.model));
@@ -99,7 +102,7 @@ export class GarageScene extends Phaser.Scene {
   }
 
   private show(model: CarModel): void {
-    this.scene.restart({ trackId: this.trackId, model, angle: this.angle });
+    this.scene.restart({ trackId: this.trackId, isCup: this.isCup, model, angle: this.angle });
   }
 
   private addBars(top: number): void {

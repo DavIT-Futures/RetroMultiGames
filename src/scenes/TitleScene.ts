@@ -34,7 +34,7 @@ interface GameEntry {
 }
 
 const GAMES: GameEntry[] = [
-  { poster: 'race', scene: 'raceTracks', hint: { en: 'Race sideways through the bends', pl: 'Wyścigi bokiem przez zakręty' }, result: wonTracks, color: 0x5ca4f8 },
+  { poster: 'race', scene: 'raceMode', hint: { en: 'Race sideways through the bends', pl: 'Wyścigi bokiem przez zakręty' }, result: wonTracks, color: 0x5ca4f8 },
   { poster: 'snake', scene: 'snake', hint: { en: 'Eat apples, not your own tail', pl: 'Jedz jabłka i nie ugryź ogona' }, result: () => record(loadRecord('snake')), color: 0x9cd848 },
   { poster: 'mole', scene: 'mole', hint: { en: 'Collect seeds, dodge the weasels', pl: 'Zbieraj ziarna, uciekaj łasicom' }, result: () => record(loadRecord('mole')), color: 0xf09cb0 },
   { poster: 'gomoku', scene: 'gomokuLevel', hint: { en: 'Get five in a row', pl: 'Ułóż pięć w rzędzie' }, result: () => wins('gomoku'), color: 0x74ccec },

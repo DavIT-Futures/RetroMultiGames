@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { COMMON, GAME_NAMES, t } from '../language';
+import { GAME_NAMES, t } from '../language';
 import { paintPortrait, portraitImage } from '../race/carArt';
 import { MODELS } from '../race/garage';
 import { addPanel, cardImage, cupImage } from '../race/hud';
@@ -49,7 +49,7 @@ export class TrackScene extends Phaser.Scene {
       this.addCard(track, x, y, cardHeight);
     });
 
-    addButton(this, { x: width / 2, y: height - 110, width: 460, label: t(COMMON.menu), onPress: () => this.scene.start('title') });
+    addButton(this, { x: width / 2, y: height - 110, width: 460, label: t({ en: 'Back', pl: 'Wróć' }), onPress: () => this.scene.start('raceMode') });
     onResize(this, () => this.scene.restart());
   }
 

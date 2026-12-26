@@ -2,7 +2,8 @@ import * as Phaser from 'phaser';
 import { t } from '../language';
 import { PIXEL } from '../pixels';
 import { forgetOtherCars, paintCar, paintPortrait, paintShadow, portraitImage } from '../race/carArt';
-import { MODELS, rivalModels } from '../race/garage';
+import { rivalsFor } from '../race/championship';
+import { MODELS } from '../race/garage';
 import { paintGround } from '../race/ground';
 import { addPanel, paintBeam, paintPuffs } from '../race/hud';
 import { loadCar } from '../race/results';
@@ -16,6 +17,7 @@ const WORK_TIME = 24;
 /** Maluje trasę i auta kawałek po kawałku, a potem włącza wyścig. */
 export class RaceLoadingScene extends Phaser.Scene {
   private trackId!: Track['id'];
+  private isCup = false;
   private work!: Generator<number>;
   private bar!: Phaser.GameObjects.Graphics;
   private car!: Phaser.GameObjects.Image;
@@ -24,8 +26,9 @@ export class RaceLoadingScene extends Phaser.Scene {
     super('raceLoading');
   }
 
-  init(data: { trackId?: Track['id'] }): void {
+  init(data: { trackId?: Track['id']; isCup?: boolean }): void {
     this.trackId = data.trackId ?? TRACKS[0]!.id;
+    this.isCup = data.isCup ?? false;
   }
 
   create(): void {
@@ -55,7 +58,7 @@ export class RaceLoadingScene extends Phaser.Scene {
     while (performance.now() < end) {
       const { done, value } = this.work.next();
       if (done) {
-        this.scene.start('race', { trackId: this.trackId });
+        this.scene.start('race', { trackId: this.trackId, isCup: this.isCup });
         return;
       }
       this.showProgress(value);
@@ -68,7 +71,7 @@ export class RaceLoadingScene extends Phaser.Scene {
     paintPuffs(this);
     paintBeam(this);
     const player = loadCar();
-    const models = [player, ...rivalModels(player, TRACKS.indexOf(track))];
+    const models = [player, ...rivalsFor(track, player, this.isCup)];
     forgetOtherCars(this, models, MODELS);
     for (const [i, model] of models.entries()) {
       paintCar(this, model);
