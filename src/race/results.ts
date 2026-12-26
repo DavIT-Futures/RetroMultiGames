@@ -1,6 +1,8 @@
+import { MODELS, type CarModel } from './garage';
 import type { Track } from './tracks';
 
 const KEY = 'retromultigames.race';
+const CAR_KEY = 'retromultigames.raceCar';
 
 /** Wyniki gracza na jednej trasie. */
 export interface TrackResult {
@@ -25,6 +27,29 @@ export function saveFinish(id: Track['id'], time: number, won: boolean): boolean
     console.warn('Nie udało się zapisać wyniku', error);
   }
   return newRecord;
+}
+
+/** Auto z nagrody jest dostępne po wygraniu swojej trasy. */
+export const isUnlocked = ({ prize }: CarModel): boolean => !prize || loadResult(prize).wins > 0;
+
+/** Ostatnio wybrane auto, a na początku pierwsze z listy. */
+export function loadCar(): CarModel {
+  let id: string | null = null;
+  try {
+    id = localStorage.getItem(CAR_KEY);
+  } catch {
+    // Bez pamięci przeglądarki zostaje pierwsze auto.
+  }
+  const saved = MODELS.find((model) => model.id === id);
+  return saved && isUnlocked(saved) ? saved : MODELS[0]!;
+}
+
+export function saveCar({ id }: CarModel): void {
+  try {
+    localStorage.setItem(CAR_KEY, id);
+  } catch (error) {
+    console.warn('Nie udało się zapisać wybranego auta', error);
+  }
 }
 
 /** Czas jak na stoperze: 1:02,4. */

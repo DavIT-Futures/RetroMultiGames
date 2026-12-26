@@ -1,8 +1,10 @@
-import { buildCourse, FENCE, heightAt, locate, ROAD, sampleAt, type Course, type Place, type Track } from './tracks';
+import { performance, rivalModels, type CarModel } from './garage';
+import { buildCourse, FENCE, heightAt, locate, ROAD, sampleAt, TRACKS, type Course, type Place, type Track } from './tracks';
 
 export const LAPS = 3;
-const MAX_SPEED = 165;
-const ACCELERATION = 125;
+/** Prędkość i przyspieszenie rywali na trasie o współczynniku 1. */
+const RIVAL_SPEED = 165;
+const RIVAL_ACCELERATION = 125;
 const BRAKES = 260;
 const TURN = 2.7;
 /** Ile prędkości z poślizgu wraca w kierunku jazdy. */
@@ -10,8 +12,6 @@ const DRIFT = 0.35;
 /** Kierownica dochodzi do końca w ułamku sekundy, dlatego krótkie dotknięcie skręca tylko trochę. */
 const STEERING = 8;
 const GRAVITY = 260;
-/** Na poboczu auto rozpędza się tylko do tej części prędkości. */
-const ROADSIDE = 0.55;
 /** Od takiej prędkości w bok opony piszczą i zostawiają ślady. */
 const SKID = 28;
 const CAR_SIZE = 15;
@@ -44,9 +44,16 @@ export interface Car {
   place: Place;
   /** Przejechana droga. Przed pierwszą linią startu jest ujemna. */
   distance: number;
+  model: CarModel;
   baseSpeed: number;
   /** Prędkość po wyrównaniu szans. */
   topSpeed: number;
+  acceleration: number;
+  /** Mnożnik przyczepności trasy. */
+  grip: number;
+  mass: number;
+  /** Jaka część prędkości zostaje na poboczu. */
+  roadside: number;
   /** Tor jazdy rywala: ile w prawo od środka drogi. */
   lane: number;
 }
@@ -65,9 +72,9 @@ const RIVALS = [
   { speed: 0.95, lane: 0 },
 ];
 
-export function newRace(track: Track): Race {
+export function newRace(track: Track, model: CarModel): Race {
   const course = buildCourse(track);
-  const place = (row: number, lane: number, baseSpeed: number): Car => {
+  const place = (row: number, lane: number, carModel: CarModel, stats: ReturnType<typeof performance>): Car => {
     const distance = -24 - row * 26;
     const side = row % 2 ? 13 : -13;
     const { x, y, dx, dy } = sampleAt(course, distance);
@@ -85,16 +92,26 @@ export function newRace(track: Track): Race {
       slope: 0,
       place: { along: course.length + distance, side },
       distance,
-      baseSpeed,
-      topSpeed: baseSpeed,
+      model: carModel,
+      baseSpeed: stats.topSpeed,
+      ...stats,
       lane,
     };
     car.z = heightAt(course, car.place);
     return car;
   };
   // Gracz rusza ostatni, żeby miał kogo wyprzedzać.
-  const rivals = RIVALS.map(({ speed, lane }, i) => place(i, lane, MAX_SPEED * track.rivals * speed));
-  return { course, cars: [place(RIVALS.length, 0, MAX_SPEED), ...rivals], time: 0, finished: false };
+  const models = rivalModels(model, TRACKS.indexOf(track));
+  // Osiągi rywali zależą od trasy, a nie od auta, którym akurat jadą.
+  const rivals = RIVALS.map(({ speed, lane }, i) =>
+    place(i, lane, models[i]!, {
+      ...performance(models[i]!),
+      topSpeed: RIVAL_SPEED * track.rivals * speed,
+      acceleration: RIVAL_ACCELERATION,
+      grip: 1,
+    }),
+  );
+  return { course, cars: [place(RIVALS.length, 0, model, performance(model)), ...rivals], time: 0, finished: false };
 }
 
 /** Przesuwa wyścig o podany czas. Po mecie autem gracza jedzie komputer. */
@@ -132,7 +149,7 @@ export function goesBackwards({ cars, course }: Race): boolean {
 }
 
 function move(course: Course, car: Car, { steer, brake }: Controls, time: number): void {
-  const { grip } = course.track;
+  const grip = course.track.grip * car.grip;
   car.wheels += Math.max(-STEERING * time, Math.min(STEERING * time, steer - car.wheels));
   if (!car.flying) {
     const speed = Math.hypot(car.vx, car.vy);
@@ -143,9 +160,9 @@ function move(course: Course, car: Car, { steer, brake }: Controls, time: number
     const sin = Math.sin(car.angle);
     let forward = car.vx * cos + car.vy * sin;
     let sideways = car.vy * cos - car.vx * sin;
-    const top = Math.abs(car.place.side) > ROAD + 3 ? car.topSpeed * ROADSIDE : car.topSpeed;
+    const top = Math.abs(car.place.side) > ROAD + 3 ? car.topSpeed * car.roadside : car.topSpeed;
     if (brake) forward -= Math.sign(forward) * Math.min(Math.abs(forward), BRAKES * time);
-    else forward += ACCELERATION * (1 - forward / top) * time;
+    else forward += car.acceleration * (1 - forward / top) * time;
     const slowed = Math.min(Math.abs(sideways), grip * time);
     sideways -= Math.sign(sideways) * slowed;
     // Część poślizgu zamienia się w jazdę do przodu, więc bokiem też można jechać szybko.
@@ -168,7 +185,7 @@ function move(course: Course, car: Car, { steer, brake }: Controls, time: number
   const rise = (ahead - ground) / 2;
   car.slope = rise * (dx * Math.cos(car.angle) + dy * Math.sin(car.angle));
   const climb = rise * (car.vx * dx + car.vy * dy);
-  car.vz -= GRAVITY * time;
+  car.vz -= (course.track.gravity ?? GRAVITY) * time;
   car.z += car.vz * time;
   // Auto odrywa się od drogi, gdy ta opada szybciej, niż ono spada, i leci aż do lądowania.
   car.flying = car.flying ? car.z > ground : car.vz > climb + 0.5;
@@ -205,7 +222,7 @@ function stopAtFence(course: Course, car: Car): void {
   car.vy = (car.vy - 1.3 * into * outY) * 0.98;
 }
 
-/** Zderzenia: auta odpychają się jak kule tej samej wagi. */
+/** Zderzenia: auta odpychają się jak kule, a lżejsze odskakuje dalej. */
 function collide(cars: Car[]): void {
   cars.forEach((a, i) => {
     for (const b of cars.slice(i + 1)) {
@@ -215,18 +232,20 @@ function collide(cars: Car[]): void {
       if (distance >= CAR_SIZE || Math.abs(a.z - b.z) > 9) continue;
       const nx = x / distance;
       const ny = y / distance;
-      const push = (CAR_SIZE - distance) / 2;
-      a.x -= nx * push;
-      a.y -= ny * push;
-      b.x += nx * push;
-      b.y += ny * push;
+      const push = CAR_SIZE - distance;
+      const shareA = b.mass / (a.mass + b.mass);
+      const shareB = 1 - shareA;
+      a.x -= nx * push * shareA;
+      a.y -= ny * push * shareA;
+      b.x += nx * push * shareB;
+      b.y += ny * push * shareB;
       const closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
       if (closing <= 0) continue;
-      const impulse = closing * 0.75;
-      a.vx -= impulse * nx;
-      a.vy -= impulse * ny;
-      b.vx += impulse * nx;
-      b.vy += impulse * ny;
+      const impulse = closing * 1.5;
+      a.vx -= impulse * shareA * nx;
+      a.vy -= impulse * shareA * ny;
+      b.vx += impulse * shareB * nx;
+      b.vy += impulse * shareB * ny;
     }
   });
 }
@@ -249,7 +268,7 @@ function autopilot({ course, cars }: Race, car: Car): Controls {
   const near = sampleAt(course, car.place.along + speed * 0.25);
   const far = sampleAt(course, car.place.along + speed * 0.25 + 40);
   const bend = Math.abs(wrapAngle(Math.atan2(far.dy, far.dx) - Math.atan2(near.dy, near.dx))) / 40;
-  const safeSpeed = Math.sqrt((course.track.grip * 1.05) / Math.max(bend, 0.001));
+  const safeSpeed = Math.sqrt((course.track.grip * car.grip * 1.05) / Math.max(bend, 0.001));
   return { steer: Math.max(-1, Math.min(1, turn * 4)), brake: speed > safeSpeed };
 }
 

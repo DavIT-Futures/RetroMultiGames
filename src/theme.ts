@@ -22,7 +22,6 @@ export const COLORS = {
   soil: 0x6b4527,
   soilDark: 0x533419,
   soilLight: 0x8a5e36,
-  cars: [0xf0452f, 0x5cc4b4, 0xffb000, 0xb8729c],
   blocks: {
     I: 0xe8344a,
     O: 0x22b8c4,

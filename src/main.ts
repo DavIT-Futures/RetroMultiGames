@@ -2,9 +2,11 @@ import '@fontsource/press-start-2p/400.css';
 import '@fontsource/vt323/400.css';
 import * as Phaser from 'phaser';
 import { BlocksScene } from './scenes/BlocksScene';
+import { GarageScene } from './scenes/GarageScene';
 import { GomokuScene } from './scenes/GomokuScene';
 import { LevelScene } from './scenes/LevelScene';
 import { MoleScene } from './scenes/MoleScene';
+import { RaceLoadingScene } from './scenes/RaceLoadingScene';
 import { RaceScene } from './scenes/RaceScene';
 import { SnakeScene } from './scenes/SnakeScene';
 import { TicTacToeScene } from './scenes/TicTacToeScene';
@@ -30,6 +32,8 @@ function start(): void {
       GomokuScene,
       BlocksScene,
       TrackScene,
+      GarageScene,
+      RaceLoadingScene,
       RaceScene,
     ],
   });

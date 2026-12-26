@@ -1,5 +1,15 @@
 /** Trasy wyścigów i ich geometria. Jednostka to jeden duży piksel obrazu. */
-export type Theme = 'meadow' | 'desert' | 'winter';
+export type Theme =
+  | 'meadow'
+  | 'desert'
+  | 'winter'
+  | 'autumn'
+  | 'beach'
+  | 'city'
+  | 'volcano'
+  | 'swamp'
+  | 'glacier'
+  | 'moon';
 
 interface Hump {
   /** Środek garbu jako część okrążenia, od 0 do 1. */
@@ -9,14 +19,15 @@ interface Hump {
 }
 
 export interface Track {
-  /** Od tej nazwy zależy zapis rekordu w telefonie, więc nie wolno jej zmieniać. */
-  id: 'meadow' | 'desert' | 'winter';
+  /** Wygląd trasy. Od tej nazwy zależy też zapis rekordu w telefonie, więc nie wolno jej zmieniać. */
+  id: Theme;
   name: string;
-  theme: Theme;
   width: number;
   height: number;
   /** Jak mocno opony hamują poślizg w bok. */
   grip: number;
+  /** Siła ciążenia: mniejsza daje dłuższe skoki. */
+  gravity?: number;
   /** Prędkość rywali jako część prędkości gracza. */
   rivals: number;
   /** Punkty środka drogi. Start jest w pierwszym, a jedzie się w stronę drugiego. */
@@ -28,7 +39,6 @@ export const TRACKS: Track[] = [
   {
     id: 'meadow',
     name: 'Łąka',
-    theme: 'meadow',
     width: 740,
     height: 1010,
     grip: 270,
@@ -57,7 +67,6 @@ export const TRACKS: Track[] = [
   {
     id: 'desert',
     name: 'Pustynia',
-    theme: 'desert',
     width: 990,
     height: 1000,
     grip: 235,
@@ -92,7 +101,6 @@ export const TRACKS: Track[] = [
   {
     id: 'winter',
     name: 'Zima',
-    theme: 'winter',
     width: 1110,
     height: 1030,
     grip: 180,
@@ -123,6 +131,254 @@ export const TRACKS: Track[] = [
       { at: 0.08, length: 120, height: 17 },
       { at: 0.7, length: 90, height: 11 },
       { at: 0.735, length: 90, height: 11 },
+    ],
+  },
+  {
+    id: 'autumn',
+    name: 'Jesień',
+    width: 900,
+    height: 1100,
+    grip: 235,
+    rivals: 0.82,
+    points: [
+      [140, 640],
+      [140, 340],
+      [230, 170],
+      [420, 130],
+      [600, 190],
+      [770, 170],
+      [800, 320],
+      [690, 430],
+      [520, 420],
+      [400, 510],
+      [440, 650],
+      [600, 670],
+      [750, 740],
+      [750, 900],
+      [600, 980],
+      [400, 960],
+      [220, 930],
+      [150, 800],
+    ],
+    humps: [
+      { at: 0.055, length: 90, height: 11 },
+      { at: 0.63, length: 100, height: 12 },
+      { at: 0.835, length: 110, height: 14 },
+    ],
+  },
+  {
+    id: 'beach',
+    name: 'Plaża',
+    width: 1150,
+    height: 950,
+    grip: 215,
+    rivals: 0.84,
+    points: [
+      [130, 560],
+      [130, 320],
+      [230, 160],
+      [430, 130],
+      [560, 250],
+      [560, 420],
+      [680, 520],
+      [810, 430],
+      [820, 250],
+      [925, 135],
+      [1030, 260],
+      [1030, 520],
+      [990, 740],
+      [830, 820],
+      [640, 720],
+      [480, 690],
+      [380, 800],
+      [230, 820],
+      [140, 710],
+    ],
+    humps: [
+      { at: 0.05, length: 100, height: 11 },
+      { at: 0.57, length: 80, height: 10 },
+      { at: 0.6, length: 80, height: 10 },
+      { at: 0.77, length: 100, height: 13 },
+    ],
+  },
+  {
+    id: 'city',
+    name: 'Neony',
+    width: 1000,
+    height: 1100,
+    grip: 265,
+    rivals: 0.87,
+    points: [
+      [130, 700],
+      [130, 400],
+      [130, 220],
+      [220, 130],
+      [440, 130],
+      [530, 220],
+      [530, 380],
+      [620, 465],
+      [780, 450],
+      [870, 540],
+      [870, 860],
+      [780, 960],
+      [600, 960],
+      [515, 860],
+      [515, 720],
+      [420, 630],
+      [325, 710],
+      [320, 880],
+      [225, 970],
+      [130, 880],
+    ],
+    humps: [
+      { at: 0.08, length: 120, height: 16 },
+      { at: 0.5, length: 80, height: 11 },
+      { at: 0.53, length: 80, height: 11 },
+    ],
+  },
+  {
+    id: 'volcano',
+    name: 'Wulkan',
+    width: 1150,
+    height: 1050,
+    grip: 230,
+    rivals: 0.89,
+    points: [
+      [140, 650],
+      [140, 380],
+      [250, 210],
+      [420, 230],
+      [570, 140],
+      [760, 130],
+      [940, 200],
+      [1020, 370],
+      [920, 510],
+      [740, 470],
+      [560, 430],
+      [420, 520],
+      [440, 680],
+      [620, 730],
+      [820, 720],
+      [980, 800],
+      [900, 920],
+      [680, 940],
+      [450, 900],
+      [260, 920],
+      [150, 820],
+    ],
+    humps: [
+      { at: 0.25, length: 110, height: 14 },
+      { at: 0.45, length: 110, height: 15 },
+      { at: 0.79, length: 80, height: 11 },
+      { at: 0.82, length: 80, height: 11 },
+      { at: 0.85, length: 80, height: 11 },
+    ],
+  },
+  {
+    id: 'swamp',
+    name: 'Bagno',
+    width: 1030,
+    height: 1150,
+    grip: 190,
+    rivals: 0.9,
+    points: [
+      [140, 760],
+      [140, 480],
+      [150, 250],
+      [290, 130],
+      [440, 220],
+      [430, 400],
+      [520, 540],
+      [670, 490],
+      [690, 310],
+      [790, 160],
+      [915, 290],
+      [900, 520],
+      [790, 690],
+      [600, 720],
+      [450, 780],
+      [430, 930],
+      [310, 1035],
+      [180, 970],
+    ],
+    humps: [
+      { at: 0.06, length: 80, height: 10 },
+      { at: 0.09, length: 80, height: 10 },
+      { at: 0.62, length: 110, height: 14 },
+      { at: 0.75, length: 90, height: 12 },
+    ],
+  },
+  {
+    id: 'glacier',
+    name: 'Lodowiec',
+    width: 1200,
+    height: 1000,
+    grip: 150,
+    rivals: 0.9,
+    points: [
+      [140, 620],
+      [140, 360],
+      [240, 170],
+      [440, 130],
+      [640, 210],
+      [720, 370],
+      [870, 420],
+      [980, 300],
+      [1090, 400],
+      [1070, 680],
+      [920, 850],
+      [720, 860],
+      [610, 710],
+      [480, 590],
+      [350, 680],
+      [330, 820],
+      [230, 890],
+      [140, 800],
+    ],
+    humps: [
+      { at: 0.1, length: 100, height: 12 },
+      { at: 0.2, length: 110, height: 14 },
+      { at: 0.51, length: 120, height: 15 },
+    ],
+  },
+  {
+    id: 'moon',
+    name: 'Księżyc',
+    width: 1200,
+    height: 1150,
+    grip: 210,
+    gravity: 140,
+    rivals: 0.93,
+    points: [
+      [140, 760],
+      [140, 420],
+      [200, 210],
+      [380, 130],
+      [530, 240],
+      [520, 440],
+      [630, 580],
+      [790, 540],
+      [840, 370],
+      [900, 200],
+      [1020, 150],
+      [1090, 300],
+      [1080, 560],
+      [1040, 820],
+      [880, 980],
+      [670, 1000],
+      [550, 870],
+      [420, 750],
+      [310, 860],
+      [290, 1000],
+      [190, 1010],
+      [140, 910],
+    ],
+    humps: [
+      { at: 0.07, length: 120, height: 17 },
+      { at: 0.41, length: 90, height: 12 },
+      { at: 0.56, length: 110, height: 15 },
+      { at: 0.6, length: 110, height: 15 },
+      { at: 0.8, length: 110, height: 16 },
     ],
   },
 ];

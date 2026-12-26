@@ -1,6 +1,6 @@
 # Retro Multi Games
 
-Kilka prostych gier retro w jednej aplikacji. Na razie jest ich sześć: kółko i krzyżyk oraz gomoku (pięć w rzędzie) z komputerem na czterech poziomach trudności, klasyczny Snake, Kret, czyli ucieczka przed łasicami w losowanych tunelach, Klocki, czyli układanie spadających klocków w pełne rzędy, oraz Poślizg, czyli wyścigi małych samochodzików.
+Kilka prostych gier retro w jednej aplikacji. Na razie jest ich sześć: kółko i krzyżyk oraz gomoku (pięć w rzędzie) z komputerem na czterech poziomach trudności, klasyczny Snake, Kret, czyli ucieczka przed łasicami w losowanych tunelach, Klocki, czyli układanie spadających klocków w pełne rzędy, oraz Poślizg, czyli wyścigi małych samochodzików na dziesięciu trasach.
 
 - **Strona projektu:** https://rmg.davit.com.pl/
 - **Aplikacja na Androida:** [najnowszy plik APK](https://github.com/DavIT-Futures/RetroMultiGames/releases/latest/download/RetroMultiGames.apk)
@@ -27,7 +27,7 @@ npm run dev
 - `src/mole/`: Kret: losowanie tuneli, zasady, rysunki postaci i tło z tunelami.
 - `src/blocks/`: zasady i rysunki Klocków.
 - `src/pixels.ts` i `src/joystick.ts`: malowanie grafiki w stylu Amigi 1200 (odcienie, raster, światło) i joystick w tej jakości.
-- `src/race/`: Poślizg: trasy, jazda, rywale, rysunki i zapis wyników.
+- `src/race/`: Poślizg: trasy (`tracks.ts`), auta (`garage.ts`), jazda i rywale (`rules.ts`), rysunki tras, aut i pulpitu oraz zapis wyników.
 - `src/records.ts`: zapis rekordów w grach na punkty.
 - `src/controls.ts` i `src/grid.ts`: sterowanie przesunięciem palca i kierunki na planszy.
 - `src/ui.ts`: wspólne przyciski i linie starego telewizora.

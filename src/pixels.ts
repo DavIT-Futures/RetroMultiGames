@@ -136,6 +136,13 @@ export class Picture {
     canvas.setFilter(Phaser.Textures.FilterMode.NEAREST);
   }
 
+  /** Podmienia zawartość obrazka tego samego rozmiaru, na przykład w animacji. */
+  replace(scene: Phaser.Scene, name: string): void {
+    const canvas = scene.textures.get(name) as Phaser.Textures.CanvasTexture;
+    canvas.context.putImageData(this.image, 0, 0);
+    canvas.refresh();
+  }
+
   /** Dzieli wstawiony obrazek na klatki o podanej szerokości, od lewej, ponumerowane od zera. */
   addFramesTo(scene: Phaser.Scene, name: string, frameWidth: number): void {
     this.addTo(scene, name);

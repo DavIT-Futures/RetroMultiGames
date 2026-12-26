@@ -1,16 +1,10 @@
 import * as Phaser from 'phaser';
-import {
-  CAR_IMAGE,
-  carFrame,
-  drawCars,
-  drawGround,
-  groundHeight,
-  groundImage,
-  screenY,
-  SHADOW_IMAGE,
-  VIEW,
-} from '../race/art';
-import { formatTime, loadResult, saveFinish } from '../race/results';
+import { PIXEL } from '../pixels';
+import { carFrame, carImage, directionFrame, paintPortrait, portraitImage, SHADOW_IMAGE } from '../race/carArt';
+import { MODELS, type CarModel } from '../race/garage';
+import { GROUND_IMAGE, isGroundReady } from '../race/ground';
+import { addPanel, BEAM_IMAGE, padImage, PUFF_FRAMES, PUFF_IMAGE } from '../race/hud';
+import { formatTime, loadCar, loadResult, saveFinish } from '../race/results';
 import {
   drive,
   goesBackwards,
@@ -22,19 +16,24 @@ import {
   type Controls,
   type Race,
 } from '../race/rules';
-import { heightAt, TRACKS, type Track } from '../race/tracks';
+import { SCENERY } from '../race/scenery';
+import { heightAt, ROAD, TRACKS, type Track } from '../race/tracks';
+import { DETAIL, screenY, VIEW, viewHeight } from '../race/view';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
-import { addButton, addScanlines, onResize } from '../ui';
+import { addButton, onResize } from '../ui';
 
-/** Jeden piksel trasy na ekranie. */
-const PIXEL = 4;
-const FRAME = 12;
+/** Jednostka trasy na ekranie. */
+const UNIT = PIXEL * DETAIL;
 const VIEW_TOP = 215;
-const PADS_HEIGHT = 330;
+const PAD = { width: 492, height: 328 };
 /** Dłuższa klatka, na przykład po przycięciu, nie może przerzucić aut przez pół trasy. */
 const MAX_FRAME = 50;
 const COUNTDOWN = 3;
 const SKIDS = 'race-skids';
+/** Kłęby dymu: ile naraz, jak długo żyją i co ile sekund wylatuje nowy. */
+const PUFFS = 48;
+const PUFF_LIFE = 0.7;
+const PUFF_EVERY = 0.045;
 
 type Phase = 'ready' | 'countdown' | 'racing' | 'paused' | 'finished';
 
@@ -45,18 +44,35 @@ interface Round {
   countdown: number;
   position: number;
   newRecord: boolean;
+  /** Auto wygrane w tym wyścigu. */
+  prize: CarModel | null;
+}
+
+interface Puff {
+  image: Phaser.GameObjects.Image;
+  /** Od 0 do 1, a od 1 kłębu nie widać. */
+  age: number;
+  driftX: number;
+  driftY: number;
 }
 
 /** Wyścig z trzema rywalami: gaz jest stały, gracz skręca, hamuje i jeździ bokiem. */
 export class RaceScene extends Phaser.Scene {
   private round!: Round;
+  /** Trasa jeszcze się maluje na osobnym ekranie, więc tu nie ma czego rysować. */
+  private isLoading = false;
   private world!: Phaser.GameObjects.Container;
   private skids!: Phaser.Textures.DynamicTexture;
   private cars: Phaser.GameObjects.Image[] = [];
   private shadows: Phaser.GameObjects.Image[] = [];
   /** Ostatnie ślady tylnych kół każdego auta albo null, gdy opony nie piszczą. */
   private lastSkids: ({ x: number; y: number }[] | null)[] = [];
-  private pads: Phaser.GameObjects.Graphics[] = [];
+  private beams: Phaser.GameObjects.Image[] = [];
+  private marker!: Phaser.GameObjects.Graphics;
+  private puffs: Puff[] = [];
+  private sincePuff: number[] = [];
+  private wasFlying: boolean[] = [];
+  private pads: Phaser.GameObjects.Image[] = [];
   /** Które strzałki są narysowane jako wciśnięte. */
   private pressed: boolean[] = [];
   private dots!: Phaser.GameObjects.Graphics;
@@ -74,30 +90,43 @@ export class RaceScene extends Phaser.Scene {
   /** Z nazwą trasy zaczyna nowy wyścig, a z resztą danych rysuje od nowa ten, który trwa. */
   init(data: Partial<Round> & { trackId?: Track['id'] }): void {
     this.lastSkids = [];
+    this.sincePuff = [];
+    this.wasFlying = [];
+    this.isLoading = false;
     if (data.race) {
       this.round = data as Round;
       return;
     }
     const track = TRACKS.find(({ id }) => id === data.trackId) ?? TRACKS[0]!;
-    this.round = { race: newRace(track), phase: 'ready', countdown: COUNTDOWN, position: 0, newRecord: false };
+    this.round = {
+      race: newRace(track, loadCar()),
+      phase: 'ready',
+      countdown: COUNTDOWN,
+      position: 0,
+      newRecord: false,
+      prize: null,
+    };
     if (this.textures.exists(SKIDS)) this.textures.remove(SKIDS);
   }
 
   create(): void {
-    drawGround(this, this.round.race.course);
-    drawCars(this);
+    const { cars, course } = this.round.race;
+    if (!isGroundReady(this, course.track.id) || cars.some(({ model }) => !this.textures.exists(carImage(model)))) {
+      this.isLoading = true;
+      this.scene.start('raceLoading', { trackId: course.track.id });
+      return;
+    }
     // Skręcanie i hamowanie dwoma palcami naraz.
     if (this.input.manager.pointersTotal < 3) this.input.addPointer(3 - this.input.manager.pointersTotal);
 
     this.addWorld();
-    this.addFrame();
+    addPanel(this, this.viewPlace());
     this.addHeader();
     this.addMap();
     this.addSpeech();
     if (this.round.phase === 'finished') this.addResult();
     else this.addPads();
     this.addFooter();
-    addScanlines(this);
     this.drawGame();
 
     this.input.on('pointerdown', (_pointer: Phaser.Input.Pointer, touched: Phaser.GameObjects.GameObject[]) => {
@@ -116,9 +145,11 @@ export class RaceScene extends Phaser.Scene {
   }
 
   override update(_time: number, delta: number): void {
+    if (this.isLoading) return;
     const { round } = this;
     const { race } = round;
     const seconds = Math.min(delta, MAX_FRAME) / 1000;
+    this.movePuffs(seconds);
     if (round.phase === 'countdown') {
       round.countdown -= seconds;
       if (round.countdown <= 0) round.phase = 'racing';
@@ -126,7 +157,11 @@ export class RaceScene extends Phaser.Scene {
       drive(race, this.readControls(), seconds);
       if (race.finished) {
         round.position = playerPosition(race);
-        round.newRecord = saveFinish(race.course.track.id, race.time, round.position === 1);
+        const { id } = race.course.track;
+        const won = round.position === 1;
+        // Nagrodą jest auto, ale tylko za pierwszą wygraną na trasie.
+        round.prize = (won && !loadResult(id).wins && MODELS.find(({ prize }) => prize === id)) || null;
+        round.newRecord = saveFinish(id, race.time, won);
         this.show('finished');
         return;
       }
@@ -185,7 +220,7 @@ export class RaceScene extends Phaser.Scene {
   }
 
   private padsTop(): number {
-    return this.footerY() - 105 - PADS_HEIGHT;
+    return this.footerY() - 105 - PAD.height;
   }
 
   private footerY(): number {
@@ -195,43 +230,38 @@ export class RaceScene extends Phaser.Scene {
   private addWorld(): void {
     const { race } = this.round;
     const { track } = race.course;
-    const height = groundHeight(track.height);
+    const { night } = SCENERY[track.id];
     // Ślady opon są na osobnym obrazku, który przetrwa pauzę i obrót telefonu.
     this.skids = this.textures.exists(SKIDS)
       ? (this.textures.get(SKIDS) as Phaser.Textures.DynamicTexture)
-      : this.textures.addDynamicTexture(SKIDS, track.width, height)!;
+      : this.textures.addDynamicTexture(SKIDS, track.width * DETAIL, viewHeight(track.height) * DETAIL)!;
     this.skids.setFilter(Phaser.Textures.FilterMode.NEAREST);
 
-    this.shadows = race.cars.map(() => this.add.image(0, 0, SHADOW_IMAGE, 0).setAlpha(0.35));
-    this.cars = race.cars.map((_, i) => this.add.image(0, 0, `${CAR_IMAGE}${i}`, 0));
+    const picture = (name: string) => this.add.image(0, 0, name, 0).setScale(1 / DETAIL);
+    this.beams = night
+      ? race.cars.map(() => picture(BEAM_IMAGE).setOrigin(0, 0.5).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.7))
+      : [];
+    this.shadows = race.cars.map(() => picture(SHADOW_IMAGE));
+    this.cars = race.cars.map(({ model }) => picture(carImage(model)));
+    this.puffs = Array.from({ length: PUFFS }, () => ({ image: picture(PUFF_IMAGE).setVisible(false), age: 1, driftX: 0, driftY: 0 }));
+    // Strzałka nad autem gracza.
+    this.marker = this.add
+      .graphics()
+      .fillStyle(COLORS.floor)
+      .fillTriangle(-5.5, -5, 5.5, -5, 0, 2.5)
+      .fillStyle(COLORS.stripes[4]!)
+      .fillTriangle(-4, -4.2, 4, -4.2, 0, 1);
     this.world = this.add
       .container(0, 0, [
-        this.add.image(0, 0, groundImage(track.theme)).setOrigin(0),
-        this.add.image(0, 0, SKIDS).setOrigin(0).setAlpha(0.6),
+        picture(GROUND_IMAGE).setOrigin(0),
+        picture(SKIDS).setOrigin(0).setAlpha(0.5),
+        ...this.beams,
         ...this.shadows,
         ...this.cars,
+        ...this.puffs.map(({ image }) => image),
+        this.marker,
       ])
-      .setScale(PIXEL);
-  }
-
-  /** Tło wokół trasy zasłania wszystko, co wystaje poza okno wyścigu. */
-  private addFrame(): void {
-    const { width, height } = this.scale;
-    const view = this.viewPlace();
-    const right = view.left + view.width;
-    const bottom = view.top + view.height;
-    this.add
-      .graphics()
-      .fillStyle(COLORS.background)
-      .fillRect(0, 0, width, view.top)
-      .fillRect(0, bottom, width, height - bottom)
-      .fillRect(0, view.top, view.left, view.height)
-      .fillRect(right, view.top, width - right, view.height)
-      .fillStyle(COLORS.boardLine)
-      .fillRect(view.left - FRAME, view.top - FRAME, view.width + 2 * FRAME, FRAME)
-      .fillRect(view.left - FRAME, bottom, view.width + 2 * FRAME, FRAME)
-      .fillRect(view.left - FRAME, view.top, FRAME, view.height)
-      .fillRect(right, view.top, FRAME, view.height);
+      .setScale(UNIT);
   }
 
   private addHeader(): void {
@@ -241,7 +271,8 @@ export class RaceScene extends Phaser.Scene {
       this.add.text(x + offset, y, label, { fontFamily: TEXT_FONT, fontSize: 56, color }).setOrigin(0.5, 0);
       return this.add
         .text(x + offset, y + 62, '', { fontFamily: TITLE_FONT, fontSize: 48, color })
-        .setOrigin(0.5, 0);
+        .setOrigin(0.5, 0)
+        .setShadow(4, 4, '#0b0814', 0);
     };
     this.positionText = addNumber(-360, 'Miejsce', COLORS.accent);
     this.lapText = addNumber(-30, 'Okrążenie', COLORS.text);
@@ -315,39 +346,23 @@ export class RaceScene extends Phaser.Scene {
   }
 
   private addPads(): void {
-    this.pads = [-1, 1].map((side) =>
-      this.add.graphics({ x: this.scale.width / 2 + side * 255, y: this.padsTop() }),
-    );
+    const y = this.padsTop() + PAD.height / 2;
+    this.pads = [-1, 1].map((side) => this.add.image(this.scale.width / 2 + side * 255, y, '').setScale(PIXEL));
     this.pressed = [];
     this.drawPads(false, false);
   }
 
-  /** Ta sama ramka co w przyciskach i pikselowa strzałka. Wciśnięta zamienia kolory. */
   private drawPads(...pressed: boolean[]): void {
-    const width = 490;
-    this.pads.forEach((pad, index) => {
-      if (this.pressed[index] === pressed[index]) return;
-      const side = index ? 1 : -1;
-      pad
-        .clear()
-        .fillStyle(COLORS.buttonBorder)
-        .fillRect(-width / 2 + 8, 0, width - 16, PADS_HEIGHT)
-        .fillRect(-width / 2, 8, width, PADS_HEIGHT - 16)
-        .fillStyle(pressed[index] ? COLORS.buttonBorder : COLORS.button)
-        .fillRect(-width / 2 + 8, 8, width - 16, PADS_HEIGHT - 16)
-        .fillStyle(pressed[index] ? COLORS.background : COLORS.buttonBorder);
-      for (let i = 0; i < 6; i++) {
-        const half = (i + 1) * 16;
-        pad.fillRect(side * (80 - i * 16) - 8, PADS_HEIGHT / 2 - half, 16, 2 * half);
-      }
-      pad.fillRect(side > 0 ? -88 : -8, PADS_HEIGHT / 2 - 32, 96, 64);
+    this.pads.forEach((pad, i) => {
+      if (this.pressed[i] === pressed[i]) return;
+      pad.setTexture(padImage(this, i ? 'right' : 'left', !!pressed[i], PAD.width, PAD.height));
     });
     this.pressed = pressed;
   }
 
   private addResult(): void {
     this.pads = [];
-    const { race, position, newRecord } = this.round;
+    const { race, position, newRecord, prize } = this.round;
     const x = this.scale.width / 2;
     const y = this.padsTop();
     this.add
@@ -358,6 +373,18 @@ export class RaceScene extends Phaser.Scene {
       })
       .setOrigin(0.5)
       .setShadow(5, 5, COLORS.titleShadow, 0);
+    if (prize) {
+      paintPortrait(this, prize);
+      this.add.image(x - 330, y + 215, portraitImage(prize)).setScale(PIXEL * 1.5);
+      this.add
+        .text(x - 170, y + 210, `Nowe auto: ${prize.name}!\nCzas ${formatTime(race.time)}`, {
+          fontFamily: TEXT_FONT,
+          fontSize: 72,
+          color: COLORS.text,
+        })
+        .setOrigin(0, 0.5);
+      return;
+    }
     const best = loadResult(race.course.track.id).best ?? race.time;
     this.add
       .text(x, y + 210, `Czas ${formatTime(race.time)}\n${newRecord ? 'Nowy rekord trasy!' : `Rekord ${formatTime(best)}`}`, {
@@ -381,9 +408,16 @@ export class RaceScene extends Phaser.Scene {
 
     cars.forEach((car, i) => {
       const ground = heightAt(course, car.place);
-      const frame = carFrame(car.angle, car.flying ? 0 : car.slope);
-      this.shadows[i]!.setPosition(car.x, screenY(car.y, ground)).setFrame(frame);
-      this.cars[i]!.setPosition(car.x, screenY(car.y, car.z)).setFrame(frame);
+      // W locie auto zadziera przód przy wznoszeniu, a opuszcza go przy opadaniu.
+      const slope = car.flying ? car.vz / 200 : car.slope;
+      // Cień leży trochę w prawo i w dół, a pod lecącym autem odsuwa się i blednie.
+      const lift = car.z - ground;
+      this.shadows[i]!.setPosition(car.x + 1.5 + lift * 0.5, screenY(car.y, ground) + 1.2 + lift * 0.2)
+        .setFrame(directionFrame(car.angle))
+        .setAlpha(1 / (1 + lift * 0.06));
+      this.cars[i]!.setPosition(car.x, screenY(car.y, car.z)).setFrame(carFrame(car.angle, slope));
+      this.beams[i]?.setPosition(car.x + Math.cos(car.angle) * 9, screenY(car.y + Math.sin(car.angle) * 9, ground));
+      this.beams[i]?.setRotation(Math.atan2(Math.sin(car.angle) * VIEW, Math.cos(car.angle)));
       this.drawSkids(car, i, ground);
     });
     this.skids.render();
@@ -392,15 +426,19 @@ export class RaceScene extends Phaser.Scene {
       .map((car, i) => ({ y: car.y, image: this.cars[i]! }))
       .sort((a, b) => a.y - b.y)
       .forEach(({ image }) => this.world.bringToTop(image));
+    for (const { image, age } of this.puffs) if (age < 1) this.world.bringToTop(image);
+    const [player] = cars;
+    this.world.bringToTop(this.marker);
+    this.marker.setPosition(player!.x, screenY(player!.y, player!.z) - 13 + Math.sin(this.time.now / 160)).setVisible(phase !== 'finished');
 
     this.dots.clear();
     const scale = this.mapScale();
     for (let i = cars.length - 1; i >= 0; i--) {
-      const size = i ? 16 : 24;
+      const size = i ? 14 : 22;
       this.dots
-        .fillStyle(COLORS.floor)
+        .fillStyle(i ? COLORS.floor : 0xffffff)
         .fillRect(cars[i]!.x * scale - size / 2 - 4, cars[i]!.y * scale - size / 2 - 4, size + 8, size + 8)
-        .fillStyle(COLORS.cars[i]!)
+        .fillStyle(cars[i]!.model.color)
         .fillRect(cars[i]!.x * scale - size / 2, cars[i]!.y * scale - size / 2, size, size);
     }
     this.moveView();
@@ -414,21 +452,63 @@ export class RaceScene extends Phaser.Scene {
     }
     const cos = Math.cos(car.angle);
     const sin = Math.sin(car.angle);
-    const wheels = [-5, 5].map((side) => ({
-      x: car.x - cos * 6 - sin * side,
-      y: screenY(car.y - sin * 6 + cos * side, ground),
+    // W pikselach obrazka ze śladami.
+    const wheels = [-4.6, 4.6].map((side) => ({
+      x: (car.x - cos * 6.5 - sin * side) * DETAIL,
+      y: screenY(car.y - sin * 6.5 + cos * side, ground) * DETAIL,
     }));
     const last = this.lastSkids[index];
     wheels.forEach((wheel, i) => {
       const from = last?.[i] ?? wheel;
-      const steps = Math.max(1, Math.ceil(Math.hypot(wheel.x - from.x, wheel.y - from.y)));
+      const steps = Math.max(1, Math.ceil(Math.hypot(wheel.x - from.x, wheel.y - from.y) / 1.5));
       for (let step = 1; step <= steps; step++) {
         const x = Math.round(from.x + ((wheel.x - from.x) * step) / steps);
         const y = Math.round(from.y + ((wheel.y - from.y) * step) / steps);
-        this.skids.fill(COLORS.floor, 1, x - 1, y, 2, 1);
+        this.skids.fill(COLORS.floor, 1, x - 1, y - 1, 3, 2);
       }
     });
     this.lastSkids[index] = wheels;
+  }
+
+  /** Dym spod piszczących opon, kurz z pobocza i chmura przy lądowaniu. */
+  private movePuffs(seconds: number): void {
+    const { race, phase } = this.round;
+    if (phase !== 'racing' && phase !== 'finished') return;
+    const { dust } = SCENERY[race.course.track.id];
+    race.cars.forEach((car, i) => {
+      const isOff = Math.abs(car.place.side) > ROAD + 3;
+      const speed = Math.hypot(car.vx, car.vy);
+      const hasLanded = this.wasFlying[i] && !car.flying;
+      this.wasFlying[i] = car.flying;
+      this.sincePuff[i] = (this.sincePuff[i] ?? 0) + seconds;
+      const tint = isOff ? dust : 0xffffff;
+      if (hasLanded && speed > 60) for (let n = 0; n < 4; n++) this.addPuff(car, tint);
+      if (car.flying || this.sincePuff[i]! < PUFF_EVERY) return;
+      if (car.skidding || (isOff && speed > 40)) {
+        this.addPuff(car, tint);
+        this.sincePuff[i] = 0;
+      }
+    });
+    for (const puff of this.puffs) {
+      if (puff.age >= 1) continue;
+      puff.age += seconds / PUFF_LIFE;
+      puff.image.x += puff.driftX * seconds;
+      puff.image.y += (puff.driftY - 9) * seconds;
+      puff.image.setVisible(puff.age < 1).setFrame(Math.min(PUFF_FRAMES - 1, Math.floor(puff.age * PUFF_FRAMES)));
+    }
+  }
+
+  private addPuff(car: Car, tint: number): void {
+    const puff = this.puffs.find(({ age }) => age >= 1);
+    if (!puff) return;
+    const side = Math.random() < 0.5 ? -4.6 : 4.6;
+    const spread = () => (Math.random() - 0.5) * 5;
+    puff.age = 0;
+    puff.driftX = car.vx * 0.12 + spread() * 3;
+    puff.driftY = car.vy * 0.12 * VIEW + spread() * 2;
+    const x = car.x - Math.cos(car.angle) * 7 - Math.sin(car.angle) * side + spread();
+    const y = car.y - Math.sin(car.angle) * 7 + Math.cos(car.angle) * side + spread();
+    puff.image.setPosition(x, screenY(y, car.z)).setTint(tint).setFrame(0).setVisible(true);
   }
 
   /** Widok jedzie za graczem i pokazuje więcej drogi przed nim, ale nie wychodzi poza trasę. */
@@ -436,17 +516,17 @@ export class RaceScene extends Phaser.Scene {
     const { cars, course } = this.round.race;
     const player = cars[0]!;
     const view = this.viewPlace();
-    const width = view.width / PIXEL;
-    const height = view.height / PIXEL;
+    const width = view.width / UNIT;
+    const height = view.height / UNIT;
     const keepInside = (value: number, size: number, limit: number) =>
       size >= limit ? (limit - size) / 2 : Phaser.Math.Clamp(value - size / 2, 0, limit - size);
     const left = keepInside(player.x + player.vx * 0.3, width, course.track.width);
     const top = keepInside(
       screenY(player.y, 0) + player.vy * VIEW * 0.4,
       height,
-      groundHeight(course.track.height),
+      viewHeight(course.track.height),
     );
-    this.world.setPosition(view.left - left * PIXEL, view.top - top * PIXEL);
+    this.world.setPosition(view.left - left * UNIT, view.top - top * UNIT);
   }
 
   private addFooter(): void {
