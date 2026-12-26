@@ -505,13 +505,14 @@ export function directionFrame(angle: number): number {
   return ((direction % DIRECTIONS) + DIRECTIONS) % DIRECTIONS;
 }
 
-/** Klatka auta jadącego w danym kierunku. Wygrywa większe z nachyleń: w przód albo na bok. */
-export function carFrame(angle: number, slope: number, roll: number): number {
-  let pose = 0;
-  if (Math.abs(slope) > 0.13 && Math.abs(slope) >= Math.abs(roll)) pose = slope < 0 ? 1 : 2;
-  else if (Math.abs(roll) > 0.13) pose = (roll < 0 ? 3 : 4) + (Math.abs(roll) > 0.5 ? 2 : 0);
-  return pose * DIRECTIONS + directionFrame(angle);
+/** Pozycja auta na obrazku dla nachylenia w przód i przechyłu na bok. */
+export function carPose(slope: number, roll: number): number {
+  if (Math.abs(slope) > 0.13 && Math.abs(slope) >= Math.abs(roll)) return slope < 0 ? 1 : 2;
+  if (Math.abs(roll) > 0.13) return (roll < 0 ? 3 : 4) + (Math.abs(roll) > 0.5 ? 2 : 0);
+  return 0;
 }
+
+export const carFrame = (angle: number, pose: number): number => pose * DIRECTIONS + directionFrame(angle);
 
 /** Zwalnia pamięć po autach, które nie jadą w tym wyścigu. */
 export function forgetOtherCars(scene: Phaser.Scene, models: CarModel[], all: CarModel[]): void {

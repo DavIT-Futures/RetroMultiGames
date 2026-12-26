@@ -1,7 +1,7 @@
 import type * as Phaser from 'phaser';
-import { dither, noise, Picture, random, shade, smoothstep, toRgb, type Ramp } from '../pixels';
+import { dither, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ramp } from '../pixels';
 import { bakeTexture, drawFan, growProps, patchAt, RAMP_COLORS, SCENERY, SURFACE_LOOK, TILE, type Prop, type Scenery } from './scenery';
-import { DECK_END, FENCE, heightAt, LIP, rampAt, ROAD, surfaceAt, type Course, type Surface } from './tracks';
+import { DECK_END, FENCE, heightAt, LIP, rampAt, ROAD, surfaceAt, TURBO, type Course, type Surface } from './tracks';
 import { DETAIL, flatY, imageSize, screenY, VIEW, viewHeight } from './view';
 
 export const GROUND_IMAGE = 'race-ground';
@@ -147,6 +147,19 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
   yield 1;
 }
 
+/** Pole turbo: ciemna płyta w świecącej ramce, a na niej jasne strzałki w stronę jazdy. */
+function paintTurbo(picture: Picture, column: number, row: number, ahead: number, across: number, texture: number): void {
+  const away = Math.abs(across);
+  const edge = Math.min(TURBO.length - Math.abs(ahead), TURBO.width - away);
+  // Odległość od najbliższej strzałki: 0 na jej środku.
+  const wave = (((ahead + away * 0.9 + 60) % 11) - 5.5) / 5.5;
+  const isArrow = away < TURBO.width - 2.6 && edge > 1.8 && Math.abs(wave) < 0.5;
+  const glow = isArrow ? 0.95 - Math.abs(wave) * 0.5 + (ahead / TURBO.length) * 0.12 : edge < 1.2 ? 0.8 : 0.1 + Math.max(0, 0.75 - Math.abs(wave)) * 0.5;
+  picture.set(column, row, shade(TURBO_COLORS, glow + (texture - 0.5) * 0.12, column, row));
+}
+
+const TURBO_COLORS = ramp(0x140c3c, 0x3c2c9c, 0x1c9cd8, 0x5cf4e8, 0xf4ffff);
+
 interface RoadLook {
   colors: Ramp;
   tile: Float32Array;
@@ -214,6 +227,11 @@ function paintRoad(picture: Picture, { line }: Scenery, { colors, tile, hasLines
   const inBox = gridRow >= 0 && gridRow < 4 && Math.abs(side - (gridRow % 2 ? 13 : -13)) < 8;
   const isBox = inBox && ((-start - 10) % 26 < 1.2 || Math.abs(Math.abs(side - (gridRow % 2 ? 13 : -13)) - 7.4) < 0.6) && (-start - 10) % 26 < 9;
   // Farba jest miejscami starta.
+  const turbo = track.turbos.find((pad) => Math.abs(along - pad.at * length) < TURBO.length && Math.abs(side - pad.side) < TURBO.width);
+  if (turbo) {
+    paintTurbo(picture, column, row, along - turbo.at * length, side - turbo.side, texture);
+    return;
+  }
   if (hasLines && !isArrow && (isEdgeLine || isMiddle || isBox) && texture + random(column, row) * 0.3 > 0.5) picture.set(column, row, shade(line, 0.62 + slope, column, row), 0.8);
 }
 

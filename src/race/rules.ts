@@ -3,6 +3,8 @@ import {
   buildCourse,
   heightAt,
   isOffRoad,
+  isOnRamp,
+  isTurbo,
   LIP,
   locate,
   rampAt,
@@ -36,13 +38,17 @@ const CAR_SIZE = 15;
 const RAMP_PULL = 0.8;
 const MAX_TILT = 0.9;
 /** Dodatkowe wybicie z garbu jako część prędkości auta. */
-const HOP = 0.13;
+const HOP = 0.02;
 /** Największa prędkość w górę, żeby auto nie wyleciało poza ekran. */
-const MAX_LIFT = 140;
+const MAX_LIFT = 117;
 /** Wyskok z krawędzi rampy: prędkość w górę zależy od prędkości, z jaką auto w nią wjechało. */
-const LAUNCH = { from: 14, base: 50, part: 1, max: 135, back: 11 };
+const LAUNCH = { from: 14, base: 40, part: 0.7, max: 100, back: 11 };
 /** Rywale za graczem trochę przyspieszają, a przed nim zwalniają, żeby wyścig był wyrównany. */
 const CATCH_UP = 0.1;
+/** Pole turbo: na ile sekund działa i ile razy podnosi prędkość i przyspieszenie. */
+const BOOST = { time: 1.1, speed: 1.35, acceleration: 5 };
+/** W takim czasie przechył auta na obrazku dogania prawdziwy, żeby auto nie migało na nierównościach. */
+const LEAN_TIME = 0.07;
 /** Najdłuższy krok obliczeń w sekundach. */
 const STEP = 1 / 120;
 
@@ -69,6 +75,11 @@ export interface Car {
   slope: number;
   /** Przechył na boki: dodatni, gdy prawe koła są wyżej. */
   roll: number;
+  /** Wygładzone nachylenie i przechył do rysowania, także w locie. */
+  pitchShown: number;
+  rollShown: number;
+  /** Ile sekund działa jeszcze turbo. */
+  boost: number;
   place: Place;
   /** Przejechana droga. Przed pierwszą linią startu jest ujemna. */
   distance: number;
@@ -121,6 +132,9 @@ export function newRace(track: Track, model: CarModel): Race {
       skidding: false,
       slope: 0,
       roll: 0,
+      pitchShown: 0,
+      rollShown: 0,
+      boost: 0,
       place: { along: course.length + distance, side },
       distance,
       model: carModel,
@@ -184,6 +198,8 @@ function move(course: Course, car: Car, { steer, brake }: Controls, time: number
   const isOff = isOffRoad(course, car.place);
   const surface = SURFACES[isOff ? course.track.roadside : surfaceAt(course, car.place.along)];
   const grip = surface.grip * car.grip;
+  car.boost = !car.flying && isTurbo(course, car.place) ? BOOST.time : Math.max(0, car.boost - time);
+  const [faster, stronger] = car.boost > 0 ? [BOOST.speed, BOOST.acceleration] : [1, 1];
   car.wheels += Math.max(-STEERING * time, Math.min(STEERING * time, steer - car.wheels));
   if (!car.flying) {
     const speed = Math.hypot(car.vx, car.vy);
@@ -194,9 +210,9 @@ function move(course: Course, car: Car, { steer, brake }: Controls, time: number
     const sin = Math.sin(car.angle);
     let forward = car.vx * cos + car.vy * sin;
     let sideways = car.vy * cos - car.vx * sin;
-    const top = car.topSpeed * (isOff ? car.roadside : surface.speed);
+    const top = faster * car.topSpeed * (isOff ? car.roadside : surface.speed);
     if (brake) forward -= Math.sign(forward) * Math.min(Math.abs(forward), BRAKES * time);
-    else forward += car.acceleration * (1 - forward / top) * time;
+    else forward += (forward < top ? stronger : 1) * car.acceleration * (1 - forward / top) * time;
     const slowed = Math.min(Math.abs(sideways), grip * time);
     sideways -= Math.sign(sideways) * slowed;
     // Część poślizgu zamienia się w jazdę do przodu, więc bokiem też można jechać szybko.
@@ -238,13 +254,18 @@ function move(course: Course, car: Car, { steer, brake }: Controls, time: number
   car.z += car.vz * time;
   // Auto odrywa się od drogi, gdy ta opada szybciej, niż ono spada, i leci aż do lądowania.
   const wasFlying = car.flying;
-  car.flying = wasFlying ? car.z > ground : car.vz > climb + 0.5;
+  // Na wygiętej rampie auto trzyma się powierzchni. W górę wyrzuca je dopiero krawędź.
+  car.flying = wasFlying ? car.z > ground : car.vz > climb + 0.5 && !isOnRamp(course, car.place);
   // Na podjeździe pod garb sprężyny dokładają swoje, więc skok jest wyższy, niż wynika z samej prędkości.
   if (car.flying && !wasFlying && climb > 20) car.vz += HOP * Math.hypot(car.vx, car.vy);
   if (!car.flying) {
     car.z = ground;
     car.vz = climb;
   }
+  const part = Math.min(1, time / LEAN_TIME);
+  // W locie auto zadziera przód przy wznoszeniu, opuszcza go przy opadaniu i powoli się prostuje.
+  car.pitchShown += ((car.flying ? car.vz / 260 : car.slope) - car.pitchShown) * part;
+  car.rollShown += ((car.flying ? 0 : car.roll) - car.rollShown) * (car.flying ? part * 0.25 : part);
 }
 
 function updatePlace(course: Course, car: Car): void {

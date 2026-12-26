@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { PIXEL } from '../pixels';
-import { carFrame, carImage, directionFrame, paintPortrait, portraitImage, SHADOW_IMAGE } from '../race/carArt';
+import { carFrame, carImage, carPose, directionFrame, paintPortrait, portraitImage, SHADOW_IMAGE } from '../race/carArt';
 import { MODELS, type CarModel } from '../race/garage';
 import { GROUND_IMAGE, isGroundReady } from '../race/ground';
 import { BEAM_IMAGE, PUFF_FRAMES, PUFF_IMAGE, roundButton } from '../race/hud';
@@ -41,6 +41,10 @@ let skiddedTrack: string | null = null;
 const PUFFS = 48;
 const PUFF_LIFE = 0.7;
 const PUFF_EVERY = 0.045;
+/** Barwa smugi za autem z turbo. */
+const BOOST_TINT = 0x5cf0f0;
+/** Tyle milisekund musi się utrzymać nowa pozycja auta. */
+const POSE_HOLD = 60;
 
 type Phase = 'ready' | 'countdown' | 'racing' | 'paused' | 'finished';
 
@@ -85,6 +89,7 @@ export class RaceScene extends Phaser.Scene {
   private puffs: Puff[] = [];
   private sincePuff: number[] = [];
   private wasFlying: boolean[] = [];
+  private poses: { shown: number; wanted: number; since: number }[] = [];
   private pads: Phaser.GameObjects.Image[] = [];
   /** Które strzałki są narysowane jako wciśnięte. */
   private pressed: boolean[] = [];
@@ -105,6 +110,7 @@ export class RaceScene extends Phaser.Scene {
     this.lastSkids = [];
     this.sincePuff = [];
     this.wasFlying = [];
+    this.poses = [];
     this.isLoading = false;
     if (data.race) {
       this.round = data as Round;
@@ -421,15 +427,13 @@ export class RaceScene extends Phaser.Scene {
 
     cars.forEach((car, i) => {
       const ground = heightAt(course, car.place);
-      // W locie auto zadziera przód przy wznoszeniu, a opuszcza go przy opadaniu.
-      const slope = car.flying ? car.vz / 200 : car.slope;
       // Cień leży trochę w prawo i w dół, a pod lecącym autem odsuwa się i blednie.
       const lift = car.z - ground;
       this.shadows[i]!.setPosition(car.x + 1.5 + lift * 0.5, screenY(car.y, ground) + 1.2 + lift * 0.2)
         .setFrame(directionFrame(car.angle))
         .setAlpha(1 / (1 + lift * 0.06));
       this.cars[i]!.setPosition(car.x, screenY(car.y, car.z))
-        .setFrame(carFrame(car.angle, slope, car.flying ? 0 : car.roll))
+        .setFrame(carFrame(car.angle, this.steadyPose(car, i)))
         // Auto wysoko w powietrzu jest bliżej kamery.
         .setScale((1 + Math.min(0.35, lift * 0.009)) / DETAIL);
       this.beams[i]?.setPosition(car.x + Math.cos(car.angle) * 9, screenY(car.y + Math.sin(car.angle) * 9, ground));
@@ -458,6 +462,16 @@ export class RaceScene extends Phaser.Scene {
         .fillRect(cars[i]!.x * scale - size / 2, cars[i]!.y * scale - size / 2, size, size);
     }
     this.moveView();
+  }
+
+  /** Pozycja zmienia się dopiero, gdy nowa utrzyma się przez chwilę, bo inaczej auto by migało. */
+  private steadyPose(car: Car, index: number): number {
+    const wanted = carPose(car.pitchShown, car.rollShown);
+    const now = this.time.now;
+    const pose = (this.poses[index] ??= { shown: wanted, wanted, since: now });
+    if (pose.wanted !== wanted) Object.assign(pose, { wanted, since: now });
+    if (now - pose.since >= POSE_HOLD) pose.shown = wanted;
+    return pose.shown;
   }
 
   /** Dwa ciemne pasy za tylnymi kołami. Zostają na torze do końca wyścigu. */
@@ -497,10 +511,10 @@ export class RaceScene extends Phaser.Scene {
       const hasLanded = this.wasFlying[i] && !car.flying;
       this.wasFlying[i] = car.flying;
       this.sincePuff[i] = (this.sincePuff[i] ?? 0) + seconds;
-      const tint = isOff ? dust : 0xffffff;
+      const tint = car.boost > 0 ? BOOST_TINT : isOff ? dust : 0xffffff;
       if (hasLanded && speed > 60) for (let n = 0; n < 4; n++) this.addPuff(car, tint);
       if (car.flying || this.sincePuff[i]! < PUFF_EVERY) return;
-      if (car.skidding || (isOff && speed > 40)) {
+      if (car.skidding || car.boost > 0 || (isOff && speed > 40)) {
         this.addPuff(car, tint);
         this.sincePuff[i] = 0;
       }
