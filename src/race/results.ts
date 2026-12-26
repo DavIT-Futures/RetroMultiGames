@@ -3,6 +3,8 @@ import type { Track } from './tracks';
 
 const KEY = 'retromultigames.race';
 const CAR_KEY = 'retromultigames.raceCar';
+/** Numer kształtu tras. Po jego podniesieniu stare rekordy czasu przestają się liczyć, a wygrane zostają. */
+const LAYOUT = 2;
 
 /** Wyniki gracza na jednej trasie. */
 export interface TrackResult {
@@ -11,15 +13,20 @@ export interface TrackResult {
   best: number | null;
 }
 
+interface SavedResult extends TrackResult {
+  layout?: number;
+}
+
 export function loadResult(id: Track['id']): TrackResult {
-  return { wins: 0, best: null, ...loadAll()[id] };
+  const { wins = 0, best = null, layout } = loadAll()[id] ?? {};
+  return { wins, best: layout === LAYOUT ? best : null };
 }
 
 /** Zapisuje ukończony wyścig i mówi, czy padł rekord trasy. */
 export function saveFinish(id: Track['id'], time: number, won: boolean): boolean {
   const { wins, best } = loadResult(id);
   const newRecord = best === null || time < best;
-  const result: TrackResult = { wins: wins + (won ? 1 : 0), best: newRecord ? time : best };
+  const result: SavedResult = { wins: wins + (won ? 1 : 0), best: newRecord ? time : best, layout: LAYOUT };
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...loadAll(), [id]: result }));
   } catch (error) {
@@ -59,7 +66,7 @@ export function formatTime(seconds: number): string {
   return `${Math.floor(tenths / 600)}:${rest},${tenths % 10}`;
 }
 
-function loadAll(): Partial<Record<Track['id'], TrackResult>> {
+function loadAll(): Partial<Record<Track['id'], Partial<SavedResult>>> {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? '{}');
   } catch {
