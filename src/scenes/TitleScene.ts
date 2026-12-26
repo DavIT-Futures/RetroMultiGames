@@ -15,6 +15,7 @@ const GAMES = [
   { name: 'Kret', scene: 'mole' },
   { name: 'Gomoku', scene: 'gomokuLevel' },
   { name: 'Klocki', scene: 'blocks' },
+  { name: 'Poślizg', scene: 'raceTracks' },
 ];
 const GAMES_IN_ROW = 2;
 const GAME_ROW_HEIGHT = 175;

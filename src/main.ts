@@ -5,9 +5,11 @@ import { BlocksScene } from './scenes/BlocksScene';
 import { GomokuScene } from './scenes/GomokuScene';
 import { LevelScene } from './scenes/LevelScene';
 import { MoleScene } from './scenes/MoleScene';
+import { RaceScene } from './scenes/RaceScene';
 import { SnakeScene } from './scenes/SnakeScene';
 import { TicTacToeScene } from './scenes/TicTacToeScene';
 import { TitleScene } from './scenes/TitleScene';
+import { TrackScene } from './scenes/TrackScene';
 import { TEXT_FONT, TITLE_FONT } from './theme';
 import { watchForUpdates } from './updates';
 
@@ -27,6 +29,8 @@ function start(): void {
       new LevelScene('gomoku', ['Gomoku'], 'Ułóż pięć w rzędzie'),
       GomokuScene,
       BlocksScene,
+      TrackScene,
+      RaceScene,
     ],
   });
   watchForUpdates((update) => game.registry.set('update', update));

@@ -1,0 +1,258 @@
+import { buildCourse, FENCE, heightAt, locate, ROAD, sampleAt, type Course, type Place, type Track } from './tracks';
+
+export const LAPS = 3;
+const MAX_SPEED = 165;
+const ACCELERATION = 125;
+const BRAKES = 260;
+const TURN = 2.7;
+/** Ile prędkości z poślizgu wraca w kierunku jazdy. */
+const DRIFT = 0.35;
+/** Kierownica dochodzi do końca w ułamku sekundy, dlatego krótkie dotknięcie skręca tylko trochę. */
+const STEERING = 8;
+const GRAVITY = 260;
+/** Na poboczu auto rozpędza się tylko do tej części prędkości. */
+const ROADSIDE = 0.55;
+/** Od takiej prędkości w bok opony piszczą i zostawiają ślady. */
+const SKID = 28;
+const CAR_SIZE = 15;
+/** Rywale za graczem trochę przyspieszają, a przed nim zwalniają, żeby wyścig był wyrównany. */
+const CATCH_UP = 0.1;
+/** Najdłuższy krok obliczeń w sekundach. */
+const STEP = 1 / 120;
+
+export interface Controls {
+  /** Od -1 (w lewo) do 1 (w prawo). */
+  steer: number;
+  brake: boolean;
+}
+
+export interface Car {
+  x: number;
+  y: number;
+  /** Wysokość nad poziomem zerowym, nie nad drogą. */
+  z: number;
+  angle: number;
+  /** Skręt kół, od -1 do 1. */
+  wheels: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  flying: boolean;
+  skidding: boolean;
+  /** Nachylenie drogi pod autem w kierunku jazdy: dodatnie pod górę. */
+  slope: number;
+  place: Place;
+  /** Przejechana droga. Przed pierwszą linią startu jest ujemna. */
+  distance: number;
+  baseSpeed: number;
+  /** Prędkość po wyrównaniu szans. */
+  topSpeed: number;
+  /** Tor jazdy rywala: ile w prawo od środka drogi. */
+  lane: number;
+}
+
+export interface Race {
+  course: Course;
+  /** Pierwsze auto należy do gracza. */
+  cars: Car[];
+  time: number;
+  finished: boolean;
+}
+
+const RIVALS = [
+  { speed: 1.04, lane: -9 },
+  { speed: 1, lane: 10 },
+  { speed: 0.95, lane: 0 },
+];
+
+export function newRace(track: Track): Race {
+  const course = buildCourse(track);
+  const place = (row: number, lane: number, baseSpeed: number): Car => {
+    const distance = -24 - row * 26;
+    const side = row % 2 ? 13 : -13;
+    const { x, y, dx, dy } = sampleAt(course, distance);
+    const car: Car = {
+      x: x - dy * side,
+      y: y + dx * side,
+      z: 0,
+      angle: Math.atan2(dy, dx),
+      wheels: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      flying: false,
+      skidding: false,
+      slope: 0,
+      place: { along: course.length + distance, side },
+      distance,
+      baseSpeed,
+      topSpeed: baseSpeed,
+      lane,
+    };
+    car.z = heightAt(course, car.place);
+    return car;
+  };
+  // Gracz rusza ostatni, żeby miał kogo wyprzedzać.
+  const rivals = RIVALS.map(({ speed, lane }, i) => place(i, lane, MAX_SPEED * track.rivals * speed));
+  return { course, cars: [place(RIVALS.length, 0, MAX_SPEED), ...rivals], time: 0, finished: false };
+}
+
+/** Przesuwa wyścig o podany czas. Po mecie autem gracza jedzie komputer. */
+export function drive(race: Race, controls: Controls, seconds: number): void {
+  const steps = Math.ceil(seconds / STEP);
+  const time = seconds / steps;
+  for (let i = 0; i < steps; i++) {
+    const [player] = race.cars;
+    for (const car of race.cars) {
+      const behind = (player!.distance - car.distance) / 3000;
+      car.topSpeed = car.baseSpeed * (1 + Math.max(-CATCH_UP, Math.min(CATCH_UP, behind)));
+      move(race.course, car, car === player && !race.finished ? controls : autopilot(race, car), time);
+    }
+    collide(race.cars);
+    if (race.finished) continue;
+    race.time += time;
+    if (player!.distance >= LAPS * race.course.length) race.finished = true;
+  }
+}
+
+/** Miejsce gracza, od 1. */
+export function playerPosition({ cars }: Race): number {
+  return cars.filter(({ distance }) => distance > cars[0]!.distance).length + 1;
+}
+
+export function playerLap({ cars, course }: Race): number {
+  return Math.min(LAPS, Math.max(1, Math.floor(cars[0]!.distance / course.length) + 1));
+}
+
+/** Czy gracz jedzie pod prąd. */
+export function goesBackwards({ cars, course }: Race): boolean {
+  const { vx, vy, place } = cars[0]!;
+  const { dx, dy } = sampleAt(course, place.along);
+  return vx * dx + vy * dy < -20;
+}
+
+function move(course: Course, car: Car, { steer, brake }: Controls, time: number): void {
+  const { grip } = course.track;
+  car.wheels += Math.max(-STEERING * time, Math.min(STEERING * time, steer - car.wheels));
+  if (!car.flying) {
+    const speed = Math.hypot(car.vx, car.vy);
+    // Stojące auto też trochę skręca, żeby dało się odjechać od płotu.
+    car.angle += car.wheels * TURN * Math.min(1, 0.35 + speed / 90) * time;
+
+    const cos = Math.cos(car.angle);
+    const sin = Math.sin(car.angle);
+    let forward = car.vx * cos + car.vy * sin;
+    let sideways = car.vy * cos - car.vx * sin;
+    const top = Math.abs(car.place.side) > ROAD + 3 ? car.topSpeed * ROADSIDE : car.topSpeed;
+    if (brake) forward -= Math.sign(forward) * Math.min(Math.abs(forward), BRAKES * time);
+    else forward += ACCELERATION * (1 - forward / top) * time;
+    const slowed = Math.min(Math.abs(sideways), grip * time);
+    sideways -= Math.sign(sideways) * slowed;
+    // Część poślizgu zamienia się w jazdę do przodu, więc bokiem też można jechać szybko.
+    if (!brake && forward < top) forward += slowed * DRIFT;
+    car.vx = forward * cos - sideways * sin;
+    car.vy = forward * sin + sideways * cos;
+    car.skidding = Math.abs(sideways) > SKID || (brake && forward > 40);
+  } else {
+    car.skidding = false;
+  }
+
+  car.x += car.vx * time;
+  car.y += car.vy * time;
+  updatePlace(course, car);
+  stopAtFence(course, car);
+
+  const ground = heightAt(course, car.place);
+  const ahead = heightAt(course, { ...car.place, along: (car.place.along + 2) % course.length });
+  const { dx, dy } = sampleAt(course, car.place.along);
+  const rise = (ahead - ground) / 2;
+  car.slope = rise * (dx * Math.cos(car.angle) + dy * Math.sin(car.angle));
+  const climb = rise * (car.vx * dx + car.vy * dy);
+  car.vz -= GRAVITY * time;
+  car.z += car.vz * time;
+  // Auto odrywa się od drogi, gdy ta opada szybciej, niż ono spada, i leci aż do lądowania.
+  car.flying = car.flying ? car.z > ground : car.vz > climb + 0.5;
+  if (!car.flying) {
+    car.z = ground;
+    car.vz = climb;
+  }
+}
+
+function updatePlace(course: Course, car: Car): void {
+  const place = locate(course, car.x, car.y, car.place.along);
+  let passed = place.along - car.place.along;
+  if (passed < -course.length / 2) passed += course.length;
+  if (passed > course.length / 2) passed -= course.length;
+  car.distance += passed;
+  car.place = place;
+}
+
+function stopAtFence(course: Course, car: Car): void {
+  const limit = FENCE - 7;
+  const over = Math.abs(car.place.side) - limit;
+  if (over <= 0) return;
+  const { dx, dy } = sampleAt(course, car.place.along);
+  const sign = Math.sign(car.place.side);
+  // Wektor od środka drogi w stronę płotu.
+  const outX = -dy * sign;
+  const outY = dx * sign;
+  car.x -= outX * over;
+  car.y -= outY * over;
+  car.place.side = sign * limit;
+  const into = car.vx * outX + car.vy * outY;
+  if (into <= 0) return;
+  car.vx = (car.vx - 1.3 * into * outX) * 0.98;
+  car.vy = (car.vy - 1.3 * into * outY) * 0.98;
+}
+
+/** Zderzenia: auta odpychają się jak kule tej samej wagi. */
+function collide(cars: Car[]): void {
+  cars.forEach((a, i) => {
+    for (const b of cars.slice(i + 1)) {
+      const x = b.x - a.x;
+      const y = b.y - a.y;
+      const distance = Math.hypot(x, y) || 1;
+      if (distance >= CAR_SIZE || Math.abs(a.z - b.z) > 9) continue;
+      const nx = x / distance;
+      const ny = y / distance;
+      const push = (CAR_SIZE - distance) / 2;
+      a.x -= nx * push;
+      a.y -= ny * push;
+      b.x += nx * push;
+      b.y += ny * push;
+      const closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+      if (closing <= 0) continue;
+      const impulse = closing * 0.75;
+      a.vx -= impulse * nx;
+      a.vy -= impulse * ny;
+      b.vx += impulse * nx;
+      b.vy += impulse * ny;
+    }
+  });
+}
+
+/** Komputer patrzy na punkt drogi przed sobą i zwalnia przed zakrętem, na który jedzie za szybko. */
+function autopilot({ course, cars }: Race, car: Car): Controls {
+  const speed = Math.hypot(car.vx, car.vy);
+  let { lane } = car;
+  for (const other of cars) {
+    const gap = other.distance - car.distance;
+    // Omija auto, które ma tuż przed sobą.
+    if (other !== car && gap > 0 && gap < 45 && Math.abs(other.place.side - lane) < 15) {
+      lane = other.place.side > 0 ? other.place.side - 18 : other.place.side + 18;
+    }
+  }
+  const target = sampleAt(course, car.place.along + 22 + speed * 0.28);
+  const angle = Math.atan2(target.y + target.dx * lane - car.y, target.x - target.dy * lane - car.x);
+  const turn = wrapAngle(angle - car.angle);
+
+  const near = sampleAt(course, car.place.along + speed * 0.25);
+  const far = sampleAt(course, car.place.along + speed * 0.25 + 40);
+  const bend = Math.abs(wrapAngle(Math.atan2(far.dy, far.dx) - Math.atan2(near.dy, near.dx))) / 40;
+  const safeSpeed = Math.sqrt((course.track.grip * 1.05) / Math.max(bend, 0.001));
+  return { steer: Math.max(-1, Math.min(1, turn * 4)), brake: speed > safeSpeed };
+}
+
+function wrapAngle(angle: number): number {
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
+}

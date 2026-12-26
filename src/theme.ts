@@ -27,6 +27,7 @@ export const COLORS = {
   mole: 0x8f8b9c,
   molePaw: 0xf2a69a,
   weasels: [0xf07a1c, 0xd0a86c, 0xa5623a],
+  cars: [0xf0452f, 0x5cc4b4, 0xffb000, 0xb8729c],
   blocks: {
     I: 0xd8321f,
     O: 0x5cc4b4,
