@@ -33,7 +33,7 @@ npm run dev
 - `src/ui.ts`: wspólne przyciski i linie starego telewizora.
 - `src/theme.ts` i `src/links.ts`: kolory, czcionki i adresy linków.
 - `public/mascot.svg`: joystick w okularach z ekranu tytułowego.
-- `site/`: strona projektu.
+- `site/`: strona projektu, a w `site/ekrany/` zrzuty ekranów gier (1080 na 2160).
 - `android/`: aplikacja na Androida (Capacitor).
 
 ## Nowa wersja
