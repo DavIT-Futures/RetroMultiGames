@@ -285,7 +285,7 @@ export class RaceScene extends Phaser.Scene {
         fontFamily: TEXT_FONT,
         fontSize: 68,
         color: COLORS.text,
-        backgroundColor: '#16120fcc',
+        backgroundColor: '#17143acc',
         padding: { x: 28, y: 12 },
         align: 'center',
       })

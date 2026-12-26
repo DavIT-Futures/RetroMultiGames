@@ -105,8 +105,8 @@ export const weaselImage = (index: number) => `weasel-${index}-`;
 export function drawArt(scene: Phaser.Scene): void {
   draw(scene, MOLE_IMAGE, MOLE, { m: COLORS.mole, p: COLORS.molePaw, k: INK });
   draw(scene, ONION_IMAGE, ONION, {
-    o: COLORS.stripes[3]!,
-    r: COLORS.stripes[2]!,
+    o: COLORS.onion,
+    r: COLORS.onionShade,
     w: CREAM,
     s: COLORS.snake,
   });

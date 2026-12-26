@@ -2,7 +2,7 @@
   "appId": "pl.com.davit.retromultigames",
   "appName": "Retro Multi Games",
   "webDir": "dist",
-  "backgroundColor": "#16120f",
+  "backgroundColor": "#17143a",
   "plugins": {
     "SystemBars": {
       "style": "DARK"

@@ -17,7 +17,7 @@ function start(): void {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game',
-    backgroundColor: '#16120f',
+    backgroundColor: '#17143a',
     // Logiczny rozmiar ekranu. EXPAND dodaje miejsce na wyższych i szerszych ekranach zamiast pasów po bokach.
     scale: { mode: Phaser.Scale.EXPAND, width: 1080, height: 1920 },
     scene: [
