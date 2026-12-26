@@ -1,3 +1,4 @@
+import type { Words } from '../language';
 import type { Track } from './tracks';
 
 /** Kształt nadwozia. Rysuje go carArt.ts. */
@@ -19,8 +20,8 @@ export type Body =
 export interface CarModel {
   /** Od tej nazwy zależy zapis wybranego auta w telefonie, więc nie wolno jej zmieniać. */
   id: string;
-  name: string;
-  description: string;
+  name: Words;
+  description: Words;
   body: Body;
   color: number;
   accent: number;
@@ -39,8 +40,8 @@ export interface CarModel {
 export const MODELS: CarModel[] = [
   {
     id: 'arrow',
-    name: 'Strzała',
-    description: 'Najszybsza na prostej',
+    name: { en: 'Arrow', pl: 'Strzała' },
+    description: { en: 'The fastest on the straights', pl: 'Najszybsza na prostej' },
     body: 'coupe',
     color: 0xe8303a,
     accent: 0xfff0d8,
@@ -50,8 +51,8 @@ export const MODELS: CarModel[] = [
   },
   {
     id: 'spark',
-    name: 'Iskra',
-    description: 'Najlepiej się rozpędza',
+    name: { en: 'Spark', pl: 'Iskra' },
+    description: { en: 'The best acceleration', pl: 'Najlepiej się rozpędza' },
     body: 'hatch',
     color: 0xffb818,
     accent: 0x2a2440,
@@ -61,8 +62,8 @@ export const MODELS: CarModel[] = [
   },
   {
     id: 'burr',
-    name: 'Rzep',
-    description: 'Najlepiej trzyma się drogi',
+    name: { en: 'Burr', pl: 'Rzep' },
+    description: { en: 'The best grip on the road', pl: 'Najlepiej trzyma się drogi' },
     body: 'touring',
     color: 0x2f7fe8,
     accent: 0xffffff,
@@ -72,8 +73,8 @@ export const MODELS: CarModel[] = [
   },
   {
     id: 'dot',
-    name: 'Kropka',
-    description: 'Mała i równa we wszystkim',
+    name: { en: 'Dot', pl: 'Kropka' },
+    description: { en: 'Small and well balanced', pl: 'Mała i równa we wszystkim' },
     body: 'beetle',
     color: 0xf04a28,
     accent: 0x17121f,
@@ -84,8 +85,8 @@ export const MODELS: CarModel[] = [
   },
   {
     id: 'scorpion',
-    name: 'Skorpion',
-    description: 'Nie zwalnia na poboczu',
+    name: { en: 'Scorpion', pl: 'Skorpion' },
+    description: { en: 'Keeps its speed off the road', pl: 'Nie zwalnia na poboczu' },
     body: 'buggy',
     color: 0xf0c23c,
     accent: 0xd8401c,
@@ -97,8 +98,8 @@ export const MODELS: CarModel[] = [
   },
   {
     id: 'plow',
-    name: 'Pług',
-    description: 'Ciężki, rozpycha rywali',
+    name: { en: 'Plow', pl: 'Pług' },
+    description: { en: 'Heavy, pushes rivals aside', pl: 'Ciężki, rozpycha rywali' },
     body: 'plow',
     color: 0xff7a1a,
     accent: 0xffe9a8,
@@ -110,8 +111,8 @@ export const MODELS: CarModel[] = [
   },
   {
     id: 'fox',
-    name: 'Lis',
-    description: 'Rajdówka na kręte trasy',
+    name: { en: 'Fox', pl: 'Lis' },
+    description: { en: 'A rally car for twisty tracks', pl: 'Rajdówka na kręte trasy' },
     body: 'rally',
     color: 0xf4f0e8,
     accent: 0xf06a1c,
@@ -122,8 +123,8 @@ export const MODELS: CarModel[] = [
   },
   {
     id: 'wave',
-    name: 'Fala',
-    description: 'Ciężki bus z deską na dachu',
+    name: { en: 'Wave', pl: 'Fala' },
+    description: { en: 'A heavy van with a surfboard', pl: 'Ciężki bus z deską na dachu' },
     body: 'van',
     color: 0x26bfc4,
     accent: 0xfff4d8,
@@ -135,8 +136,8 @@ export const MODELS: CarModel[] = [
   },
   {
     id: 'neon',
-    name: 'Neon',
-    description: 'Klin z lat osiemdziesiątych',
+    name: { en: 'Neon', pl: 'Neon' },
+    description: { en: 'A wedge from the eighties', pl: 'Klin z lat osiemdziesiątych' },
     body: 'wedge',
     color: 0xe838b8,
     accent: 0x38f0f0,
@@ -147,8 +148,8 @@ export const MODELS: CarModel[] = [
   },
   {
     id: 'magma',
-    name: 'Magma',
-    description: 'Wielki silnik, mało cierpliwości',
+    name: { en: 'Magma', pl: 'Magma' },
+    description: { en: 'Big engine, little patience', pl: 'Wielki silnik, mało cierpliwości' },
     body: 'muscle',
     color: 0x33303e,
     accent: 0xff6a14,
@@ -160,8 +161,8 @@ export const MODELS: CarModel[] = [
   },
   {
     id: 'swamper',
-    name: 'Bagiennik',
-    description: 'Ciężki, nie zwalnia na poboczu',
+    name: { en: 'Swamper', pl: 'Bagiennik' },
+    description: { en: 'Heavy, keeps its speed off the road', pl: 'Ciężki, nie zwalnia na poboczu' },
     body: 'monster',
     color: 0x5cb82e,
     accent: 0x5a2f8c,
@@ -174,8 +175,8 @@ export const MODELS: CarModel[] = [
   },
   {
     id: 'icicle',
-    name: 'Sopel',
-    description: 'Szybki i przyczepny, rusza powoli',
+    name: { en: 'Icicle', pl: 'Sopel' },
+    description: { en: 'Fast with good grip, slow to start', pl: 'Szybki i przyczepny, rusza powoli' },
     body: 'formula',
     color: 0x9ae4ff,
     accent: 0x2348c8,
@@ -186,8 +187,8 @@ export const MODELS: CarModel[] = [
   },
   {
     id: 'cosmo',
-    name: 'Kosmo',
-    description: 'Łazik, który nie zwalnia na poboczu',
+    name: { en: 'Cosmo', pl: 'Kosmo' },
+    description: { en: 'A rover that keeps its speed off the road', pl: 'Łazik, który nie zwalnia na poboczu' },
     body: 'rover',
     color: 0xd8dcec,
     accent: 0xffc21c,

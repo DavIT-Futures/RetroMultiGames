@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { SwipeControls } from '../controls';
 import type { Direction } from '../grid';
 import { addJoystick } from '../joystick';
+import { COMMON, GAME_NAMES, t } from '../language';
 import {
   drawArt,
   MOLE_IMAGE,
@@ -148,7 +149,7 @@ export class MoleScene extends Phaser.Scene {
     const x = this.scale.width / 2;
     const y = 100 + this.spare() * 0.25;
     this.add
-      .text(x, y + 20, 'Kret', { fontFamily: TITLE_FONT, fontSize: 80, color: COLORS.title })
+      .text(x, y + 20, t(GAME_NAMES.mole), { fontFamily: TITLE_FONT, fontSize: 80, color: COLORS.title })
       .setOrigin(0.5, 0)
       .setShadow(5, 5, COLORS.titleShadow, 0);
 
@@ -159,8 +160,8 @@ export class MoleScene extends Phaser.Scene {
         .setOrigin(0.5, 0)
         .setShadow(4, 4, '#0a0a2a', 0);
     };
-    this.scoreText = addNumber(-370, 'Punkty', this.round.game.score, COLORS.text);
-    this.recordText = addNumber(370, 'Rekord', this.round.record, COLORS.accent);
+    this.scoreText = addNumber(-370, t(COMMON.score), this.round.game.score, COLORS.text);
+    this.recordText = addNumber(370, t(COMMON.record), this.round.record, COLORS.accent);
   }
 
   private boardTop(): number {
@@ -188,7 +189,7 @@ export class MoleScene extends Phaser.Scene {
     const { game, record } = this.round;
     this.scoreText.setText(`${game.score}`);
     this.recordText.setText(`${record}`);
-    this.moundsText.setText(`Kopce ${game.moundsLeft}`);
+    this.moundsText.setText(moundsLabel(game.moundsLeft));
     this.speechText.setText(this.speech());
 
     /** Lewy lub górny brzeg obrazka, który leży na środku pola. */
@@ -233,9 +234,9 @@ export class MoleScene extends Phaser.Scene {
         .text(this.scale.width / 2 + offset, y, text, { fontFamily: TEXT_FONT, fontSize: 64, color: COLORS.accent })
         .setOrigin(0.5)
         .setShadow(4, 4, '#000000', 0);
-    add(-350, `Poziom ${level}`);
-    add(0, `Życia ${lives}`);
-    this.moundsText = add(350, `Kopce ${moundsLeft}`);
+    add(-350, `${t(COMMON.level)} ${level}`);
+    add(0, t({ en: `Lives ${lives}`, pl: `Życia ${lives}` }));
+    this.moundsText = add(350, moundsLabel(moundsLeft));
   }
 
   /** Joystick podpowiada i komentuje. */
@@ -257,18 +258,20 @@ export class MoleScene extends Phaser.Scene {
     const { game, phase, newRecord } = this.round;
     switch (phase) {
       case 'ready':
-        return 'Zbierz ziarna.\nPrzesuń palcem';
+        return t({ en: 'Collect the seeds.\nSwipe to move', pl: 'Zbierz ziarna.\nPrzesuń palcem' });
       case 'playing':
-        if (game.onionLeft) return 'Cebula! Teraz\nty goń łasice';
-        return game.moundsLeft ? 'Dotknij, a kopiec\nzasypie tunel' : 'Uciekaj przed\nłasicami';
+        if (game.onionLeft) return t({ en: 'Onion! Now you\nchase the weasels', pl: 'Cebula! Teraz\nty goń łasice' });
+        return game.moundsLeft
+          ? t({ en: 'Tap to block the\ntunnel with a mound', pl: 'Dotknij, a kopiec\nzasypie tunel' })
+          : t({ en: 'Run away from\nthe weasels', pl: 'Uciekaj przed\nłasicami' });
       case 'paused':
-        return 'Pauza. Przesuń\npalcem, by grać';
+        return t({ en: 'Paused. Swipe\nto keep playing', pl: 'Pauza. Przesuń\npalcem, by grać' });
       case 'caught':
-        return 'Łasica cię\nzłapała!';
+        return t({ en: 'A weasel\ncaught you!', pl: 'Łasica cię\nzłapała!' });
       case 'cleared':
-        return 'Wszystko\nzebrane!';
+        return t({ en: 'All seeds\ncollected!', pl: 'Wszystko\nzebrane!' });
       case 'over':
-        return newRecord ? 'Koniec gry.\nNowy rekord!' : 'Koniec gry!';
+        return t(newRecord ? COMMON.gameOverRecord : COMMON.gameOver);
     }
   }
 
@@ -276,7 +279,7 @@ export class MoleScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const { phase } = this.round;
     const y = height - 150;
-    const menu = { y, label: 'Menu', onPress: () => this.scene.start('title') };
+    const menu = { y, label: t(COMMON.menu), onPress: () => this.scene.start('title') };
     if (phase === 'ready' || phase === 'caught' || phase === 'cleared') {
       addButton(this, { ...menu, x: width / 2, width: 460 });
       return;
@@ -286,11 +289,15 @@ export class MoleScene extends Phaser.Scene {
       x: width / 2 + 195,
       y,
       width: 560,
-      label: { playing: 'Pauza', paused: 'Graj dalej', over: 'Jeszcze raz' }[phase],
+      label: t({ playing: COMMON.pause, paused: COMMON.resume, over: COMMON.playAgain }[phase]),
       highlighted: phase !== 'playing',
       onPress: () => this.pressMainButton(),
     });
   }
+}
+
+function moundsLabel(left: number): string {
+  return t({ en: `Mounds ${left}`, pl: `Kopce ${left}` });
 }
 
 /** Środek pola w pikselach planszy. */

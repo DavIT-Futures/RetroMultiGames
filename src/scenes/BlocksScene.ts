@@ -27,6 +27,7 @@ import {
   type Game,
 } from '../blocks/rules';
 import { addJoystick } from '../joystick';
+import { COMMON, GAME_NAMES, t } from '../language';
 import { PIXEL } from '../pixels';
 import { loadRecord, saveRecord } from '../records';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
@@ -317,7 +318,7 @@ export class BlocksScene extends Phaser.Scene {
 
   private addTitle(): void {
     this.add
-      .text(this.scale.width / 2, 75 + this.spare() * 0.25, 'Klocki', {
+      .text(this.scale.width / 2, 75 + this.spare() * 0.25, t(GAME_NAMES.blocks), {
         fontFamily: TITLE_FONT,
         fontSize: 80,
         color: COLORS.title,
@@ -353,11 +354,11 @@ export class BlocksScene extends Phaser.Scene {
         .setOrigin(0.5, 0);
     };
 
-    addLabel(WINDOWS.next.y, 'Następny', COLORS.text);
+    addLabel(WINDOWS.next.y, t({ en: 'Next', pl: 'Następny' }), COLORS.text);
     this.nextBlock = this.add.blitter(x, top + 154, BLOCKS_IMAGE);
-    this.scoreText = addNumber(WINDOWS.score, 'Punkty', game.score, COLORS.text);
-    this.recordText = addNumber(WINDOWS.record, 'Rekord', record, COLORS.accent);
-    this.levelText = addNumber(WINDOWS.level, 'Poziom', levelOf(game), COLORS.text);
+    this.scoreText = addNumber(WINDOWS.score, t(COMMON.score), game.score, COLORS.text);
+    this.recordText = addNumber(WINDOWS.record, t(COMMON.record), record, COLORS.accent);
+    this.levelText = addNumber(WINDOWS.level, t(COMMON.level), levelOf(game), COLORS.text);
     addJoystick(this, x, top + ROWS * CELL + FRAME, 256).setOrigin(0.5, 1);
   }
 
@@ -412,13 +413,13 @@ export class BlocksScene extends Phaser.Scene {
   private speech(): string {
     switch (this.round.phase) {
       case 'ready':
-        return 'Ułóż pełne rzędy, a znikną.\nDotknij planszy, żeby zacząć';
+        return t({ en: 'Fill whole rows to clear them.\nTap the board to start', pl: 'Ułóż pełne rzędy, a znikną.\nDotknij planszy, żeby zacząć' });
       case 'playing':
-        return 'Dotknij: obrót. Przesuń: ruch.\nMachnij w dół: zrzut';
+        return t({ en: 'Tap: rotate. Drag: move.\nFlick down: drop', pl: 'Dotknij: obrót. Przesuń: ruch.\nMachnij w dół: zrzut' });
       case 'paused':
-        return 'Pauza.\nDotknij planszy, by grać dalej';
+        return t({ en: 'Paused.\nTap the board to keep playing', pl: 'Pauza.\nDotknij planszy, by grać dalej' });
       case 'over':
-        return this.round.newRecord ? 'Koniec gry. Nowy rekord!' : 'Koniec gry!';
+        return t(this.round.newRecord ? COMMON.gameOverRecord : COMMON.gameOver).replace('\n', ' ');
     }
   }
 
@@ -430,7 +431,7 @@ export class BlocksScene extends Phaser.Scene {
     const { width } = this.scale;
     const { phase } = this.round;
     const y = this.footerY();
-    const menu = { y, label: 'Menu', onPress: () => this.scene.start('title') };
+    const menu = { y, label: t(COMMON.menu), onPress: () => this.scene.start('title') };
     if (phase === 'ready') {
       addButton(this, { ...menu, x: width / 2, width: 460 });
       return;
@@ -440,7 +441,7 @@ export class BlocksScene extends Phaser.Scene {
       x: width / 2 + 195,
       y,
       width: 560,
-      label: { playing: 'Pauza', paused: 'Graj dalej', over: 'Jeszcze raz' }[phase],
+      label: t({ playing: COMMON.pause, paused: COMMON.resume, over: COMMON.playAgain }[phase]),
       highlighted: phase !== 'playing',
       onPress: () => this.pressMainButton(),
     });

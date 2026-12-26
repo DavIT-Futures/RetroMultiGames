@@ -1,7 +1,7 @@
 {
   "name": "Retro Multi Games",
   "short_name": "Retro Games",
-  "lang": "pl",
+  "lang": "en",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "portrait",

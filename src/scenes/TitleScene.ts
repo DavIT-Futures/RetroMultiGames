@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { version } from '../../package.json';
 import { addJoystick } from '../joystick';
+import { COMMON, GAME_NAMES, language, setLanguage, t, type Words } from '../language';
 import { LEVELS } from '../levels';
 import { PROJECT_URL, PUBLISHER_URL } from '../links';
 import { clamp, PIXEL, ramp } from '../pixels';
@@ -13,37 +14,37 @@ import { paintPoster, POSTER_WIDTH, type PosterName } from '../title/posters';
 import { addButton, onResize } from '../ui';
 import { confirmStarted, type Update } from '../updates';
 
-const record = (score: number) => (score ? `Rekord ${score}` : '');
+const record = (score: number) => (score ? `${t(COMMON.record)} ${score}` : '');
 const wins = (game: LevelGame) => {
   const all = LEVELS.reduce((sum, { id }) => sum + loadScore(game, id).wins, 0);
-  return all ? `Wygrane ${all}` : '';
+  return all ? t({ en: `Wins ${all}`, pl: `Wygrane ${all}` }) : '';
 };
 const wonTracks = () => {
   const won = TRACKS.filter(({ id }) => loadResult(id).wins > 0).length;
-  return won ? `Wygrane trasy ${won} z ${TRACKS.length}` : '';
+  return won ? t({ en: `Tracks won ${won} of ${TRACKS.length}`, pl: `Wygrane trasy ${won} z ${TRACKS.length}` }) : '';
 };
 
 interface GameEntry {
   poster: PosterName;
   scene: string;
-  name: string[];
-  fontSize: number;
-  hint: string;
+  hint: Words;
   result: () => string;
   /** Barwa ramki i kropki. */
   color: number;
 }
 
 const GAMES: GameEntry[] = [
-  { poster: 'race', scene: 'raceTracks', name: ['Poślizg'], fontSize: 112, hint: 'Wyścigi bokiem przez zakręty', result: wonTracks, color: 0x5ca4f8 },
-  { poster: 'snake', scene: 'snake', name: ['Snake'], fontSize: 144, hint: 'Jedz jabłka i nie ugryź ogona', result: () => record(loadRecord('snake')), color: 0x9cd848 },
-  { poster: 'mole', scene: 'mole', name: ['Kret'], fontSize: 168, hint: 'Zbieraj ziarna, uciekaj łasicom', result: () => record(loadRecord('mole')), color: 0xf09cb0 },
-  { poster: 'gomoku', scene: 'gomokuLevel', name: ['Gomoku'], fontSize: 128, hint: 'Ułóż pięć w rzędzie', result: () => wins('gomoku'), color: 0x74ccec },
-  { poster: 'blocks', scene: 'blocks', name: ['Klocki'], fontSize: 128, hint: 'Układaj pełne rzędy', result: () => record(loadRecord('blocks')), color: 0x3fd6b8 },
-  { poster: 'ticTacToe', scene: 'ticTacToeLevel', name: ['Kółko', 'i krzyżyk'], fontSize: 80, hint: 'Trzy w rzędzie wygrywają', result: () => wins('ticTacToe'), color: 0x9c8cf4 },
+  { poster: 'race', scene: 'raceTracks', hint: { en: 'Race sideways through the bends', pl: 'Wyścigi bokiem przez zakręty' }, result: wonTracks, color: 0x5ca4f8 },
+  { poster: 'snake', scene: 'snake', hint: { en: 'Eat apples, not your own tail', pl: 'Jedz jabłka i nie ugryź ogona' }, result: () => record(loadRecord('snake')), color: 0x9cd848 },
+  { poster: 'mole', scene: 'mole', hint: { en: 'Collect seeds, dodge the weasels', pl: 'Zbieraj ziarna, uciekaj łasicom' }, result: () => record(loadRecord('mole')), color: 0xf09cb0 },
+  { poster: 'gomoku', scene: 'gomokuLevel', hint: { en: 'Get five in a row', pl: 'Ułóż pięć w rzędzie' }, result: () => wins('gomoku'), color: 0x74ccec },
+  { poster: 'blocks', scene: 'blocks', hint: { en: 'Fill whole rows', pl: 'Układaj pełne rzędy' }, result: () => record(loadRecord('blocks')), color: 0x3fd6b8 },
+  { poster: 'ticTacToe', scene: 'ticTacToeLevel', hint: { en: 'Three in a row wins', pl: 'Trzy w rzędzie wygrywają' }, result: () => wins('ticTacToe'), color: 0x9c8cf4 },
 ];
 
 const CARD_WIDTH = POSTER_WIDTH * PIXEL;
+/** Tyle miejsca na szerokość ma nazwa gry na plakacie. */
+const NAME_WIDTH = 784;
 /** Odstęp między środkami plakatów. Jest mniejszy od ekranu, więc zawsze widać brzeg sąsiedniej gry. */
 const STEP = CARD_WIDTH + 28;
 const CARD_TOP = 262;
@@ -103,6 +104,7 @@ export class TitleScene extends Phaser.Scene {
 
     this.addBackground();
     this.addHeader();
+    this.addLanguageSwitch();
     this.addCards();
     this.addPager();
     this.addFooter();
@@ -171,6 +173,38 @@ export class TitleScene extends Phaser.Scene {
       .setCrop(0, 0, w, cut);
   }
 
+  /** Przełącznik EN/PL na pasach obok nazwy. Dotknięcie w dowolnym miejscu zmienia język na drugi. */
+  private addLanguageSwitch(): void {
+    const [half, height, border] = [104, 84, 8];
+    const graphics = this.add
+      .graphics()
+      .fillStyle(COLORS.buttonBorder)
+      .fillRect(-half + border, -height / 2, 2 * (half - border), height)
+      .fillRect(-half, -height / 2 + border, 2 * half, height - 2 * border);
+    const isEnglish = language() === 'en';
+    // Wybrany język ma jasne tło, a drugi ciemne, jak zwykły przycisk.
+    graphics.fillStyle(COLORS.button).fillRect(isEnglish ? 0 : -half + border, -height / 2 + border, half - border, height - 2 * border);
+    const labels = ['EN', 'PL'].map((label, i) =>
+      this.add
+        .text((i ? 1 : -1) * (half - border / 2) * 0.5, 0, label, {
+          fontFamily: TEXT_FONT,
+          fontSize: 64,
+          color: isEnglish === (i === 0) ? COLORS.textOnAccent : COLORS.text,
+        })
+        .setOrigin(0.5),
+    );
+    // Pole dotyku jest większe od rysunku, żeby łatwo było trafić palcem.
+    this.add
+      .container(this.scale.width / 2 + 386, 181, [graphics, ...labels])
+      .setSize(2 * half + 60, height + 60)
+      .setInteractive()
+      .on('pointerup', () => {
+        if (!this.isTap()) return;
+        setLanguage(isEnglish ? 'pl' : 'en');
+        this.scene.restart();
+      });
+  }
+
   private addCards(): void {
     const height = PIXEL * Math.floor((this.scale.height - CARD_TOP - BELOW_CARD) / PIXEL);
     this.work = [];
@@ -180,7 +214,7 @@ export class TitleScene extends Phaser.Scene {
     }
 
     GAMES.forEach((game, i) => {
-      const { poster, name, fontSize, hint, result, color } = game;
+      const { poster, hint, result, color } = game;
       const container = this.add.container(0, CARD_TOP + height / 2);
       const back = this.add.rectangle(0, 0, CARD_WIDTH - 20, height - 20, COLORS.button).setStrokeStyle(8, color);
       container.add(back);
@@ -199,6 +233,9 @@ export class TitleScene extends Phaser.Scene {
         this.work.push({ page: i, steps });
       }
 
+      const name = t(GAME_NAMES[poster]).split('\n');
+      const longest = Math.max(...name.map((line) => line.length));
+      const fontSize = Math.min(name.length === 1 ? 168 : 80, Math.floor(NAME_WIDTH / longest / 8) * 8);
       const lineHeight = fontSize + 24;
       const nameTop = -height / 2 + 56 + (name.length === 1 ? (184 - fontSize) / 2 : 0);
       name.forEach((line, l) => {
@@ -226,14 +263,14 @@ export class TitleScene extends Phaser.Scene {
             .setOrigin(0.5)
             .setShadow(3, 4, '#0b0814', 0),
         );
-      small(bottom - (done ? 300 : 262), hint, COLORS.text);
+      small(bottom - (done ? 300 : 262), t(hint), COLORS.text);
       if (done) small(bottom - 236, done, COLORS.accent);
       const button = addButton(this, {
         x: 0,
         y: bottom - 118,
         width: 560,
         height: 144,
-        label: 'Graj',
+        label: t({ en: 'Play', pl: 'Graj' }),
         highlighted: true,
         fontSize: 96,
         onPress: () => this.play(i),
@@ -273,14 +310,14 @@ export class TitleScene extends Phaser.Scene {
     const y = height - 142;
     const update = this.registry.get('update') as Update | undefined;
     if (update) {
-      addButton(this, { x: width / 2, y, width: 950, label: 'Jest nowa wersja! Dotknij', highlighted: true, onPress: update.apply });
+      addButton(this, { x: width / 2, y, width: 950, label: t({ en: 'New version! Tap to update', pl: 'Jest nowa wersja! Dotknij' }), highlighted: true, onPress: update.apply });
     } else {
       const open = (url: string) => () => window.open(url, '_blank', 'noopener');
-      addButton(this, { x: width / 2 - 245, y, width: 460, height: 108, label: 'Strona projektu', onPress: open(PROJECT_URL) });
+      addButton(this, { x: width / 2 - 245, y, width: 460, height: 108, label: t({ en: 'Project page', pl: 'Strona projektu' }), onPress: open(PROJECT_URL) });
       addButton(this, { x: width / 2 + 245, y, width: 460, height: 108, label: 'DavIT Futures', onPress: open(PUBLISHER_URL) });
     }
     this.add
-      .text(width / 2, height - 42, `Wersja ${version}`, { fontFamily: TEXT_FONT, fontSize: 48, color: COLORS.text })
+      .text(width / 2, height - 42, `${t({ en: 'Version', pl: 'Wersja' })} ${version}`, { fontFamily: TEXT_FONT, fontSize: 48, color: COLORS.text })
       .setOrigin(0.5);
   }
 

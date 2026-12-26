@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { SwipeControls } from '../controls';
 import { STEPS, type Direction } from '../grid';
+import { COMMON, GAME_NAMES, t } from '../language';
 import { loadRecord, saveRecord } from '../records';
 import {
   COLUMNS,
@@ -143,7 +144,7 @@ export class SnakeScene extends Phaser.Scene {
     const x = this.scale.width / 2;
     const y = 100 + this.spare() * 0.25;
     this.add
-      .text(x, y + 20, 'Snake', { fontFamily: TITLE_FONT, fontSize: 80, color: COLORS.title })
+      .text(x, y + 20, t(GAME_NAMES.snake), { fontFamily: TITLE_FONT, fontSize: 80, color: COLORS.title })
       .setOrigin(0.5, 0)
       .setShadow(5, 5, COLORS.titleShadow, 0);
 
@@ -153,8 +154,8 @@ export class SnakeScene extends Phaser.Scene {
         .text(x + offset, y + 62, `${value}`, { fontFamily: TITLE_FONT, fontSize: 56, color })
         .setOrigin(0.5, 0);
     };
-    this.scoreText = addNumber(-370, 'Punkty', this.round.game.score, COLORS.text);
-    this.recordText = addNumber(370, 'Rekord', this.round.record, COLORS.accent);
+    this.scoreText = addNumber(-370, t(COMMON.score), this.round.game.score, COLORS.text);
+    this.recordText = addNumber(370, t(COMMON.record), this.round.record, COLORS.accent);
   }
 
   private addBoard(): void {
@@ -234,14 +235,14 @@ export class SnakeScene extends Phaser.Scene {
     const { game, phase, newRecord } = this.round;
     switch (phase) {
       case 'ready':
-        return 'Przesuń palcem,\nżeby ruszyć';
+        return t({ en: 'Swipe to start\nmoving', pl: 'Przesuń palcem,\nżeby ruszyć' });
       case 'playing':
-        return 'Omijaj ściany\ni swój ogon';
+        return t({ en: 'Avoid the walls\nand your own tail', pl: 'Omijaj ściany\ni swój ogon' });
       case 'paused':
-        return 'Pauza. Przesuń\npalcem, by grać';
+        return t({ en: 'Paused. Swipe\nto keep playing', pl: 'Pauza. Przesuń\npalcem, by grać' });
       case 'over':
-        if (!game.crashed) return 'Cała plansza!\nMistrzostwo!';
-        return newRecord ? 'Koniec gry.\nNowy rekord!' : 'Koniec gry!';
+        if (!game.crashed) return t({ en: 'The whole board!\nMasterful!', pl: 'Cała plansza!\nMistrzostwo!' });
+        return t(newRecord ? COMMON.gameOverRecord : COMMON.gameOver);
     }
   }
 
@@ -249,7 +250,7 @@ export class SnakeScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const { phase } = this.round;
     const y = height - 150;
-    const menu = { y, label: 'Menu', onPress: () => this.scene.start('title') };
+    const menu = { y, label: t(COMMON.menu), onPress: () => this.scene.start('title') };
     if (phase === 'ready') {
       addButton(this, { ...menu, x: width / 2, width: 460 });
       return;
@@ -259,7 +260,7 @@ export class SnakeScene extends Phaser.Scene {
       x: width / 2 + 195,
       y,
       width: 560,
-      label: { playing: 'Pauza', paused: 'Graj dalej', over: 'Jeszcze raz' }[phase],
+      label: t({ playing: COMMON.pause, paused: COMMON.resume, over: COMMON.playAgain }[phase]),
       highlighted: phase !== 'playing',
       onPress: () => this.pressMainButton(),
     });

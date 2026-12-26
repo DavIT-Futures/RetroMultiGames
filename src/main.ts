@@ -1,6 +1,7 @@
 import '@fontsource/press-start-2p/400.css';
 import '@fontsource/vt323/400.css';
 import * as Phaser from 'phaser';
+import { GAME_NAMES, markPage } from './language';
 import { BlocksScene } from './scenes/BlocksScene';
 import { GarageScene } from './scenes/GarageScene';
 import { GomokuScene } from './scenes/GomokuScene';
@@ -16,6 +17,7 @@ import { TEXT_FONT, TITLE_FONT } from './theme';
 import { watchForUpdates } from './updates';
 
 function start(): void {
+  markPage();
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game',
@@ -24,11 +26,11 @@ function start(): void {
     scale: { mode: Phaser.Scale.EXPAND, width: 1080, height: 1920 },
     scene: [
       TitleScene,
-      new LevelScene('ticTacToe', ['Kółko', 'i krzyżyk']),
+      new LevelScene('ticTacToe', GAME_NAMES.ticTacToe),
       TicTacToeScene,
       SnakeScene,
       MoleScene,
-      new LevelScene('gomoku', ['Gomoku'], 'Ułóż pięć w rzędzie'),
+      new LevelScene('gomoku', GAME_NAMES.gomoku, { en: 'Get five in a row', pl: 'Ułóż pięć w rzędzie' }),
       GomokuScene,
       BlocksScene,
       TrackScene,

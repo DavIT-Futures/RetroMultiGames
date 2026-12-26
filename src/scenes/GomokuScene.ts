@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { chooseMove } from '../gomoku/computer';
 import { emptyBoard, SIZE, winningCells } from '../gomoku/rules';
+import { COMMON, GAME_NAMES, t } from '../language';
 import { levelName, type Level } from '../levels';
 import { drawMark } from '../marks';
 import { addResult, loadScore } from '../scores';
@@ -91,11 +92,11 @@ export class GomokuScene extends Phaser.Scene {
     const x = this.scale.width / 2;
     const y = 90 + this.spare() * 0.2;
     this.add
-      .text(x, y, 'Gomoku', { fontFamily: TITLE_FONT, fontSize: 80, color: COLORS.title })
+      .text(x, y, t(GAME_NAMES.gomoku), { fontFamily: TITLE_FONT, fontSize: 80, color: COLORS.title })
       .setOrigin(0.5, 0)
       .setShadow(5, 5, COLORS.titleShadow, 0);
     this.add
-      .text(x, y + 95, `Poziom: ${levelName(this.round.level)}`, {
+      .text(x, y + 95, `${t(COMMON.level)}: ${levelName(this.round.level)}`, {
         fontFamily: TEXT_FONT,
         fontSize: 64,
         color: COLORS.accent,
@@ -182,17 +183,19 @@ export class GomokuScene extends Phaser.Scene {
     const { turn, last } = this.round;
     if (this.isOver()) {
       const winner = this.winner();
-      if (winner === PLAYER) return 'Piątka!\nWygrywasz!';
-      return winner === COMPUTER ? 'Mam piątkę.\nTym razem ja!' : 'Pełna plansza.\nRemis!';
+      if (winner === PLAYER) return t({ en: 'Five in a row!\nYou win!', pl: 'Piątka!\nWygrywasz!' });
+      return winner === COMPUTER
+        ? t({ en: 'I got five.\nI win this time!', pl: 'Mam piątkę.\nTym razem ja!' })
+        : t({ en: 'The board is full.\nIt\'s a draw!', pl: 'Pełna plansza.\nRemis!' });
     }
-    if (turn === COMPUTER) return 'Myślę...';
-    return last === null ? 'Zaczynasz.\nUłóż pięć w rzędzie' : 'Twój ruch';
+    if (turn === COMPUTER) return t(COMMON.thinking);
+    return last === null ? t({ en: 'You start.\nGet five in a row', pl: 'Zaczynasz.\nUłóż pięć w rzędzie' }) : t(COMMON.yourTurn);
   }
 
   private addFooter(): void {
     const { width, height } = this.scale;
     const y = height - 130;
-    const levels = { y, label: 'Poziomy', onPress: () => this.scene.start('gomokuLevel') };
+    const levels = { y, label: t(COMMON.levels), onPress: () => this.scene.start('gomokuLevel') };
     if (!this.isOver()) {
       addButton(this, { ...levels, x: width / 2, width: 460 });
       return;
@@ -202,7 +205,7 @@ export class GomokuScene extends Phaser.Scene {
       x: width / 2 + 195,
       y,
       width: 560,
-      label: 'Jeszcze raz',
+      label: t(COMMON.playAgain),
       highlighted: true,
       // Zaczynają na zmianę.
       onPress: () => this.scene.restart(newRound(this.round.level, opponentOf(this.round.starter))),

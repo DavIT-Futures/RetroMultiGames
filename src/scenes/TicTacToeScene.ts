@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { COMMON, GAME_NAMES, t } from '../language';
 import { levelName, type Level } from '../levels';
 import { drawMark } from '../marks';
 import { addResult, loadScore } from '../scores';
@@ -85,11 +86,11 @@ export class TicTacToeScene extends Phaser.Scene {
     const x = this.scale.width / 2;
     const y = 120 + this.spare() * 0.2;
     this.add
-      .text(x, y, 'Kółko i krzyżyk', { fontFamily: TITLE_FONT, fontSize: 64, color: COLORS.title })
+      .text(x, y, t(GAME_NAMES.ticTacToe).replace('\n', ' '), { fontFamily: TITLE_FONT, fontSize: 64, color: COLORS.title })
       .setOrigin(0.5, 0)
       .setShadow(4, 4, COLORS.titleShadow, 0);
     this.add
-      .text(x, y + 90, `Poziom: ${levelName(this.round.level)}`, { fontFamily: TEXT_FONT, fontSize: 64, color: COLORS.accent })
+      .text(x, y + 90, `${t(COMMON.level)}: ${levelName(this.round.level)}`, { fontFamily: TEXT_FONT, fontSize: 64, color: COLORS.accent })
       .setOrigin(0.5, 0);
   }
 
@@ -151,16 +152,16 @@ export class TicTacToeScene extends Phaser.Scene {
   private speech(): string {
     if (this.isOver()) {
       const winner = this.winner();
-      if (winner === PLAYER) return 'Wygrywasz!';
-      return winner === COMPUTER ? 'Tym razem ja!' : 'Remis!';
+      if (winner === PLAYER) return t(COMMON.youWin);
+      return t(winner === COMPUTER ? COMMON.computerWins : COMMON.draw);
     }
-    return this.round.turn === PLAYER ? 'Twój ruch' : 'Myślę...';
+    return t(this.round.turn === PLAYER ? COMMON.yourTurn : COMMON.thinking);
   }
 
   private addFooter(): void {
     const { width, height } = this.scale;
     const y = height - 150;
-    const levels = { y, label: 'Poziomy', onPress: () => this.scene.start('ticTacToeLevel') };
+    const levels = { y, label: t(COMMON.levels), onPress: () => this.scene.start('ticTacToeLevel') };
     if (!this.isOver()) {
       addButton(this, { ...levels, x: width / 2, width: 460 });
       return;
@@ -170,7 +171,7 @@ export class TicTacToeScene extends Phaser.Scene {
       x: width / 2 + 195,
       y,
       width: 560,
-      label: 'Jeszcze raz',
+      label: t(COMMON.playAgain),
       highlighted: true,
       // Zaczynają na zmianę.
       onPress: () => this.scene.restart(newRound(this.round.level, opponentOf(this.round.starter))),

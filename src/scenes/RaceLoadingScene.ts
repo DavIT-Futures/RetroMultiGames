@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { t } from '../language';
 import { PIXEL } from '../pixels';
 import { forgetOtherCars, paintCar, paintPortrait, paintShadow, portraitImage } from '../race/carArt';
 import { MODELS, rivalModels } from '../race/garage';
@@ -30,13 +31,16 @@ export class RaceLoadingScene extends Phaser.Scene {
   create(): void {
     const { width, height } = this.scale;
     const track = TRACKS.find(({ id }) => id === this.trackId)!;
+    const name = t(track.name);
+    // Długa nazwa jest mniejsza, żeby mieściła się na ekranie.
+    const fontSize = Math.min(96, Math.floor(1000 / name.length / 8) * 8);
     addPanel(this);
     this.add
-      .text(width / 2, height * 0.34, track.name, { fontFamily: TITLE_FONT, fontSize: 96, color: COLORS.title })
+      .text(width / 2, height * 0.34, name, { fontFamily: TITLE_FONT, fontSize, color: COLORS.title })
       .setOrigin(0.5)
       .setShadow(6, 6, COLORS.titleShadow, 0);
     this.add
-      .text(width / 2, height * 0.34 + 110, 'Szykuję trasę', { fontFamily: TEXT_FONT, fontSize: 72, color: COLORS.accent })
+      .text(width / 2, height * 0.34 + 110, t({ en: 'Preparing the track', pl: 'Szykuję trasę' }), { fontFamily: TEXT_FONT, fontSize: 72, color: COLORS.accent })
       .setOrigin(0.5);
     this.bar = this.add.graphics({ x: width / 2 - BAR_WIDTH / 2, y: height * 0.55 });
     const model = loadCar();

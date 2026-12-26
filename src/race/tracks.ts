@@ -1,3 +1,5 @@
+import type { Words } from '../language';
+
 /** Trasy wyścigów i ich geometria. Jednostka to jeden duży piksel obrazu. */
 export type Theme =
   | 'meadow'
@@ -16,15 +18,15 @@ export type Theme =
 export type Surface = 'asphalt' | 'dirt' | 'sand' | 'mud' | 'snow' | 'ice' | 'dust' | 'grass';
 
 /** Nawierzchnie: jak mocno trzymają opony i jaką część prędkości zostawiają. */
-export const SURFACES: Record<Surface, { name: string; grip: number; speed: number }> = {
-  asphalt: { name: 'asfalt', grip: 290, speed: 1 },
-  dirt: { name: 'szuter', grip: 215, speed: 0.98 },
-  sand: { name: 'piach', grip: 185, speed: 0.92 },
-  mud: { name: 'błoto', grip: 165, speed: 0.92 },
-  snow: { name: 'śnieg', grip: 180, speed: 0.97 },
-  ice: { name: 'lód', grip: 120, speed: 1 },
-  dust: { name: 'pył', grip: 205, speed: 1 },
-  grass: { name: 'trawa', grip: 200, speed: 1 },
+export const SURFACES: Record<Surface, { name: Words; grip: number; speed: number }> = {
+  asphalt: { name: { en: 'asphalt', pl: 'asfalt' }, grip: 290, speed: 1 },
+  dirt: { name: { en: 'gravel', pl: 'szuter' }, grip: 215, speed: 0.98 },
+  sand: { name: { en: 'sand', pl: 'piach' }, grip: 185, speed: 0.92 },
+  mud: { name: { en: 'mud', pl: 'błoto' }, grip: 165, speed: 0.92 },
+  snow: { name: { en: 'snow', pl: 'śnieg' }, grip: 180, speed: 0.97 },
+  ice: { name: { en: 'ice', pl: 'lód' }, grip: 120, speed: 1 },
+  dust: { name: { en: 'dust', pl: 'pył' }, grip: 205, speed: 1 },
+  grass: { name: { en: 'grass', pl: 'trawa' }, grip: 200, speed: 1 },
 };
 
 interface Section {
@@ -44,7 +46,7 @@ interface Hump {
 export interface Track {
   /** Wygląd trasy. Od tej nazwy zależy też zapis rekordu w telefonie, więc nie wolno jej zmieniać. */
   id: Theme;
-  name: string;
+  name: Words;
   width: number;
   height: number;
   /** Główna nawierzchnia drogi. */
@@ -66,7 +68,7 @@ export interface Track {
 export const TRACKS: Track[] = [
   {
     id: 'meadow',
-    name: 'Łąka',
+    name: { en: 'Meadow', pl: 'Łąka' },
     width: 740,
     height: 1010,
     surface: 'asphalt',
@@ -110,7 +112,7 @@ export const TRACKS: Track[] = [
   },
   {
     id: 'circuit',
-    name: 'Autodrom',
+    name: { en: 'Speedway', pl: 'Autodrom' },
     width: 1100,
     height: 1080,
     surface: 'asphalt',
@@ -160,7 +162,7 @@ export const TRACKS: Track[] = [
   },
   {
     id: 'desert',
-    name: 'Pustynia',
+    name: { en: 'Desert', pl: 'Pustynia' },
     width: 990,
     height: 1000,
     surface: 'dirt',
@@ -213,7 +215,7 @@ export const TRACKS: Track[] = [
   },
   {
     id: 'winter',
-    name: 'Zima',
+    name: { en: 'Winter', pl: 'Zima' },
     width: 1110,
     height: 1030,
     surface: 'snow',
@@ -269,7 +271,7 @@ export const TRACKS: Track[] = [
   },
   {
     id: 'autumn',
-    name: 'Jesień',
+    name: { en: 'Autumn', pl: 'Jesień' },
     width: 900,
     height: 1100,
     surface: 'asphalt',
@@ -323,7 +325,7 @@ export const TRACKS: Track[] = [
   },
   {
     id: 'mountain',
-    name: 'Górska szosa',
+    name: { en: 'Alpine Road', pl: 'Górska szosa' },
     width: 1050,
     height: 1150,
     surface: 'asphalt',
@@ -379,7 +381,7 @@ export const TRACKS: Track[] = [
   },
   {
     id: 'beach',
-    name: 'Plaża',
+    name: { en: 'Beach', pl: 'Plaża' },
     width: 1150,
     height: 950,
     surface: 'asphalt',
@@ -434,7 +436,7 @@ export const TRACKS: Track[] = [
   },
   {
     id: 'city',
-    name: 'Neony',
+    name: { en: 'Neon City', pl: 'Neony' },
     width: 1000,
     height: 1100,
     surface: 'asphalt',
@@ -486,7 +488,7 @@ export const TRACKS: Track[] = [
   },
   {
     id: 'volcano',
-    name: 'Wulkan',
+    name: { en: 'Volcano', pl: 'Wulkan' },
     width: 1150,
     height: 1050,
     surface: 'dirt',
@@ -545,7 +547,7 @@ export const TRACKS: Track[] = [
   },
   {
     id: 'swamp',
-    name: 'Bagno',
+    name: { en: 'Swamp', pl: 'Bagno' },
     width: 1030,
     height: 1150,
     surface: 'mud',
@@ -600,7 +602,7 @@ export const TRACKS: Track[] = [
   },
   {
     id: 'glacier',
-    name: 'Lodowiec',
+    name: { en: 'Glacier', pl: 'Lodowiec' },
     width: 1200,
     height: 1000,
     surface: 'ice',
@@ -654,7 +656,7 @@ export const TRACKS: Track[] = [
   },
   {
     id: 'moon',
-    name: 'Księżyc',
+    name: { en: 'Moon', pl: 'Księżyc' },
     width: 1200,
     height: 1150,
     surface: 'dust',

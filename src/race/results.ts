@@ -1,3 +1,4 @@
+import { t } from '../language';
 import { MODELS, type CarModel } from './garage';
 import type { Track } from './tracks';
 
@@ -59,11 +60,11 @@ export function saveCar({ id }: CarModel): void {
   }
 }
 
-/** Czas jak na stoperze: 1:02,4. */
+/** Czas jak na stoperze: 1:02.4, a po polsku 1:02,4. */
 export function formatTime(seconds: number): string {
   const tenths = Math.floor(seconds * 10);
   const rest = `${Math.floor(tenths / 10) % 60}`.padStart(2, '0');
-  return `${Math.floor(tenths / 600)}:${rest},${tenths % 10}`;
+  return `${Math.floor(tenths / 600)}:${rest}${t({ en: '.', pl: ',' })}${tenths % 10}`;
 }
 
 function loadAll(): Partial<Record<Track['id'], Partial<SavedResult>>> {

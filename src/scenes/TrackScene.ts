@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { COMMON, GAME_NAMES, t } from '../language';
 import { paintPortrait, portraitImage } from '../race/carArt';
 import { MODELS } from '../race/garage';
 import { addPanel, cardImage, cupImage } from '../race/hud';
@@ -23,12 +24,15 @@ export class TrackScene extends Phaser.Scene {
     const top = 50 + (height - 1920) * 0.2;
     addPanel(this);
     this.add
-      .text(width / 2, top, 'Poślizg', { fontFamily: TITLE_FONT, fontSize: 80, color: COLORS.title })
+      .text(width / 2, top, t(GAME_NAMES.race), { fontFamily: TITLE_FONT, fontSize: 80, color: COLORS.title })
       .setOrigin(0.5, 0)
       .setShadow(5, 5, COLORS.titleShadow, 0);
     const unlocked = MODELS.filter(isUnlocked).length;
     this.add
-      .text(width / 2, top + 100, `Wygraj trasę, a dostaniesz auto. Masz ${unlocked} z ${MODELS.length}`, {
+      .text(width / 2, top + 100, t({
+        en: `Win a track to get a car. You have ${unlocked} of ${MODELS.length}`,
+        pl: `Wygraj trasę, a dostaniesz auto. Masz ${unlocked} z ${MODELS.length}`,
+      }), {
         fontFamily: TEXT_FONT,
         fontSize: 52,
         color: COLORS.accent,
@@ -45,7 +49,7 @@ export class TrackScene extends Phaser.Scene {
       this.addCard(track, x, y, cardHeight);
     });
 
-    addButton(this, { x: width / 2, y: height - 110, width: 460, label: 'Menu', onPress: () => this.scene.start('title') });
+    addButton(this, { x: width / 2, y: height - 110, width: 460, label: t(COMMON.menu), onPress: () => this.scene.start('title') });
     onResize(this, () => this.scene.restart());
   }
 
@@ -54,7 +58,7 @@ export class TrackScene extends Phaser.Scene {
     const [left, bottom] = [-CARD_WIDTH / 2, height / 2];
     const card = this.add.container(x, y, [
       this.add.image(0, 0, cardImage(this, track, CARD_WIDTH, height)).setScale(PIXEL),
-      this.add.text(left + 20, bottom - 38, track.name, { fontFamily: TEXT_FONT, fontSize: 60, color: COLORS.title }).setOrigin(0, 0.5),
+      this.add.text(left + 20, bottom - 38, t(track.name), { fontFamily: TEXT_FONT, fontSize: 60, color: COLORS.title }).setOrigin(0, 0.5),
     ]);
     if (best !== null) {
       card.add(

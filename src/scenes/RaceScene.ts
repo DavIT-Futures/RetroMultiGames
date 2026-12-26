@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { COMMON, t } from '../language';
 import { PIXEL } from '../pixels';
 import { carFrame, carImage, carPose, directionFrame, paintPortrait, portraitImage, SHADOW_IMAGE } from '../race/carArt';
 import { MODELS, type CarModel } from '../race/garage';
@@ -69,8 +70,13 @@ interface Puff {
 
 /** Nawierzchnie trasy, na przykład „Asfalt, szuter”. */
 function surfaceNames({ surface, sections }: Track): string {
-  const names = [...new Set([surface, ...sections.map((section) => section.surface)])].map((id) => SURFACES[id].name).join(', ');
-  return `${names[0]!.toUpperCase()}${names.slice(1)}. ${LAPS} okrążenia`;
+  const names = [...new Set([surface, ...sections.map((section) => section.surface)])].map((id) => t(SURFACES[id].name)).join(', ');
+  return `${names[0]!.toUpperCase()}${names.slice(1)}. ${t({ en: `${LAPS} laps`, pl: `${LAPS} okrążenia` })}`;
+}
+
+function placeName(position: number): string {
+  const ending = ['st', 'nd', 'rd'][position - 1] ?? 'th';
+  return t({ en: `${position}${ending} place`, pl: `${position}. miejsce` });
 }
 
 /** Wyścig z trzema rywalami: gaz jest stały, gracz skręca, hamuje i jeździ bokiem. */
@@ -278,9 +284,9 @@ export class RaceScene extends Phaser.Scene {
         .setOrigin(0.5, 0)
         .setShadow(4, 4, '#0b0814', 0);
     };
-    this.positionText = addNumber(140, 'Miejsce', COLORS.accent);
-    this.lapText = addNumber(400, 'Okrążenie', COLORS.text);
-    this.timeText = addNumber(710, 'Czas', COLORS.text);
+    this.positionText = addNumber(140, t({ en: 'Position', pl: 'Miejsce' }), COLORS.accent);
+    this.lapText = addNumber(400, t({ en: 'Lap', pl: 'Okrążenie' }), COLORS.text);
+    this.timeText = addNumber(710, t({ en: 'Time', pl: 'Czas' }), COLORS.text);
   }
 
   /** Mała mapa w rogu, bo na ekranie mieści się tylko kawałek trasy. */
@@ -328,14 +334,14 @@ export class RaceScene extends Phaser.Scene {
 
   private hint(): string {
     const { phase, race } = this.round;
-    if (phase === 'countdown') return 'Trzymaj strzałkę, żeby skręcać.\nObie naraz to hamulec';
-    return phase === 'racing' && goesBackwards(race) ? 'Zły kierunek! Zawróć' : '';
+    if (phase === 'countdown') return t({ en: 'Hold an arrow to steer.\nHold both to brake', pl: 'Trzymaj strzałkę, żeby skręcać.\nObie naraz to hamulec' });
+    return phase === 'racing' && goesBackwards(race) ? t({ en: 'Wrong way! Turn around', pl: 'Zły kierunek! Zawróć' }) : '';
   }
 
   private bigWord(): string {
     const { phase, countdown, race } = this.round;
     if (phase === 'countdown') return `${Math.ceil(countdown)}`;
-    return phase === 'racing' && race.time < 0.8 ? 'START' : '';
+    return phase === 'racing' && race.time < 0.8 ? t({ en: 'GO!', pl: 'START' }) : '';
   }
 
   private addPads(): void {
@@ -373,7 +379,9 @@ export class RaceScene extends Phaser.Scene {
     if (phase === 'finished') this.addResult(width / 2, top);
     else {
       const [title, details] =
-        phase === 'ready' ? [race.course.track.name, surfaceNames(race.course.track)] : ['Pauza', 'Dotknij, żeby jechać dalej'];
+        phase === 'ready'
+          ? [t(race.course.track.name), surfaceNames(race.course.track)]
+          : [t({ en: 'Paused', pl: 'Pauza' }), t({ en: 'Tap to keep racing', pl: 'Dotknij, żeby jechać dalej' })];
       this.addBoxTitle(width / 2, top, title!, COLORS.title);
       this.add
         .text(width / 2, top + 190, details!, { fontFamily: TEXT_FONT, fontSize: 60, color: COLORS.text })
@@ -381,12 +389,12 @@ export class RaceScene extends Phaser.Scene {
     }
 
     const y = top + BOX.height - 96;
-    addButton(this, { x: width / 2 - 290, y, width: 370, label: 'Trasy', onPress: () => this.scene.start('raceTracks') });
+    addButton(this, { x: width / 2 - 290, y, width: 370, label: t(COMMON.tracks), onPress: () => this.scene.start('raceTracks') });
     addButton(this, {
       x: width / 2 + 195,
       y,
       width: 560,
-      label: phase === 'ready' ? 'Start' : phase === 'finished' ? 'Jeszcze raz' : 'Jedź dalej',
+      label: phase === 'ready' ? 'Start' : phase === 'finished' ? t(COMMON.playAgain) : t({ en: 'Resume', pl: 'Jedź dalej' }),
       highlighted: true,
       onPress: () => this.pressMainButton(),
     });
@@ -402,17 +410,17 @@ export class RaceScene extends Phaser.Scene {
   private addResult(x: number, top: number): void {
     const { race, position, newRecord, prize } = this.round;
     const won = position === 1;
-    this.addBoxTitle(prize ? x + 110 : x, top, won ? 'Wygrana!' : `${position}. miejsce`, won ? COLORS.accent : COLORS.title);
-    const time = `Czas ${formatTime(race.time)}`;
+    this.addBoxTitle(prize ? x + 110 : x, top, won ? t({ en: 'You win!', pl: 'Wygrana!' }) : placeName(position), won ? COLORS.accent : COLORS.title);
+    const time = `${t({ en: 'Time', pl: 'Czas' })} ${formatTime(race.time)}`;
     const style = { fontFamily: TEXT_FONT, fontSize: 64, color: COLORS.text };
     if (prize) {
       paintPortrait(this, prize);
       this.add.image(x - 360, top + 130, portraitImage(prize)).setScale(PIXEL * 1.5);
-      this.add.text(x + 110, top + 195, `Nowe auto: ${prize.name}! ${time}`, { ...style, fontSize: 56 }).setOrigin(0.5);
+      this.add.text(x + 110, top + 195, `${t({ en: 'New car', pl: 'Nowe auto' })}: ${t(prize.name)}! ${time}`, { ...style, fontSize: 56 }).setOrigin(0.5);
       return;
     }
     const best = loadResult(race.course.track.id).best ?? race.time;
-    this.add.text(x, top + 195, `${time}  ${newRecord ? 'Nowy rekord!' : `Rekord ${formatTime(best)}`}`, style).setOrigin(0.5);
+    this.add.text(x, top + 195, `${time}  ${newRecord ? t({ en: 'New record!', pl: 'Nowy rekord!' }) : `${t(COMMON.record)} ${formatTime(best)}`}`, style).setOrigin(0.5);
   }
 
   private drawGame(): void {

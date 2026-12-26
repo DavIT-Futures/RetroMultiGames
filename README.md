@@ -20,7 +20,7 @@ npm run dev
 ## Gdzie co jest
 
 - `src/scenes/`: ekrany: tytułowy i ekrany gier.
-- `src/title/posters.ts`: plakaty gier na przewijany ekran tytułowy. Nową grę dopisz też do listy `GAMES` w `src/scenes/TitleScene.ts`.
+- `src/title/posters.ts`: plakaty gier na przewijany ekran tytułowy. Nową grę dopisz też do listy `GAMES` w `src/scenes/TitleScene.ts` i do `GAME_NAMES` w `src/language.ts`.
 - `src/ticTacToe/`: kółko i krzyżyk: zasady i ruchy komputera.
 - `src/gomoku/`: gomoku: zasady i ruchy komputera.
 - `src/levels.ts`, `src/scores.ts` i `src/marks.ts`: poziomy, wyniki i znaki wspólne dla obu tych gier.
@@ -31,6 +31,7 @@ npm run dev
 - `src/race/`: Poślizg: trasy (`tracks.ts`), auta (`garage.ts`), jazda i rywale (`rules.ts`), rysunki tras, aut i pulpitu oraz zapis wyników.
 - `src/records.ts`: zapis rekordów w grach na punkty.
 - `src/controls.ts` i `src/grid.ts`: sterowanie przesunięciem palca i kierunki na planszy.
+- `src/language.ts`: języki. Każdy napis podaj w obu: `t({ en: 'Play', pl: 'Graj' })`. Domyślny jest angielski, a język zmienia przełącznik na ekranie tytułowym.
 - `src/ui.ts`: wspólne przyciski i linie starego telewizora.
 - `src/theme.ts` i `src/links.ts`: kolory, czcionki i adresy linków.
 - `public/mascot.svg`: joystick w okularach na stronę i do komentarzy w grach.

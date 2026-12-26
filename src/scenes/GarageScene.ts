@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { COMMON, t } from '../language';
 import { PIXEL } from '../pixels';
 import { paintPortrait, portraitImage, Showroom } from '../race/carArt';
 import { MODELS, type CarModel } from '../race/garage';
@@ -41,7 +42,7 @@ export class GarageScene extends Phaser.Scene {
     const top = 50 + spare * 0.15;
     addPanel(this);
     this.add
-      .text(width / 2, top, 'Wybierz auto', { fontFamily: TITLE_FONT, fontSize: 64, color: COLORS.title })
+      .text(width / 2, top, t({ en: 'Choose a car', pl: 'Wybierz auto' }), { fontFamily: TITLE_FONT, fontSize: 64, color: COLORS.title })
       .setOrigin(0.5, 0)
       .setShadow(5, 5, COLORS.titleShadow, 0);
 
@@ -54,12 +55,15 @@ export class GarageScene extends Phaser.Scene {
 
     const info = stage + 270 + spare * 0.06;
     this.add
-      .text(width / 2, info, model.name, { fontFamily: TITLE_FONT, fontSize: 56, color: isOpen ? COLORS.title : COLORS.accent })
+      .text(width / 2, info, t(model.name), { fontFamily: TITLE_FONT, fontSize: 56, color: isOpen ? COLORS.title : COLORS.accent })
       .setOrigin(0.5, 0)
       .setShadow(4, 4, COLORS.titleShadow, 0);
     const prize = TRACKS.find(({ id }) => id === model.prize);
+    const prizeHint = prize
+      ? t({ en: `To get it, win the ${prize.name.en} track`, pl: `Do zdobycia: wygraj trasę ${prize.name.pl}` })
+      : '';
     this.add
-      .text(width / 2, info + 70, isOpen ? model.description : `Do zdobycia: wygraj trasę ${prize?.name}`, {
+      .text(width / 2, info + 70, isOpen ? t(model.description) : prizeHint, {
         fontFamily: TEXT_FONT,
         fontSize: 56,
         color: COLORS.text,
@@ -70,12 +74,12 @@ export class GarageScene extends Phaser.Scene {
     const y = height - 110 - spare * 0.08;
     this.addCars(info + 340, y - 90);
 
-    addButton(this, { x: width / 2 - 290, y, width: 370, label: 'Trasy', onPress: () => this.scene.start('raceTracks') });
+    addButton(this, { x: width / 2 - 290, y, width: 370, label: t(COMMON.tracks), onPress: () => this.scene.start('raceTracks') });
     addButton(this, {
       x: width / 2 + 195,
       y,
       width: 560,
-      label: isOpen ? 'Jedź!' : 'Zablokowane',
+      label: isOpen ? t({ en: 'Drive!', pl: 'Jedź!' }) : t({ en: 'Locked', pl: 'Zablokowane' }),
       highlighted: isOpen,
       onPress: () => {
         if (!isOpen) return;
@@ -101,9 +105,9 @@ export class GarageScene extends Phaser.Scene {
   private addBars(top: number): void {
     const { speed, acceleration, grip } = this.model;
     const bars: [string, number, number][] = [
-      ['Prędkość', speed, 0xf0506a],
-      ['Przyspieszenie', acceleration, 0xffc23c],
-      ['Przyczepność', grip, COLORS.stripes[3]!],
+      [t({ en: 'Speed', pl: 'Prędkość' }), speed, 0xf0506a],
+      [t({ en: 'Acceleration', pl: 'Przyspieszenie' }), acceleration, 0xffc23c],
+      [t({ en: 'Grip', pl: 'Przyczepność' }), grip, COLORS.stripes[3]!],
     ];
     const left = this.scale.width / 2 - 480;
     const graphics = this.add.graphics();
