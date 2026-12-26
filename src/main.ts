@@ -10,6 +10,7 @@ import { LevelScene } from './scenes/LevelScene';
 import { MoleScene } from './scenes/MoleScene';
 import { RaceLoadingScene } from './scenes/RaceLoadingScene';
 import { RaceModeScene } from './scenes/RaceModeScene';
+import { RaceOptionsScene } from './scenes/RaceOptionsScene';
 import { RaceScene } from './scenes/RaceScene';
 import { SnakeScene } from './scenes/SnakeScene';
 import { TicTacToeScene } from './scenes/TicTacToeScene';
@@ -36,6 +37,7 @@ function start(): void {
       GomokuScene,
       BlocksScene,
       RaceModeScene,
+      RaceOptionsScene,
       ChampionshipScene,
       TrackScene,
       GarageScene,

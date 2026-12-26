@@ -1,4 +1,4 @@
-import { performance, rivalModels, type CarModel } from './garage';
+import { performance, type CarModel } from './garage';
 import {
   buildCourse,
   heightAt,
@@ -12,7 +12,6 @@ import {
   sampleAt,
   SURFACES,
   surfaceAt,
-  TRACKS,
   type Course,
   type Place,
   type Track,
@@ -127,8 +126,14 @@ const RIVALS = [
   { speed: 0.95, lane: 0, rampLane: 38 },
 ];
 
-/** Bez podanych aut rywali dobiera je do trasy. Runda mistrzostw zmienia, który z rywali jest najszybszy. */
-export function newRace(track: Track, model: CarModel, models = rivalModels(model, TRACKS.indexOf(track)), round = 0): Race {
+/** Rywale: ich auta, prędkość jako część zwykłej i runda mistrzostw, która zmienia, kto z nich jest najszybszy. */
+export interface Rivals {
+  models: CarModel[];
+  pace: number;
+  round: number;
+}
+
+export function newRace(track: Track, model: CarModel, { models, pace, round }: Rivals): Race {
   const course = buildCourse(track);
   const place = (row: number, lane: number, rampLane: number, carModel: CarModel, stats: ReturnType<typeof performance>): Car => {
     const distance = -24 - row * 26;
@@ -168,7 +173,7 @@ export function newRace(track: Track, model: CarModel, models = rivalModels(mode
     const { speed, lane, rampLane } = RIVALS[(i + round) % RIVALS.length]!;
     return place(i, lane, rampLane, models[i]!, {
       ...performance(models[i]!),
-      topSpeed: RIVAL_SPEED * track.rivals * speed,
+      topSpeed: RIVAL_SPEED * track.rivals * pace * speed,
       acceleration: RIVAL_ACCELERATION,
       grip: 1,
     });
@@ -305,7 +310,8 @@ function updatePlace(course: Course, car: Car): void {
 }
 
 function stopAtFence(course: Course, car: Car): void {
-  const over = Math.abs(car.place.side) - LIP;
+  const lip = LIP + (course.track.wider ?? 0);
+  const over = Math.abs(car.place.side) - lip;
   if (over <= 0) return;
   const { dx, dy } = sampleAt(course, car.place.along);
   const sign = Math.sign(car.place.side);
@@ -314,7 +320,7 @@ function stopAtFence(course: Course, car: Car): void {
   const outY = dx * sign;
   car.x -= outX * over;
   car.y -= outY * over;
-  car.place.side = sign * LIP;
+  car.place.side = sign * lip;
   const into = car.vx * outX + car.vy * outY;
   if (into <= 0) return;
   if (sign * rampAt(course, car.place.along) > 0.4 && (car.flying || into > LAUNCH.from)) {
@@ -393,8 +399,9 @@ function hit(car: Car, nx: number, ny: number, kick: number, arm: number, share:
 /** Komputer patrzy na punkt drogi przed sobą i zwalnia przed zakrętem, na który jedzie za szybko. */
 function autopilot({ course, cars }: Race, car: Car): Controls {
   const speed = Math.hypot(car.vx, car.vy);
+  const { wider = 0 } = course.track;
   const ramp = rampAt(course, (car.place.along + speed * 0.3) % course.length);
-  let lane = car.rampLane && Math.abs(ramp) > 0.5 ? Math.sign(ramp) * car.rampLane : car.lane;
+  let lane = car.rampLane && Math.abs(ramp) > 0.5 ? Math.sign(ramp) * (car.rampLane + wider) : car.lane;
   for (const other of cars) {
     const gap = other.distance - car.distance;
     // Omija auto, które ma tuż przed sobą.
@@ -409,7 +416,7 @@ function autopilot({ course, cars }: Race, car: Car): Controls {
   const near = sampleAt(course, car.place.along + speed * 0.25);
   const far = sampleAt(course, car.place.along + speed * 0.25 + 40);
   const bend = Math.abs(wrapAngle(Math.atan2(far.dy, far.dx) - Math.atan2(near.dy, near.dx))) / 40;
-  const onRamp = Math.abs(ramp) * Math.max(0, Math.min(1, (car.place.side * Math.sign(ramp)) / ROAD));
+  const onRamp = Math.abs(ramp) * Math.max(0, Math.min(1, (car.place.side * Math.sign(ramp) - wider) / ROAD));
   const pull = onRamp * 0.5 * (course.track.gravity ?? GRAVITY) * RAMP_PULL;
   const { grip } = SURFACES[surfaceAt(course, (car.place.along + speed * 0.25) % course.length)];
   const safeSpeed = Math.sqrt((grip * car.grip * 1.05 + pull) / Math.max(bend, 0.001));

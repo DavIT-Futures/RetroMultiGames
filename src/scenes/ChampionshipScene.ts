@@ -2,9 +2,10 @@ import * as Phaser from 'phaser';
 import { t } from '../language';
 import { PIXEL } from '../pixels';
 import { paintPortrait, portraitImage } from '../race/carArt';
-import { DRIVERS, isOver, loadSeason, newSeason, POINTS, seasonModels, standings, startSeason, type Season } from '../race/championship';
+import { chosenCar, DRIVERS, isOver, loadSeason, newGift, newSeason, POINTS, rivalsFor, seasonLevel, standings, startSeason, type Season } from '../race/championship';
+import { CLASSES } from '../race/classes';
 import { addPanel, cardImage, cupImage } from '../race/hud';
-import { loadCar } from '../race/results';
+import { DIFFICULTIES, RIVAL_PACE } from '../race/options';
 import { TRACKS } from '../race/tracks';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
@@ -28,9 +29,14 @@ export class ChampionshipScene extends Phaser.Scene {
       .text(width / 2, top, 'Championship', { fontFamily: TITLE_FONT, fontSize: 72, color: COLORS.title })
       .setOrigin(0.5, 0)
       .setShadow(5, 5, COLORS.titleShadow, 0);
-    const race = t({ en: `Race ${season.round + 1} of ${TRACKS.length}`, pl: `Wyścig ${season.round + 1} z ${TRACKS.length}` });
+    const level = t(CLASSES[seasonLevel(season)].name);
+    const difficulty = season.round ? `, ${t(RIVAL_PACE[season.difficulty].name).toLowerCase()}` : '';
+    const race = t({
+      en: `Race ${season.round + 1} of ${TRACKS.length}. ${level} class${difficulty}`,
+      pl: `Wyścig ${season.round + 1} z ${TRACKS.length}. Klasa ${level}${difficulty}`,
+    });
     this.add
-      .text(width / 2, top + 100, over ? t({ en: 'Final standings', pl: 'Koniec sezonu' }) : race, { fontFamily: TEXT_FONT, fontSize: 64, color: COLORS.accent })
+      .text(width / 2, top + 100, over ? t({ en: 'Final standings', pl: 'Koniec sezonu' }) : race, { fontFamily: TEXT_FONT, fontSize: 56, color: COLORS.accent })
       .setOrigin(0.5, 0);
 
     const from = top + 200;
@@ -62,8 +68,9 @@ export class ChampionshipScene extends Phaser.Scene {
   }
 
   private addTable(season: Season, from: number): void {
-    const player = loadCar();
-    const models = [player, ...seasonModels(season, player)];
+    const player = chosenCar(true);
+    const track = TRACKS[Math.min(season.round, TRACKS.length - 1)]!;
+    const models = [player, ...rivalsFor(track, player, true).models];
     standings(season).forEach((car, place) => {
       const y = from + place * (ROW.height + ROW.gap) + ROW.height / 2;
       const left = (this.scale.width - ROW.width) / 2;
@@ -87,20 +94,48 @@ export class ChampionshipScene extends Phaser.Scene {
     });
   }
 
-  private addNextTrack({ round }: Season, y: number): void {
+  private addNextTrack(season: Season, middle: number): void {
     const { width } = this.scale;
-    const track = TRACKS[round]!;
+    const track = TRACKS[season.round]!;
+    // Przed pierwszym wyścigiem pod trasą jest jeszcze wybór trudności.
+    const y = season.round ? middle : middle - 70;
     this.add.image(width / 2, y - 30, cardImage(this, track, CARD.width, CARD.height)).setScale(PIXEL);
     this.add
       .text(width / 2 - CARD.width / 2 + 24, y - 30 + CARD.height / 2 - 38, t(track.name), { fontFamily: TEXT_FONT, fontSize: 64, color: COLORS.title })
       .setOrigin(0, 0.5);
     this.add
-      .text(width / 2, y + CARD.height / 2 + 24, t({ en: `Points: ${POINTS.join(', ')}`, pl: `Punkty: ${POINTS.join(', ')}` }), {
+      .text(width / 2, y + CARD.height / 2 + 24, this.news(season), {
         fontFamily: TEXT_FONT,
         fontSize: 56,
-        color: COLORS.text,
+        color: newGift(season) ? COLORS.accent : COLORS.text,
       })
       .setOrigin(0.5);
+    if (!season.round) this.addDifficulty(season, y + CARD.height / 2 + 140);
+  }
+
+  /** Nowe auto na początku klasy, a w pozostałych wyścigach przypomnienie punktów. */
+  private news(season: Season): string {
+    const gift = newGift(season);
+    if (gift) return t({ en: `New class, new car: ${gift.name.en}!`, pl: `Nowa klasa, nowe auto: ${gift.name.pl}!` });
+    return t({ en: `Points: ${POINTS.join(', ')}`, pl: `Punkty: ${POINTS.join(', ')}` });
+  }
+
+  private addDifficulty(season: Season, y: number): void {
+    DIFFICULTIES.forEach((difficulty, i) =>
+      addButton(this, {
+        x: this.scale.width / 2 + (i - 1) * 330,
+        y,
+        width: 316,
+        height: 116,
+        fontSize: 64,
+        label: t(RIVAL_PACE[difficulty].name),
+        highlighted: difficulty === season.difficulty,
+        onPress: () => {
+          startSeason({ ...season, difficulty });
+          this.scene.restart();
+        },
+      }),
+    );
   }
 
   private addVerdict(season: Season, y: number): void {

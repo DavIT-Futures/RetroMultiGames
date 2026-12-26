@@ -20,7 +20,7 @@ export const isGroundReady = (scene: Phaser.Scene, id: string): boolean => paint
  */
 export function* paintGround(scene: Phaser.Scene, course: Course): Generator<number> {
   const { track, samples, length } = course;
-  const { width, height } = track;
+  const { width, height, wider = 0 } = track;
   const scenery = SCENERY[track.id];
   const picture = new Picture(imageSize(width), imageSize(viewHeight(height)));
 
@@ -110,10 +110,11 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
       // Zbocza zwrócone w lewo i w głąb ekranu są jasne, a przeciwne ciemne.
       const slope = z > 0.05 ? Math.max(-0.34, Math.min(0.28, (landAt(x + 2, y) - z + landAt(x, y + 2) - z) * 0.3)) : 0;
       const at = y >= 0 ? placeAt(x, y) : null;
-      const away = at ? Math.abs(at.side) : Infinity;
+      // Odległości od drogi liczą się jak na wąskiej trasie.
+      const away = at ? Math.abs(at.side) - wider : Infinity;
       if (at && away <= DECK_END + 3) {
         const ramp = rampAt(course, at.along);
-        const outward = at.side * Math.sign(ramp);
+        const outward = at.side * Math.sign(ramp) - wider;
         // Rampa zaczyna się tam, gdzie wyrasta z drogi, a jej początek i koniec są ścięte.
         if (Math.abs(ramp) > 0.12 && outward > ROAD - 12 * Math.abs(ramp)) {
           paintRamp(picture, scenery, rampColors, column, row, at.along, outward, slope);
@@ -196,7 +197,8 @@ function paintRoad(picture: Picture, { line }: Scenery, { colors, tile, hasLines
   const texture = tile[(row % TILE) * TILE + (column % TILE)]!;
   // Środkiem i po torze jazdy droga jest ciemniejsza od gumy, a przy brzegach zakurzona.
   const rubber = -0.13 * Math.exp(-(((away - 9) / 6) ** 2));
-  const edge = smoothstep(ROAD - 7, ROAD, away) * 0.1;
+  const road = ROAD + (track.wider ?? 0);
+  const edge = smoothstep(road - 7, road, away) * 0.1;
   // Na zakrętach są ślady z dawnych wyścigów: pary wąskich pasów, które zaczynają się i kończą w różnych miejscach.
   let marks = 0;
   if (Math.abs(bank) > 4) {
@@ -220,7 +222,7 @@ function paintRoad(picture: Picture, { line }: Scenery, { colors, tile, hasLines
     return before > 3 && before < hump.length / 2 - 4 && (before - away * 0.8 + 15) % 15 < 4.5;
   });
   if (isArrow && texture > 0.3) picture.set(column, row, shade(line, 0.66 + slope, column, row), 0.85);
-  const isEdgeLine = away > ROAD - 3 && away < ROAD - 1.8;
+  const isEdgeLine = away > road - 3 && away < road - 1.8;
   const isMiddle = away < 0.7 && along % 30 < 13;
   // Pola startowe przed linią.
   const gridRow = Math.floor((-start - 10) / 26);
@@ -287,13 +289,14 @@ function smoothLand(land: Float32Array, width: number, height: number, step: num
 
 /** Dla każdego punktu terenu numer najbliższego punktu trasy albo -1 daleko od niej. */
 function findNearest({ samples, track }: Course): Int16Array {
-  const { width, height } = track;
+  const { width, height, wider = 0 } = track;
+  const far = REACH + wider;
   const nearest = new Int16Array(width * height).fill(-1);
-  const distances = new Float32Array(width * height).fill(REACH ** 2);
+  const distances = new Float32Array(width * height).fill(far ** 2);
   for (let s = 0; s < samples.length; s += 3) {
     const { x: sx, y: sy } = samples[s]!;
-    for (let y = Math.max(0, Math.ceil(sy - REACH)); y < Math.min(height, sy + REACH); y++) {
-      const reach = Math.sqrt(REACH ** 2 - (y - sy) ** 2);
+    for (let y = Math.max(0, Math.ceil(sy - far)); y < Math.min(height, sy + far); y++) {
+      const reach = Math.sqrt(far ** 2 - (y - sy) ** 2);
       const right = Math.min(width, sx + reach);
       for (let x = Math.max(0, Math.ceil(sx - reach)); x < right; x++) {
         const distance = (x - sx) ** 2 + (y - sy) ** 2;
@@ -344,7 +347,8 @@ interface Thing {
 }
 
 function fenceStrips(course: Course, { fence }: Scenery): Thing[] {
-  const { samples, length } = course;
+  const { samples, length, track } = course;
+  const away = FENCE + (track.wider ?? 0);
   const spacing = length / samples.length;
   const things: Thing[] = [];
   const strip = (x: number, y: number, z: number, at: number) => {
@@ -383,7 +387,7 @@ function fenceStrips(course: Course, { fence }: Scenery): Thing[] {
   };
   samples.forEach(({ x, y, dx, dy }, i) => {
     const next = samples[(i + 1) % samples.length]!;
-    for (const side of [-FENCE, FENCE]) {
+    for (const side of [-away, away]) {
       for (let part = 0; part < 1; part += 0.125) {
         const at = (i + part) * spacing;
         const fx = x - dy * side + (next.x - next.dy * side - x + dy * side) * part;
@@ -397,7 +401,7 @@ function fenceStrips(course: Course, { fence }: Scenery): Thing[] {
 
 /** Kibice stoją za płotem przy starcie i w kilku miejscach trasy. */
 function fans(course: Course): Thing[] {
-  const { samples, length } = course;
+  const { samples, length, track } = course;
   const things: Thing[] = [];
   samples.forEach(({ x, y, dx, dy }, i) => {
     const along = (i * length) / samples.length;
@@ -410,7 +414,7 @@ function fans(course: Course): Thing[] {
         // Na rampie kibice stoją na podeście.
         const onRamp = rampAt(course, along) * side > 0.1;
         if (onRamp && (line || rampAt(course, along) * side < 0.7 || random(index, 61) < 0.6)) continue;
-        const away = side * (onRamp ? LIP + 4 : FENCE + 7 + line * 7 + random(index, 67) * 4);
+        const away = side * ((track.wider ?? 0) + (onRamp ? LIP + 4 : FENCE + 7 + line * 7 + random(index, 67) * 4));
         const fx = Math.round((x - dy * away) * DETAIL);
         const fy = y + dx * away;
         const row = Math.round(screenY(fy, heightAt(course, { along, side: away })) * DETAIL);
@@ -423,7 +427,7 @@ function fans(course: Course): Thing[] {
 
 /** Ozdoby w wolnych miejscach: nie zasłaniają drogi ani pobocza za sobą i nie stoją w wodzie. */
 function scatter(scenery: Scenery, nearest: Int16Array, poolAt: (x: number, y: number) => number, { samples, track }: Course): Thing[] {
-  const { width, height } = track;
+  const { width, height, wider = 0 } = track;
   const variants = growProps(scenery);
   const STEP = 21;
   const isFree = (x: number, y: number) => {
@@ -431,7 +435,7 @@ function scatter(scenery: Scenery, nearest: Int16Array, poolAt: (x: number, y: n
     const s = nearest[Math.min(height - 1, Math.round(y)) * width + Math.max(0, Math.min(width - 1, Math.round(x)))]!;
     if (s < 0) return true;
     const sample = samples[s]!;
-    return Math.hypot(x - sample.x, y - sample.y) > FENCE + 22;
+    return Math.hypot(x - sample.x, y - sample.y) > FENCE + wider + 22;
   };
   const taken: { x: number; y: number; half: number }[] = [];
   const things: Thing[] = [];

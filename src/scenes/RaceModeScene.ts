@@ -2,9 +2,8 @@ import * as Phaser from 'phaser';
 import { COMMON, GAME_NAMES, t } from '../language';
 import { PIXEL } from '../pixels';
 import { paintPortrait, portraitImage } from '../race/carArt';
-import { isOver, loadSeason, loadTitles } from '../race/championship';
+import { chosenCar, isOver, loadSeason, loadTitles } from '../race/championship';
 import { addPanel, cupImage } from '../race/hud';
-import { loadCar } from '../race/results';
 import { TRACKS } from '../race/tracks';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
@@ -25,7 +24,7 @@ export class RaceModeScene extends Phaser.Scene {
       .setOrigin(0.5, 0)
       .setShadow(6, 6, COLORS.titleShadow, 0);
 
-    const model = loadCar();
+    const model = chosenCar(false);
     paintPortrait(this, model);
     const middle = height / 2 - 20;
     this.addCard(middle - CARD.height / 2 - 20, portraitImage(model), PIXEL * 2, 'Single Race', t({ en: 'One race on any track', pl: 'Jeden wyścig na dowolnej trasie' }), () =>
@@ -33,7 +32,8 @@ export class RaceModeScene extends Phaser.Scene {
     );
     this.addCard(middle + CARD.height / 2 + 20, cupImage(this), PIXEL * 4, 'Championship', this.seasonState(), () => this.scene.start('raceCup'));
 
-    addButton(this, { x: width / 2, y: height - 110, width: 460, label: t(COMMON.menu), onPress: () => this.scene.start('title') });
+    addButton(this, { x: width / 2 - 250, y: height - 110, width: 480, label: t(COMMON.menu), onPress: () => this.scene.start('title') });
+    addButton(this, { x: width / 2 + 250, y: height - 110, width: 480, label: t({ en: 'Options', pl: 'Opcje' }), onPress: () => this.scene.start('raceOptions') });
     onResize(this, () => this.scene.restart());
   }
 
@@ -44,7 +44,7 @@ export class RaceModeScene extends Phaser.Scene {
     }
     const titles = loadTitles();
     if (titles) return t({ en: `Titles won: ${titles}`, pl: `Zdobyte tytuły: ${titles}` });
-    return t({ en: `${TRACKS.length} tracks, points and a cup`, pl: `${TRACKS.length} tras, punkty i puchar` });
+    return t({ en: `${TRACKS.length} tracks, from easy to hard`, pl: `${TRACKS.length} tras, od łatwych do trudnych` });
   }
 
   private addCard(y: number, image: string, scale: number, title: string, details: string, onPress: () => void): void {

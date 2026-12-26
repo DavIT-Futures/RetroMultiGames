@@ -2,11 +2,12 @@ import * as Phaser from 'phaser';
 import { COMMON, t } from '../language';
 import { PIXEL } from '../pixels';
 import { carFrame, carImage, carPose, directionFrame, paintPortrait, portraitImage, SHADOW_IMAGE } from '../race/carArt';
-import { finishRound, loadSeason, POINTS, rivalsFor } from '../race/championship';
+import { chosenCar, finishRound, isAvailable, POINTS, rivalsFor } from '../race/championship';
 import { MODELS, type CarModel } from '../race/garage';
 import { GROUND_IMAGE, isGroundReady } from '../race/ground';
 import { BEAM_IMAGE, PUFF_FRAMES, PUFF_IMAGE, roundButton } from '../race/hud';
-import { formatTime, loadCar, loadResult, saveFinish } from '../race/results';
+import { loadOptions, type RaceOptions } from '../race/options';
+import { formatTime, loadResult, saveFinish } from '../race/results';
 import {
   drive,
   finishOrder,
@@ -27,14 +28,18 @@ import { addButton, onResize } from '../ui';
 
 /** Jednostka trasy na ekranie. */
 const UNIT = PIXEL * DETAIL;
-/** Okrągłe przyciski na trasie i ich odległość od brzegu ekranu. */
-const PAD = 236;
-/** Mniejsze przyciski nad strzałkami: skręt z dohamowaniem. */
-const TUCK_PAD = 176;
+/** Okrągłe przyciski na trasie: strzałki, a nad nimi mniejsze do skrętu z dohamowaniem. */
+const PADS: Record<RaceOptions['arrows'], { pad: number; tuck: number }> = {
+  small: { pad: 196, tuck: 148 },
+  medium: { pad: 236, tuck: 176 },
+  large: { pad: 284, tuck: 212 },
+};
 const PAUSE = 128;
 /** Ile kilometrów na godzinę pokazuje licznik na jednostkę prędkości i ile ma jego pasek. */
 const KMH = 1.25;
+const MILE = 1.609;
 const FULL_SPEED = 260;
+/** Odległość przycisków od brzegu ekranu. */
 const EDGE = 36;
 /** Okienko z wynikiem i przyciskami, gdy auta gracza nikt nie prowadzi. */
 const BOX = { width: 1000, height: 420 };
@@ -91,6 +96,7 @@ function placeName(position: number): string {
 /** Wyścig z trzema rywalami: gaz jest stały, gracz skręca, hamuje i jeździ bokiem. */
 export class RaceScene extends Phaser.Scene {
   private round!: Round;
+  private options!: RaceOptions;
   /** Trasa jeszcze się maluje na osobnym ekranie, więc tu nie ma czego rysować. */
   private isLoading = false;
   private world!: Phaser.GameObjects.Container;
@@ -108,7 +114,7 @@ export class RaceScene extends Phaser.Scene {
   private pads: Phaser.GameObjects.Image[] = [];
   /** Które strzałki są narysowane jako wciśnięte. */
   private pressed: boolean[] = [];
-  private dots!: Phaser.GameObjects.Graphics;
+  private dots?: Phaser.GameObjects.Graphics;
   private positionText!: Phaser.GameObjects.Text;
   private lapText!: Phaser.GameObjects.Text;
   private timeText!: Phaser.GameObjects.Text;
@@ -131,16 +137,17 @@ export class RaceScene extends Phaser.Scene {
     this.wasFlying = [];
     this.poses = [];
     this.speedSince = 0;
+    this.options = loadOptions();
     this.isLoading = false;
     if (data.race) {
       this.round = data as Round;
       return;
     }
     const track = TRACKS.find(({ id }) => id === data.trackId) ?? TRACKS[0]!;
-    const model = loadCar();
     const isCup = data.isCup ?? false;
+    const model = chosenCar(isCup);
     this.round = {
-      race: newRace(track, model, rivalsFor(track, model, isCup), isCup ? loadSeason().round : 0),
+      race: newRace(track, model, rivalsFor(track, model, isCup)),
       phase: 'ready',
       countdown: COUNTDOWN,
       position: 0,
@@ -164,6 +171,7 @@ export class RaceScene extends Phaser.Scene {
 
     this.addWorld();
     this.addHeader();
+    this.dots = undefined;
     this.addMap();
     this.addSpeech();
     this.pads = [];
@@ -203,7 +211,7 @@ export class RaceScene extends Phaser.Scene {
         const { id } = race.course.track;
         const won = round.position === 1;
         // Nagrodą jest auto, ale tylko za pierwszą wygraną na trasie.
-        round.prize = (won && !loadResult(id).wins && MODELS.find(({ prize }) => prize === id)) || null;
+        round.prize = (won && MODELS.find((model) => model.prize === id && !isAvailable(model, round.isCup))) || null;
         round.newRecord = saveFinish(id, race.time, won);
         if (round.isCup) finishRound(finishOrder(race));
         this.show('finished');
@@ -227,14 +235,17 @@ export class RaceScene extends Phaser.Scene {
     const right = pressed.some(({ x }) => x >= width / 2) || !!this.keys?.right.isDown;
     const down = !!this.keys?.down.isDown;
     // Czerwona strzałka działa też tuż obok, bo kciuk rzadko trafia w sam środek.
-    const isTuck = (x: number, y: number) => Math.min(x, width - x) < PAD + 2 * EDGE && Math.abs(y - this.tuckY(height)) < TUCK_PAD / 2 + 14;
+    const { pad, tuck: small } = PADS[this.options.arrows];
+    const isTuck = (x: number, y: number) =>
+      this.options.brakeArrows === 'on' && Math.min(x, width - x) < pad + 2 * EDGE && Math.abs(y - this.tuckY(height)) < small / 2 + 14;
     const tuck = left !== right && (down || pressed.some(({ x, y }) => isTuck(x, y)));
     this.drawPads(left && !tuck, right && !tuck, left && tuck, right && tuck);
     return { steer: Number(right) - Number(left), brake: (left && right) || (down && !tuck), tuck };
   }
 
   private tuckY(height: number): number {
-    return height - EDGE - PAD - 28 - TUCK_PAD / 2;
+    const { pad, tuck } = PADS[this.options.arrows];
+    return height - EDGE - pad - 28 - tuck / 2;
   }
 
   /** Zmienia etap gry i rysuje ekran od nowa. */
@@ -318,6 +329,7 @@ export class RaceScene extends Phaser.Scene {
 
   /** Mała mapa w rogu, bo na ekranie mieści się tylko kawałek trasy. */
   private addMap(): void {
+    if (this.options.map === 'off') return;
     const { track, samples } = this.round.race.course;
     const scale = this.mapScale();
     const width = track.width * scale;
@@ -348,7 +360,7 @@ export class RaceScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setShadow(10, 10, COLORS.titleShadow, 0);
     this.hintText = this.add
-      .text(width / 2, height - PAD - TUCK_PAD - EDGE - 80, '', {
+      .text(width / 2, this.tuckY(height) - PADS[this.options.arrows].tuck / 2 - 50, '', {
         fontFamily: TEXT_FONT,
         fontSize: 68,
         color: COLORS.text,
@@ -361,7 +373,11 @@ export class RaceScene extends Phaser.Scene {
 
   private hint(): string {
     const { phase, race } = this.round;
-    if (phase === 'countdown') return t({ en: 'Hold an arrow to steer.\nThe red one also brakes', pl: 'Trzymaj strzałkę, żeby skręcać.\nCzerwona przy tym hamuje' });
+    if (phase === 'countdown') {
+      return this.options.brakeArrows === 'on'
+        ? t({ en: 'Hold an arrow to steer.\nThe red one also brakes', pl: 'Trzymaj strzałkę, żeby skręcać.\nCzerwona przy tym hamuje' })
+        : t({ en: 'Hold an arrow to steer.\nHold both to brake', pl: 'Trzymaj strzałkę, żeby skręcać.\nObie naraz to hamulec' });
+    }
     return phase === 'racing' && goesBackwards(race) ? t({ en: 'Wrong way! Turn around', pl: 'Zły kierunek! Zawróć' }) : '';
   }
 
@@ -373,9 +389,11 @@ export class RaceScene extends Phaser.Scene {
 
   private addPads(): void {
     const { width, height } = this.scale;
-    const y = height - EDGE - PAD / 2;
-    const sides = [EDGE + PAD / 2, width - EDGE - PAD / 2];
-    this.pads = [y, this.tuckY(height)].flatMap((row) => sides.map((x) => this.add.image(x, row, '').setScale(PIXEL)));
+    const { pad } = PADS[this.options.arrows];
+    const y = height - EDGE - pad / 2;
+    const sides = [EDGE + pad / 2, width - EDGE - pad / 2];
+    const rows = this.options.brakeArrows === 'on' ? [y, this.tuckY(height)] : [y];
+    this.pads = rows.flatMap((row) => sides.map((x) => this.add.image(x, row, '').setScale(PIXEL)));
     this.pressed = [];
     this.drawPads(false, false, false, false);
     this.addSpeedometer(width / 2, height - EDGE);
@@ -386,10 +404,11 @@ export class RaceScene extends Phaser.Scene {
   }
 
   private drawPads(...pressed: boolean[]): void {
+    const { pad: size, tuck } = PADS[this.options.arrows];
     this.pads.forEach((pad, i) => {
       if (this.pressed[i] === pressed[i]) return;
       const isTuck = i > 1;
-      pad.setTexture(roundButton(this, i % 2 ? 'right' : 'left', !!pressed[i], isTuck ? TUCK_PAD : PAD, isTuck));
+      pad.setTexture(roundButton(this, i % 2 ? 'right' : 'left', !!pressed[i], isTuck ? tuck : size, isTuck));
     });
     this.pressed = pressed;
   }
@@ -401,7 +420,7 @@ export class RaceScene extends Phaser.Scene {
       .setOrigin(0.5, 1)
       .setShadow(5, 5, '#0b0814', 0);
     this.add
-      .text(x, bottom - 28, 'km/h', { fontFamily: TEXT_FONT, fontSize: 52, color: COLORS.accent })
+      .text(x, bottom - 28, this.options.units === 'mph' ? 'mph' : 'km/h', { fontFamily: TEXT_FONT, fontSize: 52, color: COLORS.accent })
       .setOrigin(0.5, 1)
       .setShadow(3, 3, '#0b0814', 0);
     this.speedBar = this.add.graphics({ x: x - 180, y: bottom - 22 });
@@ -411,14 +430,15 @@ export class RaceScene extends Phaser.Scene {
   /** Liczba zmienia się skokami co kilka klatek, bo inaczej nie da się jej przeczytać. */
   private drawSpeed({ vx, vy, boost }: Car): void {
     if (!this.pads.length || this.time.now - this.speedSince < 90) return;
-    const speed = Math.round(Math.hypot(vx, vy) * KMH);
+    const kilometres = Math.hypot(vx, vy) * KMH;
+    const speed = Math.round(this.options.units === 'mph' ? kilometres / MILE : kilometres);
     if (speed === this.shownSpeed) return;
     this.speedSince = this.time.now;
     this.shownSpeed = speed;
     this.speedText.setText(`${speed}`).setColor(boost > 0 ? COLORS.accent : COLORS.text);
     this.speedBar.clear();
     for (let i = 0; i < 18; i++) {
-      const isLit = (i + 0.5) / 18 < speed / FULL_SPEED;
+      const isLit = (i + 0.5) / 18 < kilometres / FULL_SPEED;
       this.speedBar.fillStyle(isLit ? COLORS.stripes[i < 6 ? 2 : i < 12 ? 3 : 4]! : COLORS.floor, isLit ? 1 : 0.6).fillRect(i * 20, 0, 15, 22);
     }
   }
@@ -531,6 +551,8 @@ export class RaceScene extends Phaser.Scene {
     this.world.bringToTop(this.marker);
     this.marker.setPosition(player!.x, screenY(player!.y, player!.z) - 13 + Math.sin(this.time.now / 160)).setVisible(phase !== 'finished');
 
+    this.moveView();
+    if (!this.dots) return;
     this.dots.clear();
     const scale = this.mapScale();
     for (let i = cars.length - 1; i >= 0; i--) {
@@ -541,7 +563,6 @@ export class RaceScene extends Phaser.Scene {
         .fillStyle(cars[i]!.model.color)
         .fillRect(cars[i]!.x * scale - size / 2, cars[i]!.y * scale - size / 2, size, size);
     }
-    this.moveView();
   }
 
   /** Pozycja zmienia się dopiero, gdy nowa utrzyma się przez chwilę, bo inaczej auto by migało. */

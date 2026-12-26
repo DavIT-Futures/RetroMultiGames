@@ -46,7 +46,7 @@ function paintPanel(width: number, height: number): Picture {
 
 /** Półprzezroczysty okrągły przycisk na trasie: strzałka albo pauza. Czerwona strzałka skręca z dohamowaniem. */
 export function roundButton(scene: Phaser.Scene, sign: 'left' | 'right' | 'pause', isPressed: boolean, size: number, isBrake = false): string {
-  const name = `race-round-${sign}-${isPressed}-${isBrake}`;
+  const name = `race-round-${sign}-${isPressed}-${isBrake}-${size}`;
   if (scene.textures.exists(name)) return name;
   const side = size / PIXEL;
   const radius = side / 2;
@@ -137,7 +137,7 @@ export function cardImage(scene: Phaser.Scene, track: Track, width: number, heig
         for (let x = Math.floor(cx - radius); x <= cx + radius; x++) if (Math.hypot(x - cx, y - cy) <= radius) paint(i, x, y);
       }
     });
-  const radius = ROAD * scale * 0.95;
+  const radius = (ROAD + (track.wider ?? 0)) * scale * 0.95;
   const seen = new Set<number>();
   const once = (x: number, y: number) => !seen.has(y * w + x) && !!seen.add(y * w + x);
   stroke(radius + 2, (_, x, y) => once(x, y + 2) && picture.set(x + 1, y + 2, INK, 0.4));

@@ -1,4 +1,5 @@
 import type { Words } from '../language';
+import type { Level } from './classes';
 
 /** Trasy wyścigów i ich geometria. Jednostka to jeden duży piksel obrazu. */
 export type Theme =
@@ -47,6 +48,10 @@ export interface Track {
   /** Wygląd trasy. Od tej nazwy zależy też zapis rekordu w telefonie, więc nie wolno jej zmieniać. */
   id: Theme;
   name: Words;
+  /** Klasa trasy. */
+  level: Level;
+  /** O ile droga jest szersza z każdej strony niż na trudnych trasach. */
+  wider?: number;
   width: number;
   height: number;
   /** Główna nawierzchnia drogi. */
@@ -65,12 +70,15 @@ export interface Track {
   turbos: { at: number; side: number }[];
 }
 
+/** Trasy po kolei, od najłatwiejszej. W tej kolejności jadą mistrzostwa. */
 export const TRACKS: Track[] = [
   {
     id: 'meadow',
     name: { en: 'Meadow', pl: 'Łąka' },
-    width: 740,
-    height: 1010,
+    level: 1,
+    wider: 12,
+    width: 851,
+    height: 1162,
     surface: 'asphalt',
     roadside: 'grass',
     sections: [
@@ -78,24 +86,24 @@ export const TRACKS: Track[] = [
     ],
     rivals: 0.79,
     points: [
-      [150, 560],
-      [150, 270],
-      [280, 130],
-      [480, 130],
-      [605, 230],
-      [600, 390],
-      [480, 480],
-      [360, 480],
-      [313, 499],
-      [294, 546],
-      [313, 593],
-      [360, 612],
-      [480, 612],
-      [600, 690],
-      [590, 830],
-      [410, 900],
-      [220, 860],
-      [150, 710],
+      [172, 644],
+      [172, 310],
+      [322, 150],
+      [552, 150],
+      [696, 264],
+      [690, 448],
+      [552, 552],
+      [414, 552],
+      [360, 574],
+      [338, 628],
+      [360, 682],
+      [414, 704],
+      [552, 704],
+      [690, 793],
+      [678, 954],
+      [471, 1035],
+      [253, 989],
+      [172, 816],
     ],
     humps: [
       { at: 0.09, length: 110, height: 15 },
@@ -113,37 +121,39 @@ export const TRACKS: Track[] = [
   {
     id: 'circuit',
     name: { en: 'Speedway', pl: 'Autodrom' },
-    width: 1100,
-    height: 1080,
+    level: 1,
+    wider: 12,
+    width: 1265,
+    height: 1242,
     surface: 'asphalt',
     roadside: 'grass',
     sections: [],
     rivals: 0.84,
     points: [
-      [140, 640],
-      [140, 340],
-      [210, 180],
-      [380, 130],
-      [620, 130],
-      [850, 140],
-      [970, 250],
-      [930, 410],
-      [790, 475],
-      [640, 479],
-      [470, 479],
-      [423, 498],
-      [404, 545],
-      [423, 592],
-      [470, 611],
-      [640, 611],
-      [800, 620],
-      [940, 700],
-      [960, 860],
-      [840, 960],
-      [600, 950],
-      [360, 960],
-      [190, 900],
-      [140, 780],
+      [161, 736],
+      [161, 391],
+      [241, 207],
+      [437, 150],
+      [713, 150],
+      [977, 161],
+      [1116, 288],
+      [1070, 471],
+      [908, 546],
+      [736, 551],
+      [540, 551],
+      [486, 573],
+      [465, 627],
+      [486, 681],
+      [540, 703],
+      [736, 703],
+      [920, 713],
+      [1081, 805],
+      [1104, 989],
+      [966, 1104],
+      [690, 1092],
+      [414, 1104],
+      [218, 1035],
+      [161, 897],
     ],
     humps: [
       { at: 0.051, length: 130, height: 17 },
@@ -161,8 +171,122 @@ export const TRACKS: Track[] = [
     ],
   },
   {
+    id: 'beach',
+    name: { en: 'Beach', pl: 'Plaża' },
+    level: 1,
+    wider: 12,
+    width: 1322,
+    height: 1092,
+    surface: 'asphalt',
+    roadside: 'sand',
+    sections: [
+      { from: 0.28, to: 0.42, surface: 'sand' },
+    ],
+    rivals: 0.82,
+    points: [
+      [150, 644],
+      [150, 368],
+      [253, 184],
+      [483, 144],
+      [656, 207],
+      [702, 356],
+      [702, 518],
+      [723, 572],
+      [777, 593],
+      [831, 572],
+      [853, 518],
+      [853, 356],
+      [920, 195],
+      [1064, 144],
+      [1184, 299],
+      [1184, 598],
+      [1138, 851],
+      [954, 943],
+      [736, 851],
+      [552, 805],
+      [437, 920],
+      [264, 943],
+      [161, 816],
+    ],
+    humps: [
+      { at: 0.05, length: 100, height: 11 },
+      { at: 0.085, length: 120, height: 15 },
+      { at: 0.154, length: 170, height: 18 },
+      { at: 0.206, length: 100, height: 13 },
+      { at: 0.406, length: 80, height: 10 },
+      { at: 0.551, length: 150, height: 16 },
+      { at: 0.584, length: 80, height: 10 },
+      { at: 0.627, length: 80, height: 10 },
+      { at: 0.75, length: 90, height: 11 },
+      { at: 0.777, length: 100, height: 13 },
+    ],
+    turbos: [
+      { at: 0.252, side: -9 },
+      { at: 0.61, side: 9 },
+      { at: 0.808, side: -9 },
+    ],
+  },
+  {
+    id: 'autumn',
+    name: { en: 'Autumn', pl: 'Jesień' },
+    level: 2,
+    wider: 6,
+    width: 900,
+    height: 1100,
+    surface: 'asphalt',
+    roadside: 'grass',
+    sections: [
+      { from: 0.36, to: 0.46, surface: 'mud' },
+      { from: 0.62, to: 0.76, surface: 'dirt' },
+    ],
+    rivals: 0.84,
+    points: [
+      [140, 640],
+      [140, 340],
+      [230, 170],
+      [420, 130],
+      [600, 190],
+      [770, 170],
+      [810, 310],
+      [710, 415],
+      [560, 430],
+      [430, 430],
+      [383, 449],
+      [364, 496],
+      [383, 543],
+      [430, 562],
+      [570, 562],
+      [720, 620],
+      [775, 760],
+      [740, 900],
+      [600, 980],
+      [400, 960],
+      [220, 930],
+      [150, 800],
+    ],
+    humps: [
+      { at: 0.055, length: 90, height: 11 },
+      { at: 0.101, length: 170, height: 18 },
+      { at: 0.194, length: 150, height: 16 },
+      { at: 0.246, length: 100, height: 13 },
+      { at: 0.291, length: 100, height: 13 },
+      { at: 0.455, length: 80, height: 10 },
+      { at: 0.621, length: 100, height: 12 },
+      { at: 0.81, length: 120, height: 15 },
+      { at: 0.871, length: 110, height: 14 },
+      { at: 0.928, length: 80, height: 10 },
+    ],
+    turbos: [
+      { at: 0.033, side: -9 },
+      { at: 0.576, side: 9 },
+      { at: 0.847, side: -9 },
+    ],
+  },
+  {
     id: 'desert',
     name: { en: 'Desert', pl: 'Pustynia' },
+    level: 2,
+    wider: 6,
     width: 990,
     height: 1000,
     surface: 'dirt',
@@ -216,6 +340,8 @@ export const TRACKS: Track[] = [
   {
     id: 'winter',
     name: { en: 'Winter', pl: 'Zima' },
+    level: 2,
+    wider: 6,
     width: 1110,
     height: 1030,
     surface: 'snow',
@@ -270,62 +396,9 @@ export const TRACKS: Track[] = [
     ],
   },
   {
-    id: 'autumn',
-    name: { en: 'Autumn', pl: 'Jesień' },
-    width: 900,
-    height: 1100,
-    surface: 'asphalt',
-    roadside: 'grass',
-    sections: [
-      { from: 0.36, to: 0.46, surface: 'mud' },
-      { from: 0.62, to: 0.76, surface: 'dirt' },
-    ],
-    rivals: 0.84,
-    points: [
-      [140, 640],
-      [140, 340],
-      [230, 170],
-      [420, 130],
-      [600, 190],
-      [770, 170],
-      [810, 310],
-      [710, 415],
-      [560, 430],
-      [430, 430],
-      [383, 449],
-      [364, 496],
-      [383, 543],
-      [430, 562],
-      [570, 562],
-      [720, 620],
-      [775, 760],
-      [740, 900],
-      [600, 980],
-      [400, 960],
-      [220, 930],
-      [150, 800],
-    ],
-    humps: [
-      { at: 0.055, length: 90, height: 11 },
-      { at: 0.101, length: 170, height: 18 },
-      { at: 0.194, length: 150, height: 16 },
-      { at: 0.246, length: 100, height: 13 },
-      { at: 0.291, length: 100, height: 13 },
-      { at: 0.455, length: 80, height: 10 },
-      { at: 0.621, length: 100, height: 12 },
-      { at: 0.81, length: 120, height: 15 },
-      { at: 0.871, length: 110, height: 14 },
-      { at: 0.928, length: 80, height: 10 },
-    ],
-    turbos: [
-      { at: 0.033, side: -9 },
-      { at: 0.576, side: 9 },
-      { at: 0.847, side: -9 },
-    ],
-  },
-  {
     id: 'mountain',
     name: { en: 'Alpine Road', pl: 'Górska szosa' },
+    level: 3,
     width: 1050,
     height: 1150,
     surface: 'asphalt',
@@ -380,63 +453,9 @@ export const TRACKS: Track[] = [
     ],
   },
   {
-    id: 'beach',
-    name: { en: 'Beach', pl: 'Plaża' },
-    width: 1150,
-    height: 950,
-    surface: 'asphalt',
-    roadside: 'sand',
-    sections: [
-      { from: 0.28, to: 0.42, surface: 'sand' },
-      { from: 0.66, to: 0.78, surface: 'sand' },
-    ],
-    rivals: 0.86,
-    points: [
-      [130, 560],
-      [130, 320],
-      [220, 160],
-      [420, 125],
-      [570, 180],
-      [610, 310],
-      [610, 450],
-      [629, 497],
-      [676, 516],
-      [723, 497],
-      [742, 450],
-      [742, 310],
-      [800, 170],
-      [925, 125],
-      [1030, 260],
-      [1030, 520],
-      [990, 740],
-      [830, 820],
-      [640, 740],
-      [480, 700],
-      [380, 800],
-      [230, 820],
-      [140, 710],
-    ],
-    humps: [
-      { at: 0.05, length: 100, height: 11 },
-      { at: 0.085, length: 120, height: 15 },
-      { at: 0.154, length: 170, height: 18 },
-      { at: 0.206, length: 100, height: 13 },
-      { at: 0.406, length: 80, height: 10 },
-      { at: 0.551, length: 150, height: 16 },
-      { at: 0.584, length: 80, height: 10 },
-      { at: 0.627, length: 80, height: 10 },
-      { at: 0.75, length: 90, height: 11 },
-      { at: 0.777, length: 100, height: 13 },
-    ],
-    turbos: [
-      { at: 0.252, side: -9 },
-      { at: 0.61, side: 9 },
-      { at: 0.808, side: -9 },
-    ],
-  },
-  {
     id: 'city',
     name: { en: 'Neon City', pl: 'Neony' },
+    level: 3,
     width: 1000,
     height: 1100,
     surface: 'asphalt',
@@ -487,8 +506,65 @@ export const TRACKS: Track[] = [
     ],
   },
   {
+    id: 'swamp',
+    name: { en: 'Swamp', pl: 'Bagno' },
+    level: 4,
+    width: 1030,
+    height: 1150,
+    surface: 'mud',
+    roadside: 'mud',
+    sections: [
+      { from: 0.35, to: 0.5, surface: 'dirt' },
+      { from: 0.7, to: 0.82, surface: 'asphalt' },
+    ],
+    rivals: 0.88,
+    points: [
+      [140, 760],
+      [140, 480],
+      [150, 250],
+      [290, 130],
+      [430, 190],
+      [470, 320],
+      [470, 450],
+      [489, 497],
+      [536, 516],
+      [583, 497],
+      [602, 450],
+      [602, 310],
+      [670, 180],
+      [810, 140],
+      [915, 290],
+      [900, 520],
+      [790, 690],
+      [600, 720],
+      [450, 780],
+      [430, 930],
+      [310, 1035],
+      [180, 970],
+    ],
+    humps: [
+      { at: 0.033, length: 90, height: 11 },
+      { at: 0.076, length: 80, height: 10 },
+      { at: 0.1, length: 80, height: 10 },
+      { at: 0.125, length: 80, height: 10 },
+      { at: 0.278, length: 100, height: 13 },
+      { at: 0.411, length: 150, height: 16 },
+      { at: 0.551, length: 150, height: 16 },
+      { at: 0.62, length: 170, height: 18 },
+      { at: 0.662, length: 110, height: 14 },
+      { at: 0.725, length: 120, height: 15 },
+      { at: 0.756, length: 90, height: 12 },
+    ],
+    turbos: [
+      { at: 0.058, side: -9 },
+      { at: 0.312, side: 9 },
+      { at: 0.589, side: -9 },
+    ],
+  },
+  {
     id: 'volcano',
     name: { en: 'Volcano', pl: 'Wulkan' },
+    level: 4,
     width: 1150,
     height: 1050,
     surface: 'dirt',
@@ -546,63 +622,9 @@ export const TRACKS: Track[] = [
     ],
   },
   {
-    id: 'swamp',
-    name: { en: 'Swamp', pl: 'Bagno' },
-    width: 1030,
-    height: 1150,
-    surface: 'mud',
-    roadside: 'mud',
-    sections: [
-      { from: 0.35, to: 0.5, surface: 'dirt' },
-      { from: 0.7, to: 0.82, surface: 'asphalt' },
-    ],
-    rivals: 0.88,
-    points: [
-      [140, 760],
-      [140, 480],
-      [150, 250],
-      [290, 130],
-      [430, 190],
-      [470, 320],
-      [470, 450],
-      [489, 497],
-      [536, 516],
-      [583, 497],
-      [602, 450],
-      [602, 310],
-      [670, 180],
-      [810, 140],
-      [915, 290],
-      [900, 520],
-      [790, 690],
-      [600, 720],
-      [450, 780],
-      [430, 930],
-      [310, 1035],
-      [180, 970],
-    ],
-    humps: [
-      { at: 0.033, length: 90, height: 11 },
-      { at: 0.076, length: 80, height: 10 },
-      { at: 0.1, length: 80, height: 10 },
-      { at: 0.125, length: 80, height: 10 },
-      { at: 0.278, length: 100, height: 13 },
-      { at: 0.411, length: 150, height: 16 },
-      { at: 0.551, length: 150, height: 16 },
-      { at: 0.62, length: 170, height: 18 },
-      { at: 0.662, length: 110, height: 14 },
-      { at: 0.725, length: 120, height: 15 },
-      { at: 0.756, length: 90, height: 12 },
-    ],
-    turbos: [
-      { at: 0.058, side: -9 },
-      { at: 0.312, side: 9 },
-      { at: 0.589, side: -9 },
-    ],
-  },
-  {
     id: 'glacier',
     name: { en: 'Glacier', pl: 'Lodowiec' },
+    level: 5,
     width: 1200,
     height: 1000,
     surface: 'ice',
@@ -657,6 +679,7 @@ export const TRACKS: Track[] = [
   {
     id: 'moon',
     name: { en: 'Moon', pl: 'Księżyc' },
+    level: 5,
     width: 1200,
     height: 1150,
     surface: 'dust',
@@ -717,7 +740,7 @@ export const TRACKS: Track[] = [
   },
 ];
 
-/** Od środka do krawędzi asfaltu. */
+/** Od środka do krawędzi asfaltu na wąskiej trasie. Na szerszych wszystkie te odległości rosną o `wider`. */
 export const ROAD = 30;
 /** Od środka drogi do płotu, którego nie da się przejechać. */
 export const FENCE = 54;
@@ -892,11 +915,12 @@ function humpAt({ track, length }: Course, along: number): number {
 
 /** Wysokość terenu: garby w poprzek drogi i rampy na zakrętach. */
 export function heightAt(course: Course, { along, side }: Place): number {
-  const far = Math.min(1, Math.max(0, (Math.abs(side) - FENCE) / (HILL_END - FENCE)));
+  const wider = course.track.wider ?? 0;
+  const far = Math.min(1, Math.max(0, (Math.abs(side) - wider - FENCE) / (HILL_END - FENCE)));
   if (far === 1) return 0;
   const hump = humpAt(course, along);
   const ramp = rampAt(course, along);
-  const outward = side * Math.sign(ramp);
+  const outward = side * Math.sign(ramp) - wider;
   let height = hump * (1 - far * far * (3 - 2 * far));
   if (ramp && outward > RAMP_START && outward < RAMP_END) {
     const curve = Math.min(1, (outward - RAMP_START) / (LIP - RAMP_START)) ** RAMP_CURVE;
@@ -910,7 +934,7 @@ export function heightAt(course: Course, { along, side }: Place): number {
 /** Czy to miejsce leży na wygiętej części rampy. */
 export function isOnRamp(course: Course, { along, side }: Place): boolean {
   const ramp = rampAt(course, along);
-  return ramp !== 0 && side * Math.sign(ramp) > RAMP_START;
+  return ramp !== 0 && side * Math.sign(ramp) > RAMP_START + (course.track.wider ?? 0);
 }
 
 export function surfaceAt({ track, length }: Course, along: number): Surface {
@@ -920,7 +944,7 @@ export function surfaceAt({ track, length }: Course, along: number): Surface {
 
 /** Czy to miejsce leży na poboczu. Rampa liczy się jak droga. */
 export function isOffRoad(course: Course, { along, side }: Place): boolean {
-  if (Math.abs(side) <= ROAD + 3) return false;
+  if (Math.abs(side) <= ROAD + (course.track.wider ?? 0) + 3) return false;
   return side * rampAt(course, along) <= 0 || Math.abs(rampAt(course, along)) < 0.3;
 }
 

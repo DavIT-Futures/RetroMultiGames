@@ -2,11 +2,10 @@ import * as Phaser from 'phaser';
 import { t } from '../language';
 import { PIXEL } from '../pixels';
 import { forgetOtherCars, paintCar, paintPortrait, paintShadow, portraitImage } from '../race/carArt';
-import { rivalsFor } from '../race/championship';
+import { chosenCar, rivalsFor } from '../race/championship';
 import { MODELS } from '../race/garage';
 import { paintGround } from '../race/ground';
 import { addPanel, paintBeam, paintPuffs } from '../race/hud';
-import { loadCar } from '../race/results';
 import { buildCourse, TRACKS, type Track } from '../race/tracks';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 
@@ -46,7 +45,7 @@ export class RaceLoadingScene extends Phaser.Scene {
       .text(width / 2, height * 0.34 + 110, t({ en: 'Preparing the track', pl: 'Szykuję trasę' }), { fontFamily: TEXT_FONT, fontSize: 72, color: COLORS.accent })
       .setOrigin(0.5);
     this.bar = this.add.graphics({ x: width / 2 - BAR_WIDTH / 2, y: height * 0.55 });
-    const model = loadCar();
+    const model = chosenCar(this.isCup);
     paintPortrait(this, model);
     this.car = this.add.image(0, height * 0.55 - 70, portraitImage(model)).setScale(PIXEL);
     this.work = this.prepare(track);
@@ -70,8 +69,8 @@ export class RaceLoadingScene extends Phaser.Scene {
     paintShadow(this);
     paintPuffs(this);
     paintBeam(this);
-    const player = loadCar();
-    const models = [player, ...rivalsFor(track, player, this.isCup)];
+    const player = chosenCar(this.isCup);
+    const models = [player, ...rivalsFor(track, player, this.isCup).models];
     forgetOtherCars(this, models, MODELS);
     for (const [i, model] of models.entries()) {
       paintCar(this, model);

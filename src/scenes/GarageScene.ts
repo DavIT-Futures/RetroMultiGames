@@ -2,14 +2,14 @@ import * as Phaser from 'phaser';
 import { COMMON, t } from '../language';
 import { PIXEL } from '../pixels';
 import { paintPortrait, portraitImage, Showroom } from '../race/carArt';
+import { chooseCar, chosenCar, giftLevel, isAvailable, loadSeason } from '../race/championship';
+import { CLASSES, LEVELS } from '../race/classes';
 import { MODELS, type CarModel } from '../race/garage';
 import { addPanel, paintPodium } from '../race/hud';
-import { isUnlocked, loadCar, saveCar } from '../race/results';
 import { TRACKS, type Track } from '../race/tracks';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
 
-const COLUMNS = 5;
 const CELL_WIDTH = 200;
 /** Obrót auta na podeście: radiany na sekundę i czas jednej klatki. */
 const SPIN = 0.7;
@@ -32,7 +32,7 @@ export class GarageScene extends Phaser.Scene {
   init(data: { trackId?: Track['id']; isCup?: boolean; model?: CarModel; angle?: number }): void {
     this.trackId = data.trackId ?? TRACKS[0]!.id;
     this.isCup = data.isCup ?? false;
-    this.model = data.model ?? loadCar();
+    this.model = data.model ?? chosenCar(this.isCup);
     this.angle = data.angle ?? 0.6;
     this.sinceSpin = 0;
   }
@@ -40,7 +40,7 @@ export class GarageScene extends Phaser.Scene {
   create(): void {
     const { width, height } = this.scale;
     const { model } = this;
-    const isOpen = isUnlocked(model);
+    const isOpen = isAvailable(model, this.isCup);
     const spare = height - 1920;
     const top = 50 + spare * 0.15;
     addPanel(this);
@@ -61,12 +61,8 @@ export class GarageScene extends Phaser.Scene {
       .text(width / 2, info, t(model.name), { fontFamily: TITLE_FONT, fontSize: 56, color: isOpen ? COLORS.title : COLORS.accent })
       .setOrigin(0.5, 0)
       .setShadow(4, 4, COLORS.titleShadow, 0);
-    const prize = TRACKS.find(({ id }) => id === model.prize);
-    const prizeHint = prize
-      ? t({ en: `To get it, win the ${prize.name.en} track`, pl: `Do zdobycia: wygraj trasę ${prize.name.pl}` })
-      : '';
     this.add
-      .text(width / 2, info + 70, isOpen ? t(model.description) : prizeHint, {
+      .text(width / 2, info + 70, isOpen ? t(model.description) : this.prizeHint(), {
         fontFamily: TEXT_FONT,
         fontSize: 56,
         color: COLORS.text,
@@ -75,7 +71,7 @@ export class GarageScene extends Phaser.Scene {
     this.addBars(info + 172);
 
     const y = height - 110 - spare * 0.08;
-    this.addCars(info + 340, y - 90);
+    this.addCars(info + 326, y - 80);
 
     addButton(this, { x: width / 2 - 290, y, width: 370, label: this.isCup ? t({ en: 'Back', pl: 'Wróć' }) : t(COMMON.tracks), onPress: () => this.scene.start(this.isCup ? 'raceCup' : 'raceTracks') });
     addButton(this, {
@@ -86,7 +82,7 @@ export class GarageScene extends Phaser.Scene {
       highlighted: isOpen,
       onPress: () => {
         if (!isOpen) return;
-        saveCar(model);
+        chooseCar(model, this.isCup);
         this.scene.start('race', { trackId: this.trackId, isCup: this.isCup });
       },
     });
@@ -103,6 +99,17 @@ export class GarageScene extends Phaser.Scene {
 
   private show(model: CarModel): void {
     this.scene.restart({ trackId: this.trackId, isCup: this.isCup, model, angle: this.angle });
+  }
+
+  /** Jak zdobyć zablokowane auto. */
+  private prizeHint(): string {
+    const { model, isCup } = this;
+    const level = isCup && giftLevel(model);
+    if (level) return t({ en: `Yours when you reach the ${CLASSES[level].name.en} class`, pl: `Dostaniesz je w klasie ${CLASSES[level].name.pl}` });
+    const index = TRACKS.findIndex(({ id }) => id === model.prize);
+    if (isCup && index < loadSeason().round) return t({ en: 'Not won this season', pl: 'Nie zdobyte w tym sezonie' });
+    const { name } = TRACKS[index]!;
+    return t({ en: `To get it, win the ${name.en} track`, pl: `Do zdobycia: wygraj trasę ${name.pl}` });
   }
 
   private addBars(top: number): void {
@@ -126,17 +133,24 @@ export class GarageScene extends Phaser.Scene {
     });
   }
 
-  /** Wszystkie auta w miejscu między podanymi wysokościami. */
+  /** Wszystkie auta między podanymi wysokościami. Każda klasa to kolumna. */
   private addCars(from: number, to: number): void {
-    const rows = Math.ceil(MODELS.length / COLUMNS);
-    const cellHeight = Math.min(180, (to - from) / rows);
-    const top = (from + to - rows * cellHeight) / 2;
+    const LABEL = 56;
+    const rows = Math.max(...LEVELS.map((level) => MODELS.filter((model) => model.level === level).length));
+    const cellHeight = Math.min(180, (to - from - LABEL) / rows);
+    const top = (from + to + LABEL - rows * cellHeight) / 2;
+    const columnX = (level: number) => this.scale.width / 2 + (level - 3) * CELL_WIDTH;
+    LEVELS.forEach((level) => {
+      const { name, color } = CLASSES[level];
+      const style = { fontFamily: TEXT_FONT, fontSize: 48, color: Phaser.Display.Color.IntegerToColor(color).rgba };
+      this.add.text(columnX(level), top - LABEL / 2, t(name), style).setOrigin(0.5);
+      this.add.graphics().fillStyle(color).fillRect(columnX(level) - CELL_WIDTH / 2 + 6, top - 6, CELL_WIDTH - 12, 6);
+    });
     MODELS.forEach((model, i) => {
-      const row = Math.floor(i / COLUMNS);
-      const inRow = Math.min(COLUMNS, MODELS.length - row * COLUMNS);
-      const x = this.scale.width / 2 + ((i % COLUMNS) - (inRow - 1) / 2) * CELL_WIDTH;
-      const y = top + (row + 0.5) * cellHeight;
-      const isOpen = isUnlocked(model);
+      const row = MODELS.filter(({ level }) => level === model.level).indexOf(model);
+      const x = columnX(model.level);
+      const y = top + (row + 0.5) * cellHeight + 4;
+      const isOpen = isAvailable(model, this.isCup);
       const isChosen = model.id === this.model.id;
       const [w, h] = [CELL_WIDTH - 12, cellHeight - 12];
       const cell = this.add
@@ -151,7 +165,7 @@ export class GarageScene extends Phaser.Scene {
       });
       const show = () => {
         paintPortrait(this, model);
-        const image = this.add.image(0, 0, portraitImage(model)).setScale(PIXEL);
+        const image = this.add.image(0, 0, portraitImage(model)).setScale(Math.min(PIXEL, h / 110));
         button.add(isOpen ? image : [image.setTint(0x120e30), this.lock()]);
       };
       if (this.textures.exists(portraitImage(model))) show();
