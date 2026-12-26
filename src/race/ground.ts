@@ -2,7 +2,7 @@ import type * as Phaser from 'phaser';
 import { dither, noise, Picture, random, shade, smoothstep, toRgb, type Ramp } from '../pixels';
 import { bakeTexture, drawFan, growProps, patchAt, SCENERY, TILE, type Prop, type Scenery } from './scenery';
 import { FENCE, heightAt, ROAD, type Course } from './tracks';
-import { DETAIL, flatY, screenY, VIEW, viewHeight } from './view';
+import { DETAIL, flatY, imageSize, screenY, VIEW, viewHeight } from './view';
 
 export const GROUND_IMAGE = 'race-ground';
 const CURB = 4.5;
@@ -19,10 +19,10 @@ export const isGroundReady = (scene: Phaser.Scene, id: string): boolean => paint
  * W pamięci zostaje tylko ostatnia trasa.
  */
 export function* paintGround(scene: Phaser.Scene, course: Course): Generator<number> {
-  const { track, samples, length } = course;
+  const { track, samples, banks, length } = course;
   const { width, height } = track;
   const scenery = SCENERY[track.id];
-  const picture = new Picture(width * DETAIL, viewHeight(height) * DETAIL);
+  const picture = new Picture(imageSize(width), imageSize(viewHeight(height)));
 
   const nearest = findNearest(course);
   yield 0.1;
@@ -59,6 +59,9 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
       land[y * width + x] = heightAt(course, at);
     }
   }
+  // Rozmycie wygładza zbocza tam, gdzie odcinki trasy stykają się pod kątem.
+  smoothLand(land, width, height, 1);
+  smoothLand(land, width, height, width);
   const landAt = (x: number, y: number): number => {
     if (y < 0 || y >= height - 1 || x >= width - 1) return 0;
     const [left, top] = [Math.floor(x), Math.floor(y)];
@@ -78,6 +81,8 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
     return depth;
   };
 
+  const bankAt = (along: number) => banks[Math.floor((along / length) * samples.length) % samples.length]!;
+
   for (let row = 0; row < picture.height; row++) {
     const flat = flatY((row + 0.5) / DETAIL);
     for (let column = 0; column < picture.width; column++) {
@@ -85,17 +90,17 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
       let y = flat;
       let z = 0;
       // Garb przesuwa punkt w górę ekranu, więc szuka miejsca, które naprawdę widać w tym pikselu.
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < 18; i++) {
         const next = landAt(x, flat + z);
         if (Math.abs(next - z) < 0.05) break;
         z = next;
       }
       y = flat + z;
       // Zbocza zwrócone w lewo i w głąb ekranu są jasne, a przeciwne ciemne.
-      const slope = z > 0.05 ? Math.max(-0.3, Math.min(0.26, (landAt(x + 2, y) - z + landAt(x, y + 2) - z) * 0.3)) : 0;
+      const slope = z > 0.05 ? Math.max(-0.34, Math.min(0.28, (landAt(x + 2, y) - z + landAt(x, y + 2) - z) * 0.36)) : 0;
       const at = y >= 0 ? placeAt(x, y) : null;
       const away = at ? Math.abs(at.side) : Infinity;
-      if (at && away <= ROAD) paintRoad(picture, scenery, roadTile, column, row, at.along, at.side, length, slope);
+      if (at && away <= ROAD) paintRoad(picture, scenery, roadTile, column, row, at.along, at.side, length, slope, bankAt(at.along));
       else if (at && away <= ROAD + CURB) paintCurb(picture, scenery, column, row, at.along, (away - ROAD) / CURB, slope);
       else {
         const depth = away > FENCE + 16 ? poolAt(x, y) : -1;
@@ -118,13 +123,22 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
   yield 1;
 }
 
-function paintRoad(picture: Picture, { road, line }: Scenery, tile: Float32Array, column: number, row: number, along: number, side: number, length: number, slope: number): void {
+function paintRoad(picture: Picture, { road, line }: Scenery, tile: Float32Array, column: number, row: number, along: number, side: number, length: number, slope: number, bank: number): void {
   const away = Math.abs(side);
   const texture = tile[(row % TILE) * TILE + (column % TILE)]!;
   // Środkiem i po torze jazdy droga jest ciemniejsza od gumy, a przy brzegach zakurzona.
   const rubber = -0.13 * Math.exp(-(((away - 9) / 6) ** 2));
   const edge = smoothstep(ROAD - 7, ROAD, away) * 0.1;
-  const light = 0.44 + (texture - 0.5) * 0.7 + rubber + edge + slope;
+  // Na zakrętach są ślady z dawnych wyścigów: pary wąskich pasów, które zaczynają się i kończą w różnych miejscach.
+  let marks = 0;
+  if (Math.abs(bank) > 4) {
+    const outward = side * Math.sign(bank) + Math.sin(along / 37) * 5;
+    const lane = Math.floor((outward + 60) / 9);
+    const across = (outward + 60) % 9;
+    const isTyre = Math.abs(across - 1.5) < 0.75 || Math.abs(across - 7) < 0.75;
+    if (isTyre && noise(along / 24, lane * 7) > 0.46) marks = -0.17 * smoothstep(4, 10, Math.abs(bank));
+  }
+  const light = marks + 0.44 + (texture - 0.5) * 0.7 + rubber + edge + slope;
   const start = along > length / 2 ? along - length : along;
   if (Math.abs(start) < 6) {
     const isWhite = (Math.floor((side + 60) / 4) + Math.floor((start + 60) / 4)) % 2 === 0;
@@ -172,6 +186,24 @@ function paintPool(picture: Picture, { pool }: Scenery, column: number, row: num
   const crest = waves > 0.76 ? 0.3 : 0;
   const bank = depth < 0.05 ? (glow ? -0.25 : 0.34) : 0;
   picture.set(column, row, shade(colors, base + (waves - 0.5) * 0.24 + crest + bank, column, row));
+}
+
+/** Średnia krocząca w jednej osi: krok 1 to poziom, a szerokość terenu to pion. */
+function smoothLand(land: Float32Array, width: number, height: number, step: number): void {
+  const REACH = 4;
+  const source = land.slice();
+  for (let y = REACH; y < height - REACH; y++) {
+    let sum = 0;
+    for (let x = REACH; x < width - REACH; x++) {
+      const i = y * width + x;
+      if (step === 1 && x > REACH) sum += source[i + REACH]! - source[i - REACH - 1]!;
+      else {
+        sum = 0;
+        for (let offset = -REACH; offset <= REACH; offset++) sum += source[i + offset * step]!;
+      }
+      land[i] = sum / (2 * REACH + 1);
+    }
+  }
 }
 
 /** Dla każdego punktu terenu numer najbliższego punktu trasy albo -1 daleko od niej. */

@@ -60,8 +60,13 @@ export const TRACKS: Track[] = [
     ],
     humps: [
       { at: 0.09, length: 110, height: 15 },
+      { at: 0.149, length: 100, height: 13 },
+      { at: 0.204, length: 120, height: 15 },
       { at: 0.26, length: 100, height: 11 },
+      { at: 0.339, length: 80, height: 10 },
+      { at: 0.451, length: 150, height: 16 },
       { at: 0.795, length: 100, height: 11 },
+      { at: 0.918, length: 90, height: 11 },
     ],
   },
   {
@@ -92,10 +97,16 @@ export const TRACKS: Track[] = [
       [150, 780],
     ],
     humps: [
+      { at: 0.032, length: 80, height: 10 },
       { at: 0.065, length: 80, height: 10 },
       { at: 0.095, length: 80, height: 10 },
       { at: 0.24, length: 100, height: 12 },
+      { at: 0.278, length: 100, height: 13 },
+      { at: 0.439, length: 170, height: 18 },
       { at: 0.62, length: 120, height: 17 },
+      { at: 0.659, length: 90, height: 11 },
+      { at: 0.698, length: 120, height: 15 },
+      { at: 0.851, length: 150, height: 16 },
     ],
   },
   {
@@ -104,7 +115,7 @@ export const TRACKS: Track[] = [
     width: 1110,
     height: 1030,
     grip: 180,
-    rivals: 0.8,
+    rivals: 0.78,
     points: [
       [140, 700],
       [140, 420],
@@ -128,9 +139,18 @@ export const TRACKS: Track[] = [
       [190, 860],
     ],
     humps: [
+      { at: 0.038, length: 150, height: 16 },
       { at: 0.08, length: 120, height: 17 },
+      { at: 0.317, length: 150, height: 16 },
+      { at: 0.48, length: 100, height: 13 },
+      { at: 0.51, length: 80, height: 10 },
+      { at: 0.64, length: 90, height: 11 },
+      { at: 0.67, length: 90, height: 11 },
       { at: 0.7, length: 90, height: 11 },
       { at: 0.735, length: 90, height: 11 },
+      { at: 0.794, length: 120, height: 15 },
+      { at: 0.831, length: 120, height: 15 },
+      { at: 0.877, length: 170, height: 18 },
     ],
   },
   {
@@ -139,7 +159,7 @@ export const TRACKS: Track[] = [
     width: 900,
     height: 1100,
     grip: 235,
-    rivals: 0.82,
+    rivals: 0.8,
     points: [
       [140, 640],
       [140, 340],
@@ -162,8 +182,16 @@ export const TRACKS: Track[] = [
     ],
     humps: [
       { at: 0.055, length: 90, height: 11 },
+      { at: 0.101, length: 170, height: 18 },
+      { at: 0.194, length: 150, height: 16 },
+      { at: 0.246, length: 100, height: 13 },
+      { at: 0.296, length: 100, height: 13 },
+      { at: 0.455, length: 80, height: 10 },
       { at: 0.63, length: 100, height: 12 },
+      { at: 0.794, length: 120, height: 15 },
       { at: 0.835, length: 110, height: 14 },
+      { at: 0.869, length: 80, height: 10 },
+      { at: 0.942, length: 90, height: 11 },
     ],
   },
   {
@@ -172,7 +200,7 @@ export const TRACKS: Track[] = [
     width: 1150,
     height: 950,
     grip: 215,
-    rivals: 0.84,
+    rivals: 0.8,
     points: [
       [130, 560],
       [130, 320],
@@ -196,9 +224,17 @@ export const TRACKS: Track[] = [
     ],
     humps: [
       { at: 0.05, length: 100, height: 11 },
+      { at: 0.086, length: 120, height: 15 },
+      { at: 0.153, length: 170, height: 18 },
+      { at: 0.21, length: 100, height: 13 },
+      { at: 0.405, length: 80, height: 10 },
+      { at: 0.532, length: 150, height: 16 },
       { at: 0.57, length: 80, height: 10 },
       { at: 0.6, length: 80, height: 10 },
+      { at: 0.63, length: 90, height: 11 },
       { at: 0.77, length: 100, height: 13 },
+      { at: 0.8, length: 80, height: 10 },
+      { at: 0.946, length: 90, height: 11 },
     ],
   },
   {
@@ -207,7 +243,7 @@ export const TRACKS: Track[] = [
     width: 1000,
     height: 1100,
     grip: 265,
-    rivals: 0.87,
+    rivals: 0.81,
     points: [
       [130, 700],
       [130, 400],
@@ -231,9 +267,17 @@ export const TRACKS: Track[] = [
       [130, 880],
     ],
     humps: [
+      { at: 0.033, length: 100, height: 13 },
       { at: 0.08, length: 120, height: 16 },
+      { at: 0.116, length: 90, height: 11 },
+      { at: 0.215, length: 170, height: 18 },
+      { at: 0.311, length: 100, height: 13 },
+      { at: 0.397, length: 90, height: 11 },
+      { at: 0.471, length: 80, height: 10 },
       { at: 0.5, length: 80, height: 11 },
       { at: 0.53, length: 80, height: 11 },
+      { at: 0.621, length: 150, height: 16 },
+      { at: 0.84, length: 80, height: 10 },
     ],
   },
   {
@@ -242,7 +286,7 @@ export const TRACKS: Track[] = [
     width: 1150,
     height: 1050,
     grip: 230,
-    rivals: 0.89,
+    rivals: 0.82,
     points: [
       [140, 650],
       [140, 380],
@@ -267,11 +311,19 @@ export const TRACKS: Track[] = [
       [150, 820],
     ],
     humps: [
+      { at: 0.036, length: 170, height: 18 },
+      { at: 0.082, length: 120, height: 15 },
+      { at: 0.211, length: 170, height: 18 },
       { at: 0.25, length: 110, height: 14 },
+      { at: 0.28, length: 100, height: 13 },
       { at: 0.45, length: 110, height: 15 },
+      { at: 0.611, length: 100, height: 13 },
+      { at: 0.648, length: 150, height: 16 },
+      { at: 0.688, length: 80, height: 10 },
       { at: 0.79, length: 80, height: 11 },
       { at: 0.82, length: 80, height: 11 },
       { at: 0.85, length: 80, height: 11 },
+      { at: 0.892, length: 90, height: 11 },
     ],
   },
   {
@@ -280,7 +332,7 @@ export const TRACKS: Track[] = [
     width: 1030,
     height: 1150,
     grip: 190,
-    rivals: 0.9,
+    rivals: 0.82,
     points: [
       [140, 760],
       [140, 480],
@@ -302,9 +354,16 @@ export const TRACKS: Track[] = [
       [180, 970],
     ],
     humps: [
+      { at: 0.03, length: 90, height: 11 },
       { at: 0.06, length: 80, height: 10 },
       { at: 0.09, length: 80, height: 10 },
+      { at: 0.118, length: 80, height: 10 },
+      { at: 0.171, length: 100, height: 13 },
+      { at: 0.296, length: 150, height: 16 },
+      { at: 0.447, length: 150, height: 16 },
+      { at: 0.575, length: 170, height: 18 },
       { at: 0.62, length: 110, height: 14 },
+      { at: 0.659, length: 120, height: 15 },
       { at: 0.75, length: 90, height: 12 },
     ],
   },
@@ -314,7 +373,7 @@ export const TRACKS: Track[] = [
     width: 1200,
     height: 1000,
     grip: 150,
-    rivals: 0.9,
+    rivals: 0.79,
     points: [
       [140, 620],
       [140, 360],
@@ -336,9 +395,17 @@ export const TRACKS: Track[] = [
       [140, 800],
     ],
     humps: [
+      { at: 0.031, length: 90, height: 11 },
+      { at: 0.062, length: 90, height: 11 },
       { at: 0.1, length: 100, height: 12 },
+      { at: 0.151, length: 120, height: 15 },
       { at: 0.2, length: 110, height: 14 },
+      { at: 0.236, length: 100, height: 13 },
       { at: 0.51, length: 120, height: 15 },
+      { at: 0.577, length: 170, height: 18 },
+      { at: 0.628, length: 150, height: 16 },
+      { at: 0.707, length: 80, height: 10 },
+      { at: 0.743, length: 120, height: 15 },
     ],
   },
   {
@@ -348,7 +415,7 @@ export const TRACKS: Track[] = [
     height: 1150,
     grip: 210,
     gravity: 140,
-    rivals: 0.93,
+    rivals: 0.81,
     points: [
       [140, 760],
       [140, 420],
@@ -374,10 +441,19 @@ export const TRACKS: Track[] = [
       [140, 910],
     ],
     humps: [
+      { at: 0.025, length: 80, height: 10 },
       { at: 0.07, length: 120, height: 17 },
+      { at: 0.1, length: 100, height: 13 },
+      { at: 0.143, length: 170, height: 18 },
+      { at: 0.253, length: 80, height: 10 },
+      { at: 0.295, length: 100, height: 13 },
       { at: 0.41, length: 90, height: 12 },
+      { at: 0.523, length: 170, height: 18 },
       { at: 0.56, length: 110, height: 15 },
       { at: 0.6, length: 110, height: 15 },
+      { at: 0.628, length: 90, height: 11 },
+      { at: 0.675, length: 150, height: 16 },
+      { at: 0.723, length: 120, height: 15 },
       { at: 0.8, length: 110, height: 16 },
     ],
   },
@@ -387,8 +463,12 @@ export const TRACKS: Track[] = [
 export const ROAD = 30;
 /** Od środka drogi do płotu, którego nie da się przejechać. */
 export const FENCE = 54;
-/** Tu garb całkiem przechodzi w płaski teren. */
-const HUMP_END = 80;
+/** Tu garb i nasyp zakrętu całkiem przechodzą w płaski teren. */
+const HILL_END = 94;
+/** O ile zewnętrzny brzeg ostrego zakrętu jest wyżej od wewnętrznego. */
+const BANK = 17;
+/** Promień zakrętu, przy którym nasyp ma pełną wysokość. */
+const BANK_RADIUS = 75;
 const SPACING = 4;
 
 interface Sample {
@@ -408,6 +488,8 @@ export interface Place {
 export interface Course {
   track: Track;
   samples: Sample[];
+  /** Nasyp przy każdym punkcie: dodatni podnosi prawy brzeg, ujemny lewy. */
+  banks: Float32Array;
   length: number;
 }
 
@@ -440,7 +522,30 @@ export function buildCourse(track: Track): Course {
     const size = Math.hypot(bx - ax, by - ay);
     return { x, y, dx: (bx - ax) / size, dy: (by - ay) / size };
   });
-  return { track, samples, length };
+  return { track, samples, banks: findBanks(samples), length };
+}
+
+/** Zakręt w lewo podnosi prawy brzeg, a w prawo lewy. Średnia z okolicy daje łagodny wjazd na nasyp. */
+function findBanks(samples: Sample[]): Float32Array {
+  const REACH = 14;
+  const count = samples.length;
+  const turns = samples.map(({ dx, dy }, i) => {
+    const next = samples[(i + 1) % count]!;
+    return (dx * next.dy - dy * next.dx) / SPACING;
+  });
+  return Float32Array.from(samples, (_, i) => {
+    let sum = 0;
+    let weights = 0;
+    for (let offset = -REACH; offset <= REACH; offset++) {
+      const weight = 1 - Math.abs(offset) / (REACH + 1);
+      sum += turns[(i + offset + count) % count]! * weight;
+      weights += weight;
+    }
+    const bend = (sum / weights) * BANK_RADIUS;
+    // Łagodne łuki zostają płaskie.
+    const size = Math.min(1, Math.max(0, (Math.abs(bend) - 0.25) / 0.6));
+    return -Math.sign(bend) * size * size * (3 - 2 * size) * BANK;
+  });
 }
 
 /** Gładka zamknięta krzywa przez wszystkie punkty (Catmull-Rom). */
@@ -486,9 +591,9 @@ export function locate({ samples, length }: Course, x: number, y: number, near: 
   return { along: (along + length) % length, side: (y - sy) * dx - (x - sx) * dy };
 }
 
-/** Wysokość terenu: garby w poprzek drogi, które za płotem znikają. */
-export function heightAt({ track, length }: Course, { along, side }: Place): number {
-  const far = Math.min(1, Math.max(0, (Math.abs(side) - ROAD) / (HUMP_END - ROAD)));
+/** Wysokość terenu: garby w poprzek drogi i nasypy na zakrętach, które za płotem znikają. */
+export function heightAt({ track, samples, banks, length }: Course, { along, side }: Place): number {
+  const far = Math.min(1, Math.max(0, (Math.abs(side) - FENCE) / (HILL_END - FENCE)));
   if (far === 1) return 0;
   const fade = 1 - far * far * (3 - 2 * far);
   let height = 0;
@@ -496,5 +601,11 @@ export function heightAt({ track, length }: Course, { along, side }: Place): num
     const away = Math.abs(along - hump.at * length);
     if (away < hump.length / 2) height += (hump.height / 2) * (1 + Math.cos((2 * Math.PI * away) / hump.length));
   }
-  return height * fade;
+  const at = (along / length) * samples.length;
+  const index = Math.floor(at);
+  const before = banks[index % samples.length]!;
+  const bank = before + (banks[(index + 1) % samples.length]! - before) * (at - index);
+  // Nasyp rośnie od wewnętrznego brzegu drogi do zewnętrznego.
+  const outward = Math.min(1, Math.max(0, (side * Math.sign(bank) + ROAD) / (2 * ROAD)));
+  return (height + Math.abs(bank) * outward) * fade;
 }

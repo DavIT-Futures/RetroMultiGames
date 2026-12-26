@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { PIXEL } from '../pixels';
-import { paintCar, paintPortrait, paintShadow, portraitImage } from '../race/carArt';
-import { rivalModels } from '../race/garage';
+import { forgetOtherCars, paintCar, paintPortrait, paintShadow, portraitImage } from '../race/carArt';
+import { MODELS, rivalModels } from '../race/garage';
 import { paintGround } from '../race/ground';
 import { addPanel, paintBeam, paintPuffs } from '../race/hud';
 import { loadCar } from '../race/results';
@@ -65,6 +65,7 @@ export class RaceLoadingScene extends Phaser.Scene {
     paintBeam(this);
     const player = loadCar();
     const models = [player, ...rivalModels(player, TRACKS.indexOf(track))];
+    forgetOtherCars(this, models, MODELS);
     for (const [i, model] of models.entries()) {
       paintCar(this, model);
       yield ((i + 1) / models.length) * 0.3;

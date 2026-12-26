@@ -9,9 +9,16 @@ import { DETAIL, VIEW } from './view';
  */
 
 const DIRECTIONS = 48;
-const PITCHES = [-0.3, 0, 0.3];
+/** Ustawienia auta, po jednym rzędzie klatek: przód w dół lub w górę i przechył na boki. */
+const POSES = [
+  { pitch: 0, roll: 0 },
+  { pitch: -0.3, roll: 0 },
+  { pitch: 0.3, roll: 0 },
+  { pitch: 0, roll: -0.27 },
+  { pitch: 0, roll: 0.27 },
+];
 /** Bok klatki w pikselach rysunku. */
-const FRAME = 68;
+const FRAME = 84;
 export const SHADOW_IMAGE = 'race-shadow';
 export const carImage = ({ id }: CarModel): string => `race-car-${id}`;
 export const portraitImage = ({ id }: CarModel): string => `race-portrait-${id}`;
@@ -374,6 +381,8 @@ function colorsOf({ color, accent }: CarModel): Record<Part, Ramp> {
 interface Pose {
   angle: number;
   pitch: number;
+  /** Dodatni podnosi prawy bok. */
+  roll?: number;
   /** Piksele rysunku na jednostkę trasy. */
   scale: number;
   centerX: number;
@@ -383,17 +392,20 @@ interface Pose {
 }
 
 /** Rysuje powierzchnię z bufora głębi: w każdym pikselu zostaje punkt najbliżej patrzącego. */
-function draw(picture: Picture, surface: Surface, colors: Record<Part, Ramp>, { angle, pitch, scale, centerX, centerY, dot = 1 }: Pose): void {
+function draw(picture: Picture, surface: Surface, colors: Record<Part, Ramp>, { angle, pitch, roll = 0, scale, centerX, centerY, dot = 1 }: Pose): void {
   const [cos, sin, cosPitch, sinPitch] = [Math.cos(angle), Math.sin(angle), Math.cos(pitch), Math.sin(pitch)];
+  const [cosRoll, sinRoll] = [Math.cos(roll), Math.sin(roll)];
   const { width, height } = picture;
   const depths = new Float32Array(width * height).fill(-Infinity);
   const found = new Int32Array(width * height).fill(-1);
   const { x, y, z, nx, ny, nz, parts } = surface;
   for (let i = 0; i < parts.length; i++) {
-    const forward = x[i]! * cosPitch - z[i]! * sinPitch;
-    const up = z[i]! * cosPitch + x[i]! * sinPitch;
-    const across = forward * cos - y[i]! * sin;
-    const deep = forward * sin + y[i]! * cos;
+    const right = y[i]! * cosRoll - z[i]! * sinRoll;
+    const high = z[i]! * cosRoll + y[i]! * sinRoll;
+    const forward = x[i]! * cosPitch - high * sinPitch;
+    const up = high * cosPitch + x[i]! * sinPitch;
+    const across = forward * cos - right * sin;
+    const deep = forward * sin + right * cos;
     const px = Math.floor(centerX + across * scale);
     const py = Math.floor(centerY + (deep - up) * VIEW * scale);
     if (px < 0 || py < 0 || px >= width || py >= height) continue;
@@ -410,10 +422,12 @@ function draw(picture: Picture, surface: Surface, colors: Record<Part, Ramp>, { 
     for (let px = 0; px < width; px++) {
       const i = found[py * width + px]!;
       if (i < 0) continue;
-      const forward = nx[i]! * cosPitch - nz[i]! * sinPitch;
-      const up = nz[i]! * cosPitch + nx[i]! * sinPitch;
-      const across = forward * cos - ny[i]! * sin;
-      const deep = forward * sin + ny[i]! * cos;
+      const right = ny[i]! * cosRoll - nz[i]! * sinRoll;
+      const high = nz[i]! * cosRoll + ny[i]! * sinRoll;
+      const forward = nx[i]! * cosPitch - high * sinPitch;
+      const up = high * cosPitch + nx[i]! * sinPitch;
+      const across = forward * cos - right * sin;
+      const deep = forward * sin + right * cos;
       const light = lightOn(across, (deep - up) * VIEW, (deep + up) * VIEW);
       const part = parts[i]!;
       const isShiny = part !== 'tyre' && part !== 'dark' && part !== 'skin';
@@ -425,23 +439,23 @@ function draw(picture: Picture, surface: Surface, colors: Record<Part, Ramp>, { 
   }
 }
 
-/** Arkusz auta na trasę: kierunki w poziomie, a w pionie zjazd, płasko i podjazd. */
+/** Arkusz auta na trasę: kierunki w poziomie, a ustawienia w pionie. */
 export function paintCar(scene: Phaser.Scene, model: CarModel): void {
   const name = carImage(model);
   if (scene.textures.exists(name)) return;
-  const surface = surfaceOf(model.body, 0.34);
+  const surface = surfaceOf(model.body, 0.29);
   const colors = colorsOf(model);
-  const sheet = new Picture(DIRECTIONS * FRAME, PITCHES.length * FRAME);
-  PITCHES.forEach((pitch, row) => {
+  const sheet = new Picture(DIRECTIONS * FRAME, POSES.length * FRAME);
+  POSES.forEach(({ pitch, roll }, row) => {
     for (let direction = 0; direction < DIRECTIONS; direction++) {
       const frame = new Picture(FRAME, FRAME);
       const angle = (direction / DIRECTIONS) * Math.PI * 2;
-      draw(frame, surface, colors, { angle, pitch, scale: DETAIL, centerX: FRAME / 2, centerY: FRAME / 2 });
+      draw(frame, surface, colors, { angle, pitch, roll, scale: DETAIL, centerX: FRAME / 2, centerY: FRAME / 2 });
       frame.finish(INK, { x: 0, y: 0, alpha: 0 });
       sheet.paste(frame, direction * FRAME, row * FRAME);
     }
   });
-  addFrames(scene, sheet, name, PITCHES.length);
+  addFrames(scene, sheet, name, POSES.length);
 }
 
 /** Miękki cień w kształcie nadwozia, wspólny dla wszystkich aut. */
@@ -478,10 +492,17 @@ export function directionFrame(angle: number): number {
   return ((direction % DIRECTIONS) + DIRECTIONS) % DIRECTIONS;
 }
 
-/** Klatka auta jadącego w danym kierunku. */
-export function carFrame(angle: number, slope: number): number {
-  const pitch = slope > 0.15 ? 2 : slope < -0.15 ? 0 : 1;
-  return pitch * DIRECTIONS + directionFrame(angle);
+/** Klatka auta jadącego w danym kierunku. Wygrywa większe z nachyleń: w przód albo na bok. */
+export function carFrame(angle: number, slope: number, roll: number): number {
+  let pose = 0;
+  if (Math.abs(slope) > 0.13 && Math.abs(slope) >= Math.abs(roll)) pose = slope < 0 ? 1 : 2;
+  else if (Math.abs(roll) > 0.13) pose = roll < 0 ? 3 : 4;
+  return pose * DIRECTIONS + directionFrame(angle);
+}
+
+/** Zwalnia pamięć po autach, które nie jadą w tym wyścigu. */
+export function forgetOtherCars(scene: Phaser.Scene, models: CarModel[], all: CarModel[]): void {
+  for (const model of all) if (!models.includes(model) && scene.textures.exists(carImage(model))) scene.textures.remove(carImage(model));
 }
 
 /** Małe portrety do wyboru auta. */

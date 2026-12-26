@@ -13,8 +13,10 @@ const DRIFT = 0.35;
 const STEERING = 8;
 const GRAVITY = 260;
 /** Od takiej prędkości w bok opony piszczą i zostawiają ślady. */
-const SKID = 28;
+const SKID = 18;
 const CAR_SIZE = 15;
+/** Jak mocno nasyp pomaga w zakręcie. */
+const BANK_PULL = 0.8;
 /** Rywale za graczem trochę przyspieszają, a przed nim zwalniają, żeby wyścig był wyrównany. */
 const CATCH_UP = 0.1;
 /** Najdłuższy krok obliczeń w sekundach. */
@@ -41,6 +43,8 @@ export interface Car {
   skidding: boolean;
   /** Nachylenie drogi pod autem w kierunku jazdy: dodatnie pod górę. */
   slope: number;
+  /** Przechył na boki: dodatni, gdy prawe koła są wyżej. */
+  roll: number;
   place: Place;
   /** Przejechana droga. Przed pierwszą linią startu jest ujemna. */
   distance: number;
@@ -90,6 +94,7 @@ export function newRace(track: Track, model: CarModel): Race {
       flying: false,
       skidding: false,
       slope: 0,
+      roll: 0,
       place: { along: course.length + distance, side },
       distance,
       model: carModel,
@@ -182,10 +187,23 @@ function move(course: Course, car: Car, { steer, brake }: Controls, time: number
   const ground = heightAt(course, car.place);
   const ahead = heightAt(course, { ...car.place, along: (car.place.along + 2) % course.length });
   const { dx, dy } = sampleAt(course, car.place.along);
+  // Nachylenie terenu w osiach trasy: wzdłuż drogi i w prawo.
   const rise = (ahead - ground) / 2;
-  car.slope = rise * (dx * Math.cos(car.angle) + dy * Math.sin(car.angle));
-  const climb = rise * (car.vx * dx + car.vy * dy);
-  car.vz -= (course.track.gravity ?? GRAVITY) * time;
+  const tilt = (heightAt(course, { ...car.place, side: car.place.side + 1 }) - heightAt(course, { ...car.place, side: car.place.side - 1 })) / 2;
+  const slopeX = rise * dx - tilt * dy;
+  const slopeY = rise * dy + tilt * dx;
+  const cos = Math.cos(car.angle);
+  const sin = Math.sin(car.angle);
+  car.slope = slopeX * cos + slopeY * sin;
+  car.roll = slopeY * cos - slopeX * sin;
+  const gravity = course.track.gravity ?? GRAVITY;
+  // Na nasypie auto samo zjeżdża do środka zakrętu, więc przejeżdża go szybciej.
+  if (!car.flying) {
+    car.vx += tilt * dy * gravity * BANK_PULL * time;
+    car.vy -= tilt * dx * gravity * BANK_PULL * time;
+  }
+  const climb = slopeX * car.vx + slopeY * car.vy;
+  car.vz -= gravity * time;
   car.z += car.vz * time;
   // Auto odrywa się od drogi, gdy ta opada szybciej, niż ono spada, i leci aż do lądowania.
   car.flying = car.flying ? car.z > ground : car.vz > climb + 0.5;
@@ -268,7 +286,9 @@ function autopilot({ course, cars }: Race, car: Car): Controls {
   const near = sampleAt(course, car.place.along + speed * 0.25);
   const far = sampleAt(course, car.place.along + speed * 0.25 + 40);
   const bend = Math.abs(wrapAngle(Math.atan2(far.dy, far.dx) - Math.atan2(near.dy, near.dx))) / 40;
-  const safeSpeed = Math.sqrt((course.track.grip * car.grip * 1.05) / Math.max(bend, 0.001));
+  const bank = Math.abs(heightAt(course, { along: car.place.along, side: ROAD }) - heightAt(course, { along: car.place.along, side: -ROAD }));
+  const pull = (bank / (2 * ROAD)) * (course.track.gravity ?? GRAVITY) * BANK_PULL;
+  const safeSpeed = Math.sqrt((course.track.grip * car.grip * 1.05 + pull) / Math.max(bend, 0.001));
   return { steer: Math.max(-1, Math.min(1, turn * 4)), brake: speed > safeSpeed };
 }
 

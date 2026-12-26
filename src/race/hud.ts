@@ -3,7 +3,7 @@ import { clamp, drawBalls, noise, Picture, PIXEL, ramp, random, shade, smoothste
 import { SCENERY } from './scenery';
 import { buildCourse, ROAD, type Track } from './tracks';
 
-/** Pulpit gry, strzałki, dym i kafelki tras. */
+/** Przyciski na trasie, dym i ekrany wyboru. */
 
 const PANEL = ramp(0x0a0820, 0x17143a, 0x2a2660, 0x4a4490, 0x8580c8);
 const METAL = ramp(0x1c1a30, 0x55527a, 0x9a96b8, 0xe4e0f4, 0xffffff);
@@ -15,50 +15,25 @@ export const PUFF_IMAGE = 'race-puff';
 export const PUFF_FRAMES = 6;
 export const BEAM_IMAGE = 'race-beam';
 
-export interface Rect {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
+/** Rozmiar, w którym tło jest już namalowane. */
+let panelSize = '';
 
-/** Rozmiary, w których tła są już namalowane. */
-const panelSizes = new Map<string, string>();
-
-/** Tło całego ekranu z oknem na trasę. Bez okna to samo tło służy ekranom wyboru. */
-export function addPanel(scene: Phaser.Scene, view?: Rect): void {
+/** Granatowe tło ekranów wyboru. */
+export function addPanel(scene: Phaser.Scene): void {
   const { width, height } = scene.scale;
-  const name = `race-panel${view ? '-view' : ''}`;
-  const size = JSON.stringify([width, height, view]);
-  if (panelSizes.get(name) !== size || !scene.textures.exists(name)) {
-    paintPanel(Math.ceil(width / PIXEL), Math.ceil(height / PIXEL), view).addTo(scene, name);
-    panelSizes.set(name, size);
+  const name = 'race-panel';
+  const size = `${width}x${height}`;
+  if (panelSize !== size || !scene.textures.exists(name)) {
+    paintPanel(Math.ceil(width / PIXEL), Math.ceil(height / PIXEL)).addTo(scene, name);
+    panelSize = size;
   }
   scene.add.image(0, 0, name).setOrigin(0).setScale(PIXEL);
 }
 
-function paintPanel(width: number, height: number, view?: Rect): Picture {
+function paintPanel(width: number, height: number): Picture {
   const picture = new Picture(width, height);
-  const edge = view && {
-    left: Math.round(view.left / PIXEL),
-    top: Math.round(view.top / PIXEL),
-    right: Math.round((view.left + view.width) / PIXEL),
-    bottom: Math.round((view.top + view.height) / PIXEL),
-  };
-  const FRAME = 7;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      if (edge) {
-        // Odległość od okna: ujemna w środku.
-        const outside = Math.max(edge.left - x, x - edge.right + 1, edge.top - y, y - edge.bottom + 1);
-        if (outside <= 0) continue;
-        if (outside <= FRAME) {
-          const isLit = edge.top - y === outside || edge.left - x === outside;
-          const curve = 1 - Math.abs(outside - FRAME / 2 - 0.5) / FRAME;
-          picture.set(x, y, shade(METAL, curve * (isLit ? 0.8 : 0.42) + (outside === FRAME ? 0.12 : 0), x, y));
-          continue;
-        }
-      }
       // Plecionka jak włókno węglowe, a po niej łagodne światło od góry.
       const weave = ((x >> 2) + (y >> 2)) % 2 ? ((x + y) % 4) * 0.022 : ((x - y + 4000) % 4) * 0.022;
       const glow = 0.16 * (1 - y / height) + 0.12 * smoothstep(0.6, 0, Math.abs(x / width - 0.5));
@@ -68,32 +43,25 @@ function paintPanel(width: number, height: number, view?: Rect): Picture {
   return picture;
 }
 
-/** Strzałka jak gumowy przycisk pada: wystająca i wciśnięta. */
-export function padImage(scene: Phaser.Scene, side: 'left' | 'right', isPressed: boolean, width: number, height: number): string {
-  const name = `race-pad-${side}-${isPressed}`;
+/** Półprzezroczysty okrągły przycisk na trasie: strzałka albo pauza. */
+export function roundButton(scene: Phaser.Scene, sign: 'left' | 'right' | 'pause', isPressed: boolean, size: number): string {
+  const name = `race-round-${sign}-${isPressed}`;
   if (scene.textures.exists(name)) return name;
-  const [w, h] = [width / PIXEL, height / PIXEL];
-  const picture = new Picture(w, h);
-  const colors = isPressed ? TEAL : PANEL;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const inside = Math.min(x, y, w - 1 - x, h - 1 - y);
-      const corner = Math.min(x, w - 1 - x) + Math.min(y, h - 1 - y);
-      if (corner < 7) continue;
-      if (inside < 2 || corner < 9) picture.set(x, y, INK);
-      else if (inside < 5) {
-        const isLit = Math.min(x, y) === inside !== isPressed;
-        picture.set(x, y, shade(isPressed ? TEAL : METAL, isLit ? 0.72 : 0.3, x, y));
-      } else picture.set(x, y, shade(colors, (isPressed ? 0.5 : 0.46) - (y / h) * 0.2 + (y < 12 ? 0.08 : 0), x, y));
-      // Strzałka z ukosem: jasna od góry, ciemna od dołu.
-      const u = (side === 'left' ? w - 1 - x : x) - w / 2;
-      const v = Math.abs(y - h / 2);
-      const depth = Math.min(u + 34, u < 4 ? 14 - v : Infinity, (40 - u - v) * 0.7);
-      const isArrow = u > -34 && (u < 4 ? v < 14 : v < 40 - u);
-      if (!isArrow) continue;
-      const bevel = depth < 3 ? (y < h / 2 ? 0.3 : -0.25) : 0;
-      if (isPressed) picture.set(x, y, INK);
-      else picture.set(x, y, shade(TEAL, 0.55 - ((y - h / 2) / h) * 0.35 + bevel, x, y));
+  const side = size / PIXEL;
+  const radius = side / 2;
+  const unit = side / 100;
+  const picture = new Picture(side, side);
+  for (let y = 0; y < side; y++) {
+    for (let x = 0; x < side; x++) {
+      const [dx, dy] = [x + 0.5 - radius, y + 0.5 - radius];
+      const distance = Math.hypot(dx, dy) / radius;
+      if (distance > 1) continue;
+      const light = 0.55 - (dx + dy) / (radius * 5);
+      if (distance > 0.9) picture.set(x, y, shade(isPressed ? TEAL : METAL, light + 0.1, x, y), 0.85);
+      else picture.set(x, y, shade(isPressed ? TEAL : PANEL, light - 0.1, x, y), isPressed ? 0.75 : 0.42);
+      const [u, v] = [(sign === 'left' ? -dx : dx) / unit, Math.abs(dy / unit)];
+      const isSign = sign === 'pause' ? Math.abs(u) > 7 && Math.abs(u) < 20 && v < 24 : u > -28 && (u < 2 ? v < 10 : v < 30 - u);
+      if (isSign) picture.set(x, y, isPressed ? INK : shade(TEAL, 0.62 - (dy / radius) * 0.4, x, y), 0.92);
     }
   }
   picture.addTo(scene, name);
