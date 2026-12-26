@@ -15,7 +15,7 @@ interface ButtonOptions {
   onPress: () => void;
 }
 
-export function addButton(scene: Phaser.Scene, options: ButtonOptions): void {
+export function addButton(scene: Phaser.Scene, options: ButtonOptions): Phaser.GameObjects.Container {
   const { x, y, width, height = 124, label, details, highlighted = false, onPress } = options;
   const { fontSize = highlighted || details ? 76 : 64 } = options;
   const border = 8;
@@ -52,6 +52,7 @@ export function addButton(scene: Phaser.Scene, options: ButtonOptions): void {
     button.setScale(1);
     onPress();
   });
+  return button;
 }
 
 /** Wygrane, remisy i porażki z komputerem, każde w kolorze swojej strony. */

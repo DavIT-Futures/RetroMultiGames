@@ -312,6 +312,15 @@ interface Surface {
 
 /** Wycina z bryły samą powierzchnię, w siatce o podanym kroku. */
 function surfaceOf(body: Body, step: number): Surface {
+  const steps = carveSurface(body, step);
+  for (;;) {
+    const { done, value } = steps.next();
+    if (done) return value;
+  }
+}
+
+/** To samo po kawałku, żeby nie zatrzymywać ekranu. */
+function* carveSurface(body: Body, step: number): Generator<void, Surface> {
   const design = DESIGNS[body];
   const [columns, rows, layers] = [27, 16, 15].map((size) => Math.ceil(size / step) + 4) as [number, number, number];
   const grid: (Part | null)[] = new Array(columns * rows * layers).fill(null);
@@ -323,6 +332,7 @@ function surfaceOf(body: Body, step: number): Surface {
       const [, y] = position(i, j, 0);
       for (let k = 2; k < layers - 2; k++) grid[index(i, j, k)] = cut(y, (k - 1.5) * step);
     }
+    yield;
   }
   const points: number[][] = [];
   const parts: Part[] = [];
@@ -351,6 +361,7 @@ function surfaceOf(body: Body, step: number): Surface {
         parts.push(part);
       }
     }
+    yield;
   }
   const column = (c: number) => Float32Array.from(points, (point) => point[c]!);
   return { x: column(0), y: column(1), z: column(2), nx: column(3), ny: column(4), nz: column(5), parts };
@@ -517,6 +528,17 @@ export function paintPortrait(scene: Phaser.Scene, model: CarModel): void {
   draw(picture, surfaceOf(model.body, 0.28), colorsOf(model), { angle: 0.55, pitch: 0, scale: 2.9, centerX: PORTRAIT.width / 2, centerY: PORTRAIT.height * 0.66, dot: 2 });
   picture.finish(INK, { x: 1, y: 2, alpha: 0.4 });
   picture.addTo(scene, name);
+}
+
+/** Auto w dowolnym powiększeniu na plakat z ekranu tytułowego. */
+export function* carPicture(model: CarModel, angle: number, scale: number): Generator<void, Picture> {
+  const step = Math.min(0.29, 2.3 / scale);
+  const surface = yield* carveSurface(model.body, step);
+  const picture = new Picture(Math.ceil(scale * 28), Math.ceil(scale * 24));
+  const [centerX, centerY] = [picture.width / 2, picture.height * 0.6];
+  draw(picture, surface, colorsOf(model), { angle, pitch: 0, roll: -0.08, scale, centerX, centerY, dot: Math.ceil(step * scale) + 1 });
+  picture.finish(INK, { x: 0, y: 0, alpha: 0 });
+  return picture;
 }
 
 /** Duże auto, które kręci się na podeście. */

@@ -21,8 +21,7 @@ export function drawBlocks(scene: Phaser.Scene, side: number): void {
   const size = side / PIXEL;
   const sheet = new Picture(KINDS.length * FRAMES_OF_KIND * size, size);
   for (const kind of KINDS) {
-    const base = COLORS.blocks[kind];
-    const colors = ramp(mix(base, 0x0a0420, 0.82), mix(base, 0x1a0838, 0.45), base, mix(base, 0xffffff, 0.45), 0xffffff);
+    const colors = blockColors(kind);
     paintBlock(sheet, blockFrame(kind) * size, size, colors);
     paintOutline(sheet, outlineFrame(kind) * size, size, colors);
     for (let step = 0; step < VANISH_FRAMES; step++) paintVanishing(sheet, vanishFrame(kind, step) * size, size, colors, step);
@@ -30,9 +29,13 @@ export function drawBlocks(scene: Phaser.Scene, side: number): void {
   sheet.enlarged().addFramesTo(scene, BLOCKS_IMAGE, side);
 }
 
+export function blockColors(kind: Kind): Ramp {
+  const base = COLORS.blocks[kind];
+  return ramp(mix(base, 0x0a0420, 0.82), mix(base, 0x1a0838, 0.45), base, mix(base, 0xffffff, 0.45), 0xffffff);
+}
+
 /** Szlifowany kamień: cztery skośne brzegi, wypukły środek i odblask jak na szkle. */
-function paintBlock(sheet: Picture, left: number, size: number, colors: Ramp): void {
-  const bevel = 5;
+export function paintBlock(sheet: Picture, left: number, size: number, colors: Ramp, bevel = 5): void {
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const [right, bottom] = [size - 1 - x, size - 1 - y];

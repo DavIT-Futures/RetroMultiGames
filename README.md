@@ -20,6 +20,7 @@ npm run dev
 ## Gdzie co jest
 
 - `src/scenes/`: ekrany: tytułowy i ekrany gier.
+- `src/title/posters.ts`: plakaty gier na przewijany ekran tytułowy. Nową grę dopisz też do listy `GAMES` w `src/scenes/TitleScene.ts`.
 - `src/ticTacToe/`: kółko i krzyżyk: zasady i ruchy komputera.
 - `src/gomoku/`: gomoku: zasady i ruchy komputera.
 - `src/levels.ts`, `src/scores.ts` i `src/marks.ts`: poziomy, wyniki i znaki wspólne dla obu tych gier.
@@ -32,7 +33,7 @@ npm run dev
 - `src/controls.ts` i `src/grid.ts`: sterowanie przesunięciem palca i kierunki na planszy.
 - `src/ui.ts`: wspólne przyciski i linie starego telewizora.
 - `src/theme.ts` i `src/links.ts`: kolory, czcionki i adresy linków.
-- `public/mascot.svg`: joystick w okularach z ekranu tytułowego.
+- `public/mascot.svg`: joystick w okularach na stronę i do komentarzy w grach.
 - `site/`: strona projektu, a w `site/ekrany/` zrzuty ekranów gier (1080 na 2160).
 - `android/`: aplikacja na Androida (Capacitor).
 

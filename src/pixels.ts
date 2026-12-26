@@ -103,6 +103,16 @@ export class Picture {
     data[i + 3] = total * 255;
   }
 
+  get(x: number, y: number): Rgb {
+    const i = (y * this.width + x) * 4;
+    const { data } = this.image;
+    return [data[i]!, data[i + 1]!, data[i + 2]!];
+  }
+
+  erase(x: number, y: number): void {
+    this.image.data[(y * this.width + x) * 4 + 3] = 0;
+  }
+
   isEmpty(x: number, y: number): boolean {
     if (x < 0 || y < 0 || x >= this.width || y >= this.height) return true;
     return this.image.data[(y * this.width + x) * 4 + 3] === 0;
