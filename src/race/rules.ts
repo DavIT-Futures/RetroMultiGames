@@ -1,5 +1,20 @@
 import { performance, rivalModels, type CarModel } from './garage';
-import { buildCourse, FENCE, heightAt, locate, ROAD, sampleAt, TRACKS, type Course, type Place, type Track } from './tracks';
+import {
+  buildCourse,
+  heightAt,
+  isOffRoad,
+  LIP,
+  locate,
+  rampAt,
+  ROAD,
+  sampleAt,
+  SURFACES,
+  surfaceAt,
+  TRACKS,
+  type Course,
+  type Place,
+  type Track,
+} from './tracks';
 
 export const LAPS = 3;
 /** Prędkość i przyspieszenie rywali na trasie o współczynniku 1. */
@@ -11,12 +26,21 @@ const TURN = 2.7;
 const DRIFT = 0.35;
 /** Kierownica dochodzi do końca w ułamku sekundy, dlatego krótkie dotknięcie skręca tylko trochę. */
 const STEERING = 8;
-const GRAVITY = 260;
+const GRAVITY = 270;
+/** Jaka część skrętu działa w powietrzu. Zmienia tylko ustawienie auta, a nie tor lotu. */
+const AIR_TURN = 0.45;
 /** Od takiej prędkości w bok opony piszczą i zostawiają ślady. */
 const SKID = 18;
 const CAR_SIZE = 15;
-/** Jak mocno nasyp pomaga w zakręcie. */
-const BANK_PULL = 0.8;
+/** Jak mocno rampa pomaga w zakręcie i od jakiego nachylenia już nie pomaga bardziej. */
+const RAMP_PULL = 0.8;
+const MAX_TILT = 0.9;
+/** Dodatkowe wybicie z garbu jako część prędkości auta. */
+const HOP = 0.13;
+/** Największa prędkość w górę, żeby auto nie wyleciało poza ekran. */
+const MAX_LIFT = 140;
+/** Wyskok z krawędzi rampy: prędkość w górę zależy od prędkości, z jaką auto w nią wjechało. */
+const LAUNCH = { from: 14, base: 50, part: 1, max: 135, back: 11 };
 /** Rywale za graczem trochę przyspieszają, a przed nim zwalniają, żeby wyścig był wyrównany. */
 const CATCH_UP = 0.1;
 /** Najdłuższy krok obliczeń w sekundach. */
@@ -60,6 +84,8 @@ export interface Car {
   roadside: number;
   /** Tor jazdy rywala: ile w prawo od środka drogi. */
   lane: number;
+  /** Jak wysoko na rampy wjeżdża rywal: odległość od środka drogi. */
+  rampLane: number;
 }
 
 export interface Race {
@@ -71,14 +97,14 @@ export interface Race {
 }
 
 const RIVALS = [
-  { speed: 1.04, lane: -9 },
-  { speed: 1, lane: 10 },
-  { speed: 0.95, lane: 0 },
+  { speed: 1.04, lane: -9, rampLane: 30 },
+  { speed: 1, lane: 10, rampLane: 0 },
+  { speed: 0.95, lane: 0, rampLane: 38 },
 ];
 
 export function newRace(track: Track, model: CarModel): Race {
   const course = buildCourse(track);
-  const place = (row: number, lane: number, carModel: CarModel, stats: ReturnType<typeof performance>): Car => {
+  const place = (row: number, lane: number, rampLane: number, carModel: CarModel, stats: ReturnType<typeof performance>): Car => {
     const distance = -24 - row * 26;
     const side = row % 2 ? 13 : -13;
     const { x, y, dx, dy } = sampleAt(course, distance);
@@ -101,6 +127,7 @@ export function newRace(track: Track, model: CarModel): Race {
       baseSpeed: stats.topSpeed,
       ...stats,
       lane,
+      rampLane,
     };
     car.z = heightAt(course, car.place);
     return car;
@@ -108,15 +135,15 @@ export function newRace(track: Track, model: CarModel): Race {
   // Gracz rusza ostatni, żeby miał kogo wyprzedzać.
   const models = rivalModels(model, TRACKS.indexOf(track));
   // Osiągi rywali zależą od trasy, a nie od auta, którym akurat jadą.
-  const rivals = RIVALS.map(({ speed, lane }, i) =>
-    place(i, lane, models[i]!, {
+  const rivals = RIVALS.map(({ speed, lane, rampLane }, i) =>
+    place(i, lane, rampLane, models[i]!, {
       ...performance(models[i]!),
       topSpeed: RIVAL_SPEED * track.rivals * speed,
       acceleration: RIVAL_ACCELERATION,
       grip: 1,
     }),
   );
-  return { course, cars: [place(RIVALS.length, 0, model, performance(model)), ...rivals], time: 0, finished: false };
+  return { course, cars: [place(RIVALS.length, 0, 0, model, performance(model)), ...rivals], time: 0, finished: false };
 }
 
 /** Przesuwa wyścig o podany czas. Po mecie autem gracza jedzie komputer. */
@@ -154,7 +181,9 @@ export function goesBackwards({ cars, course }: Race): boolean {
 }
 
 function move(course: Course, car: Car, { steer, brake }: Controls, time: number): void {
-  const grip = course.track.grip * car.grip;
+  const isOff = isOffRoad(course, car.place);
+  const surface = SURFACES[isOff ? course.track.roadside : surfaceAt(course, car.place.along)];
+  const grip = surface.grip * car.grip;
   car.wheels += Math.max(-STEERING * time, Math.min(STEERING * time, steer - car.wheels));
   if (!car.flying) {
     const speed = Math.hypot(car.vx, car.vy);
@@ -165,7 +194,7 @@ function move(course: Course, car: Car, { steer, brake }: Controls, time: number
     const sin = Math.sin(car.angle);
     let forward = car.vx * cos + car.vy * sin;
     let sideways = car.vy * cos - car.vx * sin;
-    const top = Math.abs(car.place.side) > ROAD + 3 ? car.topSpeed * car.roadside : car.topSpeed;
+    const top = car.topSpeed * (isOff ? car.roadside : surface.speed);
     if (brake) forward -= Math.sign(forward) * Math.min(Math.abs(forward), BRAKES * time);
     else forward += car.acceleration * (1 - forward / top) * time;
     const slowed = Math.min(Math.abs(sideways), grip * time);
@@ -177,6 +206,7 @@ function move(course: Course, car: Car, { steer, brake }: Controls, time: number
     car.skidding = Math.abs(sideways) > SKID || (brake && forward > 40);
   } else {
     car.skidding = false;
+    car.angle += car.wheels * TURN * AIR_TURN * time;
   }
 
   car.x += car.vx * time;
@@ -197,16 +227,20 @@ function move(course: Course, car: Car, { steer, brake }: Controls, time: number
   car.slope = slopeX * cos + slopeY * sin;
   car.roll = slopeY * cos - slopeX * sin;
   const gravity = course.track.gravity ?? GRAVITY;
-  // Na nasypie auto samo zjeżdża do środka zakrętu, więc przejeżdża go szybciej.
+  // Na rampie auto samo zjeżdża do środka zakrętu, więc przejeżdża go szybciej.
   if (!car.flying) {
-    car.vx += tilt * dy * gravity * BANK_PULL * time;
-    car.vy -= tilt * dx * gravity * BANK_PULL * time;
+    const pull = Math.max(-MAX_TILT, Math.min(MAX_TILT, tilt)) * gravity * RAMP_PULL * time;
+    car.vx += pull * dy;
+    car.vy -= pull * dx;
   }
   const climb = slopeX * car.vx + slopeY * car.vy;
-  car.vz -= gravity * time;
+  car.vz = Math.min(MAX_LIFT, car.vz) - gravity * time;
   car.z += car.vz * time;
   // Auto odrywa się od drogi, gdy ta opada szybciej, niż ono spada, i leci aż do lądowania.
-  car.flying = car.flying ? car.z > ground : car.vz > climb + 0.5;
+  const wasFlying = car.flying;
+  car.flying = wasFlying ? car.z > ground : car.vz > climb + 0.5;
+  // Na podjeździe pod garb sprężyny dokładają swoje, więc skok jest wyższy, niż wynika z samej prędkości.
+  if (car.flying && !wasFlying && climb > 20) car.vz += HOP * Math.hypot(car.vx, car.vy);
   if (!car.flying) {
     car.z = ground;
     car.vz = climb;
@@ -223,8 +257,7 @@ function updatePlace(course: Course, car: Car): void {
 }
 
 function stopAtFence(course: Course, car: Car): void {
-  const limit = FENCE - 7;
-  const over = Math.abs(car.place.side) - limit;
+  const over = Math.abs(car.place.side) - LIP;
   if (over <= 0) return;
   const { dx, dy } = sampleAt(course, car.place.along);
   const sign = Math.sign(car.place.side);
@@ -233,9 +266,19 @@ function stopAtFence(course: Course, car: Car): void {
   const outY = dx * sign;
   car.x -= outX * over;
   car.y -= outY * over;
-  car.place.side = sign * limit;
+  car.place.side = sign * LIP;
   const into = car.vx * outX + car.vy * outY;
   if (into <= 0) return;
+  if (sign * rampAt(course, car.place.along) > 0.4 && (car.flying || into > LAUNCH.from)) {
+    // Krawędź rampy wyrzuca auto w górę, a ono spada z powrotem na rampę.
+    car.vx -= (into + LAUNCH.back) * outX;
+    car.vy -= (into + LAUNCH.back) * outY;
+    if (car.flying) return;
+    car.vz = Math.min(LAUNCH.max, LAUNCH.base + into * LAUNCH.part);
+    car.z = heightAt(course, car.place) + 0.1;
+    car.flying = true;
+    return;
+  }
   car.vx = (car.vx - 1.3 * into * outX) * 0.98;
   car.vy = (car.vy - 1.3 * into * outY) * 0.98;
 }
@@ -271,7 +314,8 @@ function collide(cars: Car[]): void {
 /** Komputer patrzy na punkt drogi przed sobą i zwalnia przed zakrętem, na który jedzie za szybko. */
 function autopilot({ course, cars }: Race, car: Car): Controls {
   const speed = Math.hypot(car.vx, car.vy);
-  let { lane } = car;
+  const ramp = rampAt(course, (car.place.along + speed * 0.3) % course.length);
+  let lane = car.rampLane && Math.abs(ramp) > 0.5 ? Math.sign(ramp) * car.rampLane : car.lane;
   for (const other of cars) {
     const gap = other.distance - car.distance;
     // Omija auto, które ma tuż przed sobą.
@@ -286,9 +330,10 @@ function autopilot({ course, cars }: Race, car: Car): Controls {
   const near = sampleAt(course, car.place.along + speed * 0.25);
   const far = sampleAt(course, car.place.along + speed * 0.25 + 40);
   const bend = Math.abs(wrapAngle(Math.atan2(far.dy, far.dx) - Math.atan2(near.dy, near.dx))) / 40;
-  const bank = Math.abs(heightAt(course, { along: car.place.along, side: ROAD }) - heightAt(course, { along: car.place.along, side: -ROAD }));
-  const pull = (bank / (2 * ROAD)) * (course.track.gravity ?? GRAVITY) * BANK_PULL;
-  const safeSpeed = Math.sqrt((course.track.grip * car.grip * 1.05 + pull) / Math.max(bend, 0.001));
+  const onRamp = Math.abs(ramp) * Math.max(0, Math.min(1, (car.place.side * Math.sign(ramp)) / ROAD));
+  const pull = onRamp * 0.5 * (course.track.gravity ?? GRAVITY) * RAMP_PULL;
+  const { grip } = SURFACES[surfaceAt(course, (car.place.along + speed * 0.25) % course.length)];
+  const safeSpeed = Math.sqrt((grip * car.grip * 1.05 + pull) / Math.max(bend, 0.001));
   return { steer: Math.max(-1, Math.min(1, turn * 4)), brake: speed > safeSpeed };
 }
 

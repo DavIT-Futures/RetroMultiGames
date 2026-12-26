@@ -1,15 +1,38 @@
 /** Trasy wyścigów i ich geometria. Jednostka to jeden duży piksel obrazu. */
 export type Theme =
   | 'meadow'
+  | 'circuit'
   | 'desert'
   | 'winter'
   | 'autumn'
+  | 'mountain'
   | 'beach'
   | 'city'
   | 'volcano'
   | 'swamp'
   | 'glacier'
   | 'moon';
+
+export type Surface = 'asphalt' | 'dirt' | 'sand' | 'mud' | 'snow' | 'ice' | 'dust' | 'grass';
+
+/** Nawierzchnie: jak mocno trzymają opony i jaką część prędkości zostawiają. */
+export const SURFACES: Record<Surface, { name: string; grip: number; speed: number }> = {
+  asphalt: { name: 'asfalt', grip: 290, speed: 1 },
+  dirt: { name: 'szuter', grip: 215, speed: 0.98 },
+  sand: { name: 'piach', grip: 185, speed: 0.92 },
+  mud: { name: 'błoto', grip: 165, speed: 0.92 },
+  snow: { name: 'śnieg', grip: 180, speed: 0.97 },
+  ice: { name: 'lód', grip: 120, speed: 1 },
+  dust: { name: 'pył', grip: 205, speed: 1 },
+  grass: { name: 'trawa', grip: 200, speed: 1 },
+};
+
+interface Section {
+  /** Początek i koniec jako część okrążenia. */
+  from: number;
+  to: number;
+  surface: Surface;
+}
 
 interface Hump {
   /** Środek garbu jako część okrążenia, od 0 do 1. */
@@ -24,8 +47,11 @@ export interface Track {
   name: string;
   width: number;
   height: number;
-  /** Jak mocno opony hamują poślizg w bok. */
-  grip: number;
+  /** Główna nawierzchnia drogi. */
+  surface: Surface;
+  /** Odcinki o innej nawierzchni. */
+  sections: Section[];
+  roadside: Surface;
   /** Siła ciążenia: mniejsza daje dłuższe skoki. */
   gravity?: number;
   /** Prędkość rywali jako część prędkości gracza. */
@@ -41,8 +67,12 @@ export const TRACKS: Track[] = [
     name: 'Łąka',
     width: 740,
     height: 1010,
-    grip: 270,
-    rivals: 0.75,
+    surface: 'asphalt',
+    roadside: 'grass',
+    sections: [
+      { from: 0.4, to: 0.56, surface: 'dirt' },
+    ],
+    rivals: 0.77,
     points: [
       [150, 560],
       [150, 270],
@@ -70,12 +100,59 @@ export const TRACKS: Track[] = [
     ],
   },
   {
+    id: 'circuit',
+    name: 'Autodrom',
+    width: 1100,
+    height: 1080,
+    surface: 'asphalt',
+    roadside: 'grass',
+    sections: [],
+    rivals: 0.82,
+    points: [
+      [140, 640],
+      [140, 340],
+      [210, 180],
+      [380, 130],
+      [620, 130],
+      [850, 140],
+      [970, 240],
+      [940, 390],
+      [790, 440],
+      [600, 400],
+      [450, 450],
+      [420, 590],
+      [540, 680],
+      [760, 660],
+      [930, 720],
+      [960, 870],
+      [840, 960],
+      [600, 950],
+      [360, 960],
+      [190, 900],
+      [140, 780],
+    ],
+    humps: [
+      { at: 0.05, length: 130, height: 17 },
+      { at: 0.2, length: 110, height: 14 },
+      { at: 0.236, length: 110, height: 14 },
+      { at: 0.41, length: 120, height: 14 },
+      { at: 0.6, length: 110, height: 14 },
+      { at: 0.78, length: 170, height: 18 },
+      { at: 0.83, length: 110, height: 14 },
+    ],
+  },
+  {
     id: 'desert',
     name: 'Pustynia',
     width: 990,
     height: 1000,
-    grip: 235,
-    rivals: 0.78,
+    surface: 'dirt',
+    roadside: 'sand',
+    sections: [
+      { from: 0.26, to: 0.42, surface: 'asphalt' },
+      { from: 0.6, to: 0.74, surface: 'sand' },
+    ],
+    rivals: 0.82,
     points: [
       [130, 620],
       [130, 300],
@@ -114,8 +191,14 @@ export const TRACKS: Track[] = [
     name: 'Zima',
     width: 1110,
     height: 1030,
-    grip: 180,
-    rivals: 0.78,
+    surface: 'snow',
+    roadside: 'snow',
+    sections: [
+      { from: 0.3, to: 0.42, surface: 'ice' },
+      { from: 0.5, to: 0.6, surface: 'asphalt' },
+      { from: 0.7, to: 0.8, surface: 'ice' },
+    ],
+    rivals: 0.83,
     points: [
       [140, 700],
       [140, 420],
@@ -158,8 +241,13 @@ export const TRACKS: Track[] = [
     name: 'Jesień',
     width: 900,
     height: 1100,
-    grip: 235,
-    rivals: 0.8,
+    surface: 'asphalt',
+    roadside: 'grass',
+    sections: [
+      { from: 0.36, to: 0.46, surface: 'mud' },
+      { from: 0.62, to: 0.76, surface: 'dirt' },
+    ],
+    rivals: 0.82,
     points: [
       [140, 640],
       [140, 340],
@@ -195,12 +283,64 @@ export const TRACKS: Track[] = [
     ],
   },
   {
+    id: 'mountain',
+    name: 'Górska szosa',
+    width: 1050,
+    height: 1150,
+    surface: 'asphalt',
+    roadside: 'dirt',
+    sections: [
+      { from: 0.52, to: 0.64, surface: 'dirt' },
+    ],
+    rivals: 0.85,
+    points: [
+      [140, 720],
+      [140, 460],
+      [140, 250],
+      [260, 130],
+      [410, 200],
+      [420, 380],
+      [500, 520],
+      [660, 500],
+      [700, 340],
+      [760, 180],
+      [890, 150],
+      [930, 300],
+      [900, 520],
+      [920, 740],
+      [860, 930],
+      [700, 1020],
+      [570, 920],
+      [520, 760],
+      [400, 690],
+      [310, 800],
+      [300, 960],
+      [200, 1000],
+      [140, 880],
+    ],
+    humps: [
+      { at: 0.04, length: 120, height: 16 },
+      { at: 0.085, length: 120, height: 16 },
+      { at: 0.25, length: 110, height: 13 },
+      { at: 0.42, length: 110, height: 13 },
+      { at: 0.545, length: 150, height: 18 },
+      { at: 0.59, length: 120, height: 16 },
+      { at: 0.73, length: 120, height: 14 },
+      { at: 0.9, length: 90, height: 11 },
+    ],
+  },
+  {
     id: 'beach',
     name: 'Plaża',
     width: 1150,
     height: 950,
-    grip: 215,
-    rivals: 0.8,
+    surface: 'asphalt',
+    roadside: 'sand',
+    sections: [
+      { from: 0.28, to: 0.42, surface: 'sand' },
+      { from: 0.66, to: 0.78, surface: 'sand' },
+    ],
+    rivals: 0.84,
     points: [
       [130, 560],
       [130, 320],
@@ -242,8 +382,10 @@ export const TRACKS: Track[] = [
     name: 'Neony',
     width: 1000,
     height: 1100,
-    grip: 265,
-    rivals: 0.81,
+    surface: 'asphalt',
+    roadside: 'dirt',
+    sections: [],
+    rivals: 0.84,
     points: [
       [130, 700],
       [130, 400],
@@ -285,8 +427,13 @@ export const TRACKS: Track[] = [
     name: 'Wulkan',
     width: 1150,
     height: 1050,
-    grip: 230,
-    rivals: 0.82,
+    surface: 'dirt',
+    roadside: 'dirt',
+    sections: [
+      { from: 0.18, to: 0.31, surface: 'asphalt' },
+      { from: 0.76, to: 0.89, surface: 'asphalt' },
+    ],
+    rivals: 0.86,
     points: [
       [140, 650],
       [140, 380],
@@ -331,8 +478,13 @@ export const TRACKS: Track[] = [
     name: 'Bagno',
     width: 1030,
     height: 1150,
-    grip: 190,
-    rivals: 0.82,
+    surface: 'mud',
+    roadside: 'mud',
+    sections: [
+      { from: 0.35, to: 0.5, surface: 'dirt' },
+      { from: 0.7, to: 0.82, surface: 'asphalt' },
+    ],
+    rivals: 0.86,
     points: [
       [140, 760],
       [140, 480],
@@ -372,8 +524,13 @@ export const TRACKS: Track[] = [
     name: 'Lodowiec',
     width: 1200,
     height: 1000,
-    grip: 150,
-    rivals: 0.79,
+    surface: 'ice',
+    roadside: 'snow',
+    sections: [
+      { from: 0.2, to: 0.34, surface: 'snow' },
+      { from: 0.6, to: 0.74, surface: 'snow' },
+    ],
+    rivals: 0.81,
     points: [
       [140, 620],
       [140, 360],
@@ -413,9 +570,14 @@ export const TRACKS: Track[] = [
     name: 'Księżyc',
     width: 1200,
     height: 1150,
-    grip: 210,
+    surface: 'dust',
+    roadside: 'dust',
+    sections: [
+      { from: 0.36, to: 0.48, surface: 'asphalt' },
+      { from: 0.76, to: 0.88, surface: 'asphalt' },
+    ],
     gravity: 140,
-    rivals: 0.81,
+    rivals: 0.82,
     points: [
       [140, 760],
       [140, 420],
@@ -463,12 +625,20 @@ export const TRACKS: Track[] = [
 export const ROAD = 30;
 /** Od środka drogi do płotu, którego nie da się przejechać. */
 export const FENCE = 54;
-/** Tu garb i nasyp zakrętu całkiem przechodzą w płaski teren. */
+/** Tu garb całkiem przechodzi w płaski teren. */
 const HILL_END = 94;
-/** O ile zewnętrzny brzeg ostrego zakrętu jest wyżej od wewnętrznego. */
-const BANK = 17;
-/** Promień zakrętu, przy którym nasyp ma pełną wysokość. */
-const BANK_RADIUS = 75;
+/** O ile garby są wyższe od wartości przy trasach. */
+const HUMP = 1.5;
+/** Rampa na zewnątrz zakrętu, wygięta jak w skateparku: od środka drogi do krawędzi, z której się wyskakuje. */
+const RAMP_START = 4;
+export const LIP = FENCE - 7;
+const RAMP_HEIGHT = 31;
+const RAMP_CURVE = 2.2;
+/** Płaski podest za krawędzią rampy i jej pionowa tylna ściana. */
+export const DECK_END = FENCE + 3;
+const RAMP_END = DECK_END + 2;
+/** Promień zakrętu, od którego liczy się wielkość rampy. */
+const RAMP_RADIUS = 75;
 const SPACING = 4;
 
 interface Sample {
@@ -488,8 +658,8 @@ export interface Place {
 export interface Course {
   track: Track;
   samples: Sample[];
-  /** Nasyp przy każdym punkcie: dodatni podnosi prawy brzeg, ujemny lewy. */
-  banks: Float32Array;
+  /** Wielkość rampy przy każdym punkcie, od -1 do 1: dodatnia stoi po prawej stronie, ujemna po lewej. */
+  ramps: Float32Array;
   length: number;
 }
 
@@ -522,18 +692,18 @@ export function buildCourse(track: Track): Course {
     const size = Math.hypot(bx - ax, by - ay);
     return { x, y, dx: (bx - ax) / size, dy: (by - ay) / size };
   });
-  return { track, samples, banks: findBanks(samples), length };
+  return { track, samples, ramps: findRamps(samples), length };
 }
 
-/** Zakręt w lewo podnosi prawy brzeg, a w prawo lewy. Średnia z okolicy daje łagodny wjazd na nasyp. */
-function findBanks(samples: Sample[]): Float32Array {
+/** Zakręt w lewo ma rampę po prawej, a w prawo po lewej. Średnia z okolicy daje łagodny wjazd. */
+function findRamps(samples: Sample[]): Float32Array {
   const REACH = 14;
   const count = samples.length;
   const turns = samples.map(({ dx, dy }, i) => {
     const next = samples[(i + 1) % count]!;
     return (dx * next.dy - dy * next.dx) / SPACING;
   });
-  return Float32Array.from(samples, (_, i) => {
+  const ramps = Float32Array.from(samples, (_, i) => {
     let sum = 0;
     let weights = 0;
     for (let offset = -REACH; offset <= REACH; offset++) {
@@ -541,11 +711,17 @@ function findBanks(samples: Sample[]): Float32Array {
       sum += turns[(i + offset + count) % count]! * weight;
       weights += weight;
     }
-    const bend = (sum / weights) * BANK_RADIUS;
-    // Łagodne łuki zostają płaskie.
-    const size = Math.min(1, Math.max(0, (Math.abs(bend) - 0.25) / 0.6));
-    return -Math.sign(bend) * size * size * (3 - 2 * size) * BANK;
+    const bend = (sum / weights) * RAMP_RADIUS;
+    // Łagodne łuki nie mają rampy.
+    const size = Math.min(1, Math.max(0, (Math.abs(bend) - 0.3) / 0.25));
+    return -Math.sign(bend) * size * size * (3 - 2 * size);
   });
+  // Niedorosłe rampy na łagodnych łukach tylko by przeszkadzały. Start jest zawsze na prostej, więc żadna rampa go nie przecina.
+  for (let from = 0, to = 0; from < count; from = to + 1) {
+    for (to = from; to < count && ramps[to]; ) to++;
+    if (ramps.subarray(from, to).every((ramp) => Math.abs(ramp) < 0.7)) ramps.fill(0, from, to);
+  }
+  return ramps;
 }
 
 /** Gładka zamknięta krzywa przez wszystkie punkty (Catmull-Rom). */
@@ -591,21 +767,48 @@ export function locate({ samples, length }: Course, x: number, y: number, near: 
   return { along: (along + length) % length, side: (y - sy) * dx - (x - sx) * dy };
 }
 
-/** Wysokość terenu: garby w poprzek drogi i nasypy na zakrętach, które za płotem znikają. */
-export function heightAt({ track, samples, banks, length }: Course, { along, side }: Place): number {
-  const far = Math.min(1, Math.max(0, (Math.abs(side) - FENCE) / (HILL_END - FENCE)));
-  if (far === 1) return 0;
-  const fade = 1 - far * far * (3 - 2 * far);
+/** Rampa w danym miejscu okrążenia, od -1 do 1, ze znakiem strony, po której stoi. */
+export function rampAt({ ramps, length }: Course, along: number): number {
+  const at = (along / length) * ramps.length;
+  const index = Math.floor(at);
+  const before = ramps[index % ramps.length]!;
+  return before + (ramps[(index + 1) % ramps.length]! - before) * (at - index);
+}
+
+/** Wysokość samych garbów na środku drogi. */
+function humpAt({ track, length }: Course, along: number): number {
   let height = 0;
   for (const hump of track.humps) {
     const away = Math.abs(along - hump.at * length);
-    if (away < hump.length / 2) height += (hump.height / 2) * (1 + Math.cos((2 * Math.PI * away) / hump.length));
+    if (away < hump.length / 2) height += ((HUMP * hump.height) / 2) * (1 + Math.cos((2 * Math.PI * away) / hump.length));
   }
-  const at = (along / length) * samples.length;
-  const index = Math.floor(at);
-  const before = banks[index % samples.length]!;
-  const bank = before + (banks[(index + 1) % samples.length]! - before) * (at - index);
-  // Nasyp rośnie od wewnętrznego brzegu drogi do zewnętrznego.
-  const outward = Math.min(1, Math.max(0, (side * Math.sign(bank) + ROAD) / (2 * ROAD)));
-  return (height + Math.abs(bank) * outward) * fade;
+  return height;
+}
+
+/** Wysokość terenu: garby w poprzek drogi i rampy na zakrętach. */
+export function heightAt(course: Course, { along, side }: Place): number {
+  const far = Math.min(1, Math.max(0, (Math.abs(side) - FENCE) / (HILL_END - FENCE)));
+  if (far === 1) return 0;
+  const hump = humpAt(course, along);
+  const ramp = rampAt(course, along);
+  const outward = side * Math.sign(ramp);
+  let height = hump * (1 - far * far * (3 - 2 * far));
+  if (ramp && outward > RAMP_START && outward < RAMP_END) {
+    const curve = Math.min(1, (outward - RAMP_START) / (LIP - RAMP_START)) ** RAMP_CURVE;
+    const wall = Math.min(1, (RAMP_END - outward) / (RAMP_END - DECK_END));
+    // Na garbie rampa jest niższa, żeby razem nie urosły za wysoko.
+    height += Math.abs(ramp) * RAMP_HEIGHT * curve * wall * Math.max(0, 1 - hump / 45);
+  }
+  return height;
+}
+
+export function surfaceAt({ track, length }: Course, along: number): Surface {
+  const part = along / length;
+  return track.sections.find(({ from, to }) => part >= from && part < to)?.surface ?? track.surface;
+}
+
+/** Czy to miejsce leży na poboczu. Rampa liczy się jak droga. */
+export function isOffRoad(course: Course, { along, side }: Place): boolean {
+  if (Math.abs(side) <= ROAD + 3) return false;
+  return side * rampAt(course, along) <= 0 || Math.abs(rampAt(course, along)) < 0.3;
 }

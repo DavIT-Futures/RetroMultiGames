@@ -16,6 +16,8 @@ const POSES = [
   { pitch: 0.3, roll: 0 },
   { pitch: 0, roll: -0.27 },
   { pitch: 0, roll: 0.27 },
+  { pitch: 0, roll: -0.65 },
+  { pitch: 0, roll: 0.65 },
 ];
 /** Bok klatki w pikselach rysunku. */
 const FRAME = 84;
@@ -496,7 +498,7 @@ export function directionFrame(angle: number): number {
 export function carFrame(angle: number, slope: number, roll: number): number {
   let pose = 0;
   if (Math.abs(slope) > 0.13 && Math.abs(slope) >= Math.abs(roll)) pose = slope < 0 ? 1 : 2;
-  else if (Math.abs(roll) > 0.13) pose = roll < 0 ? 3 : 4;
+  else if (Math.abs(roll) > 0.13) pose = (roll < 0 ? 3 : 4) + (Math.abs(roll) > 0.5 ? 2 : 0);
   return pose * DIRECTIONS + directionFrame(angle);
 }
 

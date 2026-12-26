@@ -1,7 +1,7 @@
 import type * as Phaser from 'phaser';
 import { dither, noise, Picture, random, shade, smoothstep, toRgb, type Ramp } from '../pixels';
-import { bakeTexture, drawFan, growProps, patchAt, SCENERY, TILE, type Prop, type Scenery } from './scenery';
-import { FENCE, heightAt, ROAD, type Course } from './tracks';
+import { bakeTexture, drawFan, growProps, patchAt, RAMP_COLORS, SCENERY, SURFACE_LOOK, TILE, type Prop, type Scenery } from './scenery';
+import { DECK_END, FENCE, heightAt, LIP, rampAt, ROAD, surfaceAt, type Course, type Surface } from './tracks';
 import { DETAIL, flatY, imageSize, screenY, VIEW, viewHeight } from './view';
 
 export const GROUND_IMAGE = 'race-ground';
@@ -19,7 +19,7 @@ export const isGroundReady = (scene: Phaser.Scene, id: string): boolean => paint
  * W pamięci zostaje tylko ostatnia trasa.
  */
 export function* paintGround(scene: Phaser.Scene, course: Course): Generator<number> {
-  const { track, samples, banks, length } = course;
+  const { track, samples, length } = course;
   const { width, height } = track;
   const scenery = SCENERY[track.id];
   const picture = new Picture(imageSize(width), imageSize(viewHeight(height)));
@@ -27,7 +27,17 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
   const nearest = findNearest(course);
   yield 0.1;
   const groundTile = bakeTexture(scenery.groundTexture);
-  const roadTile = bakeTexture(scenery.roadTexture);
+  const looks = new Map<Surface, RoadLook>();
+  for (const surface of new Set([track.surface, ...track.sections.map((section) => section.surface)])) {
+    const isMain = surface === track.surface;
+    const { colors, texture } = SURFACE_LOOK[surface];
+    looks.set(surface, {
+      colors: isMain ? scenery.road : colors,
+      tile: bakeTexture(isMain ? scenery.roadTexture : texture),
+      hasLines: isMain || surface === 'asphalt',
+    });
+  }
+  const rampColors = track.surface === 'asphalt' || track.surface === 'dust' ? RAMP_COLORS.concrete : RAMP_COLORS.wood;
   yield 0.15;
 
   /** Najbliższe miejsce trasy albo null z dala od niej. */
@@ -81,34 +91,48 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
     return depth;
   };
 
-  const bankAt = (along: number) => banks[Math.floor((along / length) * samples.length) % samples.length]!;
-
-  for (let row = 0; row < picture.height; row++) {
-    const flat = flatY((row + 0.5) / DETAIL);
-    for (let column = 0; column < picture.width; column++) {
-      const x = (column + 0.5) / DETAIL;
-      let y = flat;
-      let z = 0;
-      // Garb przesuwa punkt w górę ekranu, więc szuka miejsca, które naprawdę widać w tym pikselu.
-      for (let i = 0; i < 18; i++) {
-        const next = landAt(x, flat + z);
-        if (Math.abs(next - z) < 0.05) break;
-        z = next;
+  // Każda kolumna obrazu idzie z głębi do przodu, a bliższe zbocza zasłaniają to, co za nimi.
+  const seen = new Float32Array(picture.height);
+  for (let column = 0; column < picture.width; column++) {
+    const x = (column + 0.5) / DETAIL;
+    let lastY = flatY(0);
+    let lastRow = 0;
+    for (let y = lastY; lastRow < picture.height && y < height + 60; y += 0.4) {
+      const row = screenY(y, landAt(x, y)) * DETAIL;
+      for (let r = Math.max(0, Math.ceil(lastRow - 0.5)); r < Math.min(picture.height, row - 0.5); r++) {
+        seen[r] = lastY + ((y - lastY) * (r + 0.5 - lastRow)) / (row - lastRow);
       }
-      y = flat + z;
+      [lastY, lastRow] = [y, row];
+    }
+    for (let row = 0; row < picture.height; row++) {
+      const y = seen[row]!;
+      const z = landAt(x, y);
       // Zbocza zwrócone w lewo i w głąb ekranu są jasne, a przeciwne ciemne.
-      const slope = z > 0.05 ? Math.max(-0.34, Math.min(0.28, (landAt(x + 2, y) - z + landAt(x, y + 2) - z) * 0.36)) : 0;
+      const slope = z > 0.05 ? Math.max(-0.34, Math.min(0.28, (landAt(x + 2, y) - z + landAt(x, y + 2) - z) * 0.3)) : 0;
       const at = y >= 0 ? placeAt(x, y) : null;
       const away = at ? Math.abs(at.side) : Infinity;
-      if (at && away <= ROAD) paintRoad(picture, scenery, roadTile, column, row, at.along, at.side, length, slope, bankAt(at.along));
-      else if (at && away <= ROAD + CURB) paintCurb(picture, scenery, column, row, at.along, (away - ROAD) / CURB, slope);
+      if (at && away <= DECK_END + 3) {
+        const ramp = rampAt(course, at.along);
+        const outward = at.side * Math.sign(ramp);
+        // Rampa zaczyna się tam, gdzie wyrasta z drogi, a jej początek i koniec są ścięte.
+        if (Math.abs(ramp) > 0.12 && outward > ROAD - 12 * Math.abs(ramp)) {
+          paintRamp(picture, scenery, rampColors, column, row, at.along, outward, slope);
+          continue;
+        }
+      }
+      if (at && away <= ROAD) {
+        // Granica nawierzchni jest poszarpana.
+        const ragged = (noise(at.side / 3, at.along / 9) - 0.5) * 12 + (random(column, row) - 0.5) * 3;
+        const look = looks.get(surfaceAt(course, (at.along + ragged + length) % length))!;
+        paintRoad(picture, scenery, look, column, row, at.along, at.side, course, slope);
+      } else if (at && away <= ROAD + CURB) paintCurb(picture, scenery, column, row, at.along, (away - ROAD) / CURB, slope);
       else {
         const depth = away > FENCE + 16 ? poolAt(x, y) : -1;
         if (depth > 0) paintPool(picture, scenery, column, row, depth);
         else paintLand(picture, scenery, groundTile, column, row, x, y, away, slope, depth);
       }
     }
-    if (row % 40 === 39) yield 0.2 + 0.65 * (row / picture.height);
+    if (column % 40 === 39) yield 0.2 + 0.65 * (column / picture.width);
   }
 
   const things = [...fenceStrips(course, scenery), ...fans(course), ...scatter(scenery, nearest, poolAt, course)];
@@ -123,7 +147,38 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
   yield 1;
 }
 
-function paintRoad(picture: Picture, { road, line }: Scenery, tile: Float32Array, column: number, row: number, along: number, side: number, length: number, slope: number, bank: number): void {
+interface RoadLook {
+  colors: Ramp;
+  tile: Float32Array;
+  /** Czy są na niej namalowane pasy. */
+  hasLines: boolean;
+}
+
+/** Rampa: płyty ze szwami, kolorowa krawędź, podest z desek i tylna ściana na słupach. */
+function paintRamp(picture: Picture, { curbs }: Scenery, colors: Ramp, column: number, row: number, along: number, outward: number, slope: number): void {
+  const grain = (random(column, row) - 0.5) * 0.1;
+  if (outward > DECK_END - 0.8) {
+    const isPost = along % 14 < 2.4;
+    const isBrace = Math.abs((along % 14) - 7 - (row % 24) / 4 + 3) < 0.8;
+    picture.set(column, row, shade(colors, (isPost ? 0.5 : isBrace ? 0.36 : 0.13) + grain, column, row));
+  } else if (outward > LIP + 1.5) {
+    const joint = along % 4 < 0.5 ? -0.25 : 0;
+    picture.set(column, row, shade(colors, 0.52 + joint + grain, column, row));
+  } else if (outward > LIP - 2) {
+    const light = 0.85 - Math.abs(outward - LIP + 0.6) * 0.18;
+    picture.set(column, row, shade(curbs[Math.floor(along / 12) % 2]!, light + grain, column, row));
+  } else {
+    const isSeam = along % 24 < 0.7 || Math.abs((outward - ROAD + 4) % 9) < 0.5;
+    const climb = smoothstep(ROAD - 12, LIP, outward);
+    const tyres = noise(along / 26, Math.floor(outward / 3) * 5) > 0.62 && outward % 3 < 1.2 ? -0.14 : 0;
+    // Od dołu do krawędzi rampa jaśnieje, dzięki czemu widać, że się wygina.
+    picture.set(column, row, shade(colors, 0.34 + climb * 0.4 + slope * 0.55 + tyres + grain - (isSeam ? 0.2 : 0), column, row));
+  }
+}
+
+function paintRoad(picture: Picture, { line }: Scenery, { colors, tile, hasLines }: RoadLook, column: number, row: number, along: number, side: number, course: Course, slope: number): void {
+  const { length, track } = course;
+  const bank = rampAt(course, along) * 17;
   const away = Math.abs(side);
   const texture = tile[(row % TILE) * TILE + (column % TILE)]!;
   // Środkiem i po torze jazdy droga jest ciemniejsza od gumy, a przy brzegach zakurzona.
@@ -145,7 +200,13 @@ function paintRoad(picture: Picture, { road, line }: Scenery, tile: Float32Array
     picture.set(column, row, shade(WHITE_PAINT, (isWhite ? 0.92 : 0.06) + (texture - 0.5) * 0.3 + slope, column, row));
     return;
   }
-  picture.set(column, row, shade(road, light, column, row));
+  picture.set(column, row, shade(colors, light, column, row));
+  // Strzałki na podjeździe pod garb zapowiadają skok.
+  const isArrow = away < 13 && track.humps.some((hump) => {
+    const before = hump.at * length - along;
+    return before > 3 && before < hump.length / 2 - 4 && (before - away * 0.8 + 15) % 15 < 4.5;
+  });
+  if (isArrow && texture > 0.3) picture.set(column, row, shade(line, 0.66 + slope, column, row), 0.85);
   const isEdgeLine = away > ROAD - 3 && away < ROAD - 1.8;
   const isMiddle = away < 0.7 && along % 30 < 13;
   // Pola startowe przed linią.
@@ -153,7 +214,7 @@ function paintRoad(picture: Picture, { road, line }: Scenery, tile: Float32Array
   const inBox = gridRow >= 0 && gridRow < 4 && Math.abs(side - (gridRow % 2 ? 13 : -13)) < 8;
   const isBox = inBox && ((-start - 10) % 26 < 1.2 || Math.abs(Math.abs(side - (gridRow % 2 ? 13 : -13)) - 7.4) < 0.6) && (-start - 10) % 26 < 9;
   // Farba jest miejscami starta.
-  if ((isEdgeLine || isMiddle || isBox) && texture + random(column, row) * 0.3 > 0.5) picture.set(column, row, shade(line, 0.62 + slope, column, row), 0.8);
+  if (hasLines && !isArrow && (isEdgeLine || isMiddle || isBox) && texture + random(column, row) * 0.3 > 0.5) picture.set(column, row, shade(line, 0.62 + slope, column, row), 0.8);
 }
 
 const WHITE_PAINT: Ramp = Array.from({ length: 20 }, (_, i) => [20 + i * 12, 18 + i * 12, 30 + i * 11.5] as const);
@@ -190,7 +251,7 @@ function paintPool(picture: Picture, { pool }: Scenery, column: number, row: num
 
 /** Średnia krocząca w jednej osi: krok 1 to poziom, a szerokość terenu to pion. */
 function smoothLand(land: Float32Array, width: number, height: number, step: number): void {
-  const REACH = 4;
+  const REACH = 2;
   const source = land.slice();
   for (let y = REACH; y < height - REACH; y++) {
     let sum = 0;
@@ -328,7 +389,10 @@ function fans(course: Course): Thing[] {
       for (let line = 0; line < 2; line++) {
         const index = i * 4 + line * 2 + (side > 0 ? 1 : 0);
         if (random(index, 61) < 0.3) continue;
-        const away = side * (FENCE + 7 + line * 7 + random(index, 67) * 4);
+        // Na rampie kibice stoją na podeście.
+        const onRamp = rampAt(course, along) * side > 0.1;
+        if (onRamp && (line || rampAt(course, along) * side < 0.7 || random(index, 61) < 0.6)) continue;
+        const away = side * (onRamp ? LIP + 4 : FENCE + 7 + line * 7 + random(index, 67) * 4);
         const fx = Math.round((x - dy * away) * DETAIL);
         const fy = y + dx * away;
         const row = Math.round(screenY(fy, heightAt(course, { along, side: away })) * DETAIL);

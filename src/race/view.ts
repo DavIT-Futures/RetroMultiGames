@@ -5,7 +5,7 @@ export const VIEW = 0.7;
 /** Tyle pikseli rysunku przypada na jednostkę trasy. */
 export const DETAIL = 2.5;
 /** Miejsce nad trasą na garby i korony drzew, w jednostkach trasy. */
-const TOP = 40;
+const TOP = 60;
 
 /** Rząd obrazu trasy, w którym widać dany punkt, w jednostkach trasy. */
 export const screenY = (y: number, z: number): number => (y - z) * VIEW + TOP;

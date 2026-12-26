@@ -1,5 +1,5 @@
 import { clamp, drawBalls, lightOn, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ball, type Ramp } from '../pixels';
-import type { Theme } from './tracks';
+import type { Surface, Theme } from './tracks';
 
 /** Wygląd terenu, drogi i ozdób na każdej trasie. */
 
@@ -497,6 +497,27 @@ export function drawFan(picture: Picture, x: number, y: number, index: number): 
   }
 }
 
+/** Trybuna z kolorową publicznością i pasiastym dachem. */
+function grandstand(): Prop {
+  const [w, h] = [84, 58];
+  const picture = new Picture(w + 14, h + 4);
+  for (let y = 12; y < h; y++) for (let x = w; x < w + 11; x++) picture.set(x, y + 3, INK, 0.45);
+  const stand = new Picture(w + 14, h + 4);
+  for (let y = 14; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const step = (y - 14) % 8;
+      stand.set(x, y, shade(STEEL, y > h - 8 ? 0.28 + (x % 12 === 0 ? 0.2 : 0) : step < 2 ? 0.75 : 0.32, x, y));
+    }
+  }
+  for (let row = 0; row < 4; row++) {
+    for (let seat = 0; seat < 16; seat++) if (next() > 0.16) drawFan(stand, 2 + seat * 5, 24 + row * 8, seat * 31 + row * 7 + Math.floor(next() * 90));
+  }
+  for (let y = 0; y < 14; y++) for (let x = 0; x < w; x++) stand.set(x, y, shade(Math.floor(x / 7) % 2 ? WHITE : RED, 0.85 - y * 0.03 - (y > 11 ? 0.35 : 0), x, y));
+  stand.finish(INK, { x: 1, y: 1, alpha: 0.3 });
+  picture.paste(stand, 0, 0);
+  return { picture, baseX: w / 2, baseY: h };
+}
+
 const GRASS = ramp(0x0e3420, 0x1f6630, 0x4a9a34, 0x86c848, 0xd4f07c);
 const MEADOW_BUSH = ramp(0x0a2c1c, 0x1c6a34, 0x52a83c, 0xb8e868);
 const GRAY_ROAD = ramp(0x1c1c28, 0x3c3c4a, 0x626270, 0x8c8c98, 0xc4c4cc);
@@ -523,6 +544,40 @@ export const SCENERY: Record<Theme, Scenery> = {
     ],
     density: 0.72,
     dust: 0xb8a070,
+  },
+  circuit: {
+    ground: ramp(0x0c3024, 0x1a5c30, 0x348c38, 0x68b84c, 0xb8ec84),
+    patch: ramp(0x103828, 0x226c34, 0x46a040, 0x80cc58, 0xccf494),
+    verge: ramp(0x4c4438, 0x8c8068, 0xc4b898, 0xf0e8d0),
+    groundTexture: grass,
+    road: ramp(0x16161e, 0x2e2e3a, 0x4e4e5c, 0x7a7a88, 0xb8b8c4),
+    roadTexture: asphalt,
+    curbs: [ramp(0x0c1c54, 0x2448c0, 0x5c8cf8, 0xc4dcff), WHITE],
+    line: WHITE,
+    fence: { kind: 'tyres', colors: [RUBBER, WHITE], post: RUBBER },
+    props: [grandstand, leafyTree(0x07241c, 0x14582c, 0x3c9434, 0x94d04c, 0xe8fa98), bush(MEADOW_BUSH), lamp, leafyTree(0x0a2c24, 0x1c6640, 0x4aa858, 0xa8e480)],
+    density: 0.5,
+    dust: 0xc4b898,
+  },
+  mountain: {
+    ground: ramp(0x24302c, 0x44584a, 0x6c8464, 0xa0b48c, 0xe0ecc8),
+    patch: ramp(0x2c2c34, 0x54545c, 0x84848c, 0xb8b8bc, 0xf0f0f0),
+    verge: ramp(0x2c2824, 0x5c544c, 0x90867a, 0xccc4b4),
+    groundTexture: rock,
+    road: ramp(0x1c1e2a, 0x3a3e4c, 0x5e6472, 0x8a909c, 0xc8ccd4),
+    roadTexture: asphalt,
+    curbs: [ramp(0x5c3c04, 0xd89c10, 0xffdc50, 0xfffcc8), WHITE],
+    line: ramp(0x9a8c3c, 0xffe85c, 0xffffd0),
+    pool: { colors: ramp(0x0c3450, 0x1c6c8c, 0x4cb4bc, 0xd0fff0), edge: ramp(0x34302c, 0x80786c, 0xd0c8b8) },
+    fence: { kind: 'rails', colors: [STEEL, ramp(0x3c3c4c, 0x9494a4, 0xdcdce8, 0xffffff)], post: STEEL },
+    props: [
+      conifer(ramp(0x06201c, 0x124438, 0x2c7454, 0x74b084), false),
+      conifer(ramp(0x081c18, 0x1c4c30, 0x3c8048, 0x94c070), false),
+      boulder(0x24242c, 0x5c5c68, 0x9c9ca4, 0xecece8),
+      spikes(0x24242c, 0x54545c, 0x8c8c94, 0xe0e0e0),
+    ],
+    density: 0.72,
+    dust: 0xb0a898,
   },
   desert: {
     ground: ramp(0x5c2c1c, 0xa8622c, 0xdc9a4c, 0xf8cc80, 0xfff0bc),
@@ -665,6 +720,24 @@ export const SCENERY: Record<Theme, Scenery> = {
     dust: 0xc4c4d0,
     night: true,
   },
+};
+
+/** Wygląd odcinków o innej nawierzchni niż reszta trasy. */
+export const SURFACE_LOOK: Record<Surface, { colors: Ramp; texture: Texture }> = {
+  asphalt: { colors: ramp(0x1a1a26, 0x363644, 0x585866, 0x84848f, 0xc0c0c8), texture: asphalt },
+  dirt: { colors: ramp(0x38200f, 0x6c4424, 0x9c6c3e, 0xc89c68, 0xf0d0a0), texture: dirt },
+  sand: { colors: ramp(0x8a5a2c, 0xc89450, 0xecc47c, 0xfce4ac, 0xffffff), texture: sand },
+  mud: { colors: ramp(0x140c08, 0x34200f, 0x54381f, 0x7c5a38, 0xc09c70), texture: mud },
+  snow: { colors: ramp(0x7088b4, 0xa8bcdc, 0xd8e4f4, 0xf8fcff, 0xffffff), texture: snow },
+  ice: { colors: ramp(0x1c5c94, 0x4c9ccc, 0x94d4ec, 0xd4f8ff, 0xffffff), texture: packedIce },
+  dust: { colors: ramp(0x24242c, 0x50505c, 0x84848f, 0xb8b8c0, 0xf0f0f0), texture: dirt },
+  grass: { colors: GRASS, texture: grass },
+};
+
+/** Betonowe rampy na asfaltowych trasach, a na pozostałych drewniane. */
+export const RAMP_COLORS = {
+  concrete: ramp(0x3c3c50, 0x74748a, 0xa8a8ba, 0xd8d8e2, 0xffffff),
+  wood: ramp(0x3c1c0c, 0x7c4820, 0xb87c40, 0xe4b478, 0xffe8c0),
 };
 
 /** Kafelek z jasnością każdego piksela. */

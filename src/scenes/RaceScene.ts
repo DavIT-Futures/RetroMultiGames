@@ -17,7 +17,7 @@ import {
   type Race,
 } from '../race/rules';
 import { SCENERY } from '../race/scenery';
-import { heightAt, ROAD, TRACKS, type Track } from '../race/tracks';
+import { heightAt, isOffRoad, SURFACES, TRACKS, type Track } from '../race/tracks';
 import { DETAIL, imageSize, screenY, VIEW, viewHeight } from '../race/view';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
@@ -61,6 +61,12 @@ interface Puff {
   age: number;
   driftX: number;
   driftY: number;
+}
+
+/** Nawierzchnie trasy, na przykład „Asfalt, szuter”. */
+function surfaceNames({ surface, sections }: Track): string {
+  const names = [...new Set([surface, ...sections.map((section) => section.surface)])].map((id) => SURFACES[id].name).join(', ');
+  return `${names[0]!.toUpperCase()}${names.slice(1)}. ${LAPS} okrążenia`;
 }
 
 /** Wyścig z trzema rywalami: gaz jest stały, gracz skręca, hamuje i jeździ bokiem. */
@@ -361,7 +367,7 @@ export class RaceScene extends Phaser.Scene {
     if (phase === 'finished') this.addResult(width / 2, top);
     else {
       const [title, details] =
-        phase === 'ready' ? [race.course.track.name, `${LAPS} okrążenia, 3 rywali`] : ['Pauza', 'Dotknij, żeby jechać dalej'];
+        phase === 'ready' ? [race.course.track.name, surfaceNames(race.course.track)] : ['Pauza', 'Dotknij, żeby jechać dalej'];
       this.addBoxTitle(width / 2, top, title!, COLORS.title);
       this.add
         .text(width / 2, top + 190, details!, { fontFamily: TEXT_FONT, fontSize: 60, color: COLORS.text })
@@ -422,7 +428,10 @@ export class RaceScene extends Phaser.Scene {
       this.shadows[i]!.setPosition(car.x + 1.5 + lift * 0.5, screenY(car.y, ground) + 1.2 + lift * 0.2)
         .setFrame(directionFrame(car.angle))
         .setAlpha(1 / (1 + lift * 0.06));
-      this.cars[i]!.setPosition(car.x, screenY(car.y, car.z)).setFrame(carFrame(car.angle, slope, car.flying ? 0 : car.roll));
+      this.cars[i]!.setPosition(car.x, screenY(car.y, car.z))
+        .setFrame(carFrame(car.angle, slope, car.flying ? 0 : car.roll))
+        // Auto wysoko w powietrzu jest bliżej kamery.
+        .setScale((1 + Math.min(0.35, lift * 0.009)) / DETAIL);
       this.beams[i]?.setPosition(car.x + Math.cos(car.angle) * 9, screenY(car.y + Math.sin(car.angle) * 9, ground));
       this.beams[i]?.setRotation(Math.atan2(Math.sin(car.angle) * VIEW, Math.cos(car.angle)));
       this.drawSkids(car, i, ground);
@@ -483,7 +492,7 @@ export class RaceScene extends Phaser.Scene {
     if (phase !== 'racing' && phase !== 'finished') return;
     const { dust } = SCENERY[race.course.track.id];
     race.cars.forEach((car, i) => {
-      const isOff = Math.abs(car.place.side) > ROAD + 3;
+      const isOff = isOffRoad(race.course, car.place);
       const speed = Math.hypot(car.vx, car.vy);
       const hasLanded = this.wasFlying[i] && !car.flying;
       this.wasFlying[i] = car.flying;
