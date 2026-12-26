@@ -6,7 +6,7 @@ const KEY = 'retromultigames.race';
 const CAR_KEY = 'retromultigames.raceCar';
 /** Numer kształtu trasy. Po jego podniesieniu stare rekordy czasu przestają się liczyć, a wygrane zostają. */
 const LAYOUT = 2;
-const NEWER_LAYOUTS: Partial<Record<Track['id'], number>> = { meadow: 3, circuit: 3, beach: 3 };
+const NEWER_LAYOUTS: Partial<Record<Track['id'], number>> = { meadow: 3, beach: 3, desert: 3, circuit: 4, city: 3, swamp: 3, moon: 3 };
 const layoutOf = (id: Track['id']): number => NEWER_LAYOUTS[id] ?? LAYOUT;
 
 /** Wyniki gracza na jednej trasie. */

@@ -2,6 +2,7 @@ import { performance, type CarModel } from './garage';
 import {
   buildCourse,
   heightAt,
+  isAtCrossing,
   isOffRoad,
   isOnRamp,
   isTurbo,
@@ -32,6 +33,8 @@ const GRAVITY = 270;
 const AIR_TURN = 0.45;
 /** Skręt z dohamowaniem: do jakiej prędkości zwalnia, jak mocno, ile razy lepiej skręca i trzyma drogę i ile poślizgu zamienia w jazdę. */
 const TUCK = { speed: 125, brake: 130, turn: 1.35, grip: 1.45, drift: 0.6 };
+/** Jak szybko niewidzialna ściana na przecięciu obraca auto, w radianach na sekundę. */
+const WALL_TURN = 5;
 /** Od takiej prędkości w bok opony piszczą i zostawiają ślady. */
 const SKID = 18;
 /** Auto przy zderzeniach to dwa koła, z przodu i z tyłu, więc jest dłuższe niż szersze. */
@@ -255,7 +258,7 @@ function move(course: Course, car: Car, { steer, brake, tuck = false }: Controls
   car.x += car.vx * time;
   car.y += car.vy * time;
   updatePlace(course, car);
-  stopAtFence(course, car);
+  stopAtFence(course, car, time);
 
   const ground = heightAt(course, car.place);
   const ahead = heightAt(course, { ...car.place, along: (car.place.along + 2) % course.length });
@@ -309,7 +312,8 @@ function updatePlace(course: Course, car: Car): void {
   car.place = place;
 }
 
-function stopAtFence(course: Course, car: Car): void {
+/** Płot, a na przecięciu tras niewidzialna ściana w tym samym miejscu, więc nie da się skręcić w drugą drogę. */
+function stopAtFence(course: Course, car: Car, time: number): void {
   const lip = LIP + (course.track.wider ?? 0);
   const over = Math.abs(car.place.side) - lip;
   if (over <= 0) return;
@@ -321,6 +325,11 @@ function stopAtFence(course: Course, car: Car): void {
   car.x -= outX * over;
   car.y -= outY * over;
   car.place.side = sign * lip;
+  if (isAtCrossing(course, car.place.along)) {
+    // Niewidzialnej ściany nie widać, więc sama obraca auto z powrotem w stronę jazdy.
+    const turn = wrapAngle(Math.atan2(dy, dx) - car.angle);
+    car.angle += Math.max(-WALL_TURN * time, Math.min(WALL_TURN * time, turn));
+  }
   const into = car.vx * outX + car.vy * outY;
   if (into <= 0) return;
   if (sign * rampAt(course, car.place.along) > 0.4 && (car.flying || into > LAUNCH.from)) {

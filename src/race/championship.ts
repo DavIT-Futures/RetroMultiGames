@@ -29,6 +29,8 @@ export interface Season {
   /** Trasy wygrane w tym sezonie. */
   won: Track['id'][];
   difficulty: Difficulty;
+  /** Ile tras miały mistrzostwa, gdy sezon się zaczął. */
+  races: number;
 }
 
 interface Saved {
@@ -41,7 +43,15 @@ interface Saved {
 export function loadSeason(): Season {
   const { season } = load();
   // Sezon z pierwszej wersji mistrzostw nie miał klas, więc nie da się go dokończyć.
-  return season?.won ? season : newSeason();
+  if (!season?.won) return newSeason();
+  return season.races === TRACKS.length ? season : withFigureEight(season);
+}
+
+/** W wersji 1.16 sezon miał 12 tras, bez ósemki na początku, a Autodrom był drugi, a nie siódmy. */
+function withFigureEight(season: Season): Season {
+  const { round } = season;
+  const next = round === 0 ? 0 : round === 1 ? 2 : round < 6 ? round : round + 1;
+  return { ...season, round: next, races: TRACKS.length };
 }
 
 export const loadTitles = (): number => load().titles ?? 0;
@@ -49,7 +59,7 @@ export const loadTitles = (): number => load().titles ?? 0;
 export const isOver = ({ round }: Season): boolean => round >= TRACKS.length;
 
 export function newSeason(): Season {
-  return { round: 0, points: [0, 0, 0, 0], gained: [], car: GIFTS[1], won: [], difficulty: loadOptions().difficulty };
+  return { round: 0, points: [0, 0, 0, 0], gained: [], car: GIFTS[1], won: [], difficulty: loadOptions().difficulty, races: TRACKS.length };
 }
 
 /** Zapisuje sezon: nowy albo ze zmienionym autem. */

@@ -44,6 +44,7 @@ const BARK = ramp(0x1e0f0a, 0x4a2a18, 0x8a5a34, 0xc08a54);
 const WHITE = ramp(0x7c84a4, 0xd8dcec, 0xffffff);
 const CREAM = ramp(0x8a7c70, 0xe8dcc4, 0xfffaf0);
 const RED = ramp(0x4c0a18, 0xb81c28, 0xf0483c, 0xffb090);
+const BLUE = ramp(0x0c1c4c, 0x1c4cb8, 0x4a94f4, 0xb4dcff);
 const STEEL = ramp(0x23222c, 0x6d6a78, 0xb9b6c0, 0xffffff);
 const RUBBER = ramp(0x07070c, 0x1a1a22, 0x3c3c48, 0x7c7c8a);
 
@@ -523,6 +524,28 @@ const MEADOW_BUSH = ramp(0x0a2c1c, 0x1c6a34, 0x52a83c, 0xb8e868);
 const GRAY_ROAD = ramp(0x1c1c28, 0x3c3c4a, 0x626270, 0x8c8c98, 0xc4c4cc);
 
 export const SCENERY: Record<Theme, Scenery> = {
+  eight: {
+    ground: GRASS,
+    patch: ramp(0x123c2c, 0x2c7440, 0x4ca850, 0x94d87c, 0xdcf8b0),
+    verge: ramp(0x34200f, 0x6a4a26, 0xa0804a, 0xd4b87c),
+    groundTexture: grass,
+    road: GRAY_ROAD,
+    roadTexture: asphalt,
+    curbs: [BLUE, WHITE],
+    line: WHITE,
+    pool: { colors: ramp(0x0c2a5c, 0x1c5aa0, 0x3c9ad4, 0xb4f0ff), edge: ramp(0x3a2814, 0x9a7a44, 0xe0c890) },
+    fence: { kind: 'rails', colors: [WHITE, BLUE], post: WHITE },
+    props: [
+      leafyTree(0x07241c, 0x14582c, 0x3c9434, 0x94d04c, 0xe8fa98),
+      leafyTree(0x0a2c24, 0x1c6640, 0x4aa858, 0xa8e480),
+      bush(MEADOW_BUSH, RED),
+      flowers(0xff6a8a, 0xffe04a, 0xffffff, 0xb088ff),
+      flowers(0xffe04a, 0xffffff),
+      haystack,
+    ],
+    density: 0.72,
+    dust: 0xb8a070,
+  },
   meadow: {
     ground: GRASS,
     patch: ramp(0x1c4020, 0x3c7a2c, 0x74b03a, 0xb4d850, 0xecf890),

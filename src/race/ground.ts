@@ -1,7 +1,7 @@
 import type * as Phaser from 'phaser';
 import { dither, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ramp } from '../pixels';
 import { bakeTexture, drawFan, growProps, patchAt, RAMP_COLORS, SCENERY, SURFACE_LOOK, TILE, type Prop, type Scenery } from './scenery';
-import { DECK_END, FENCE, heightAt, LIP, rampAt, ROAD, surfaceAt, TURBO, type Course, type Surface } from './tracks';
+import { DECK_END, FENCE, heightAt, isAtCrossing, LIP, rampAt, ROAD, surfaceAt, TURBO, type Course, type Surface } from './tracks';
 import { DETAIL, flatY, imageSize, screenY, VIEW, viewHeight } from './view';
 
 export const GROUND_IMAGE = 'race-ground';
@@ -351,6 +351,8 @@ function fenceStrips(course: Course, { fence }: Scenery): Thing[] {
   const away = FENCE + (track.wider ?? 0);
   const spacing = length / samples.length;
   const things: Thing[] = [];
+  // Płot nie może stać w poprzek drugiej drogi na przecięciu.
+  const isOpen = (x: number, y: number, along: number) => isAtCrossing(course, along) && isOnOtherRoad(course, x, y, along, away - 1);
   const strip = (x: number, y: number, z: number, at: number) => {
     const px = Math.round(x * DETAIL);
     const py = Math.round(screenY(y, z) * DETAIL);
@@ -392,11 +394,19 @@ function fenceStrips(course: Course, { fence }: Scenery): Thing[] {
         const at = (i + part) * spacing;
         const fx = x - dy * side + (next.x - next.dy * side - x + dy * side) * part;
         const fy = y + dx * side + (next.y + next.dx * side - y - dx * side) * part;
-        strip(fx, fy, heightAt(course, { along: at, side }), at);
+        if (!isOpen(fx, fy, at)) strip(fx, fy, heightAt(course, { along: at, side }), at);
       }
     }
   });
   return things;
+}
+
+/** Czy to miejsce leży przy drugiej z przecinających się dróg, bliżej niż `reach` od jej środka. */
+function isOnOtherRoad({ samples, length }: Course, x: number, y: number, along: number, reach: number): boolean {
+  return samples.some((sample, i) => {
+    const away = Math.abs((i * length) / samples.length - along);
+    return Math.min(away, length - away) > 2.5 * reach && Math.hypot(x - sample.x, y - sample.y) < reach;
+  });
 }
 
 /** Kibice stoją za płotem przy starcie i w kilku miejscach trasy. */
@@ -417,6 +427,7 @@ function fans(course: Course): Thing[] {
         const away = side * ((track.wider ?? 0) + (onRamp ? LIP + 4 : FENCE + 7 + line * 7 + random(index, 67) * 4));
         const fx = Math.round((x - dy * away) * DETAIL);
         const fy = y + dx * away;
+        if (isAtCrossing(course, along) && isOnOtherRoad(course, fx / DETAIL, fy, along, FENCE + (track.wider ?? 0) + 6)) continue;
         const row = Math.round(screenY(fy, heightAt(course, { along, side: away })) * DETAIL);
         things.push({ y: fy, draw: (picture) => drawFan(picture, fx, row, index) });
       }
