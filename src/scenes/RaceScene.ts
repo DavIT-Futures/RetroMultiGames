@@ -6,7 +6,7 @@ import { chosenCar, finishRound, isAvailable, POINTS, rivalsFor } from '../race/
 import { MODELS, type CarModel } from '../race/garage';
 import { GROUND_IMAGE, isGroundReady } from '../race/ground';
 import { BEAM_IMAGE, PUFF_FRAMES, PUFF_IMAGE, roundButton } from '../race/hud';
-import { loadOptions, type RaceOptions } from '../race/options';
+import { loadOptions, VOLUMES, type RaceOptions } from '../race/options';
 import { formatTime, loadResult, saveFinish } from '../race/results';
 import {
   drive,
@@ -20,8 +20,9 @@ import {
   type Controls,
   type Race,
 } from '../race/rules';
+import { RaceSound } from '../race/sound';
 import { SCENERY } from '../race/scenery';
-import { heightAt, isOffRoad, SURFACES, TRACKS, type Track } from '../race/tracks';
+import { heightAt, isOffRoad, surfaceAt, SURFACES, TRACKS, type Track } from '../race/tracks';
 import { DETAIL, imageSize, screenY, VIEW, viewHeight } from '../race/view';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
@@ -72,6 +73,8 @@ interface Round {
   prize: CarModel | null;
   /** Czy to wyścig w mistrzostwach. */
   isCup: boolean;
+  /** Czy melodia na mecie jeszcze nie zagrała. */
+  isFanfareDue: boolean;
 }
 
 interface Puff {
@@ -97,6 +100,8 @@ function placeName(position: number): string {
 export class RaceScene extends Phaser.Scene {
   private round!: Round;
   private options!: RaceOptions;
+  /** Gra tylko podczas jazdy i odliczania. */
+  private sounds: RaceSound | null = null;
   /** Trasa jeszcze się maluje na osobnym ekranie, więc tu nie ma czego rysować. */
   private isLoading = false;
   private world!: Phaser.GameObjects.Container;
@@ -154,6 +159,7 @@ export class RaceScene extends Phaser.Scene {
       newRecord: false,
       prize: null,
       isCup,
+      isFanfareDue: false,
     };
     if (skiddedTrack !== track.id && this.textures.exists(SKIDS)) this.textures.remove(SKIDS);
     skiddedTrack = track.id;
@@ -179,6 +185,7 @@ export class RaceScene extends Phaser.Scene {
     if (phase === 'countdown' || phase === 'racing') this.addPads();
     else this.addBox();
     this.drawGame();
+    this.startSounds();
 
     this.input.on('pointerdown', (_pointer: Phaser.Input.Pointer, touched: Phaser.GameObjects.GameObject[]) => {
       if (!touched.length) this.startDriving();
@@ -214,6 +221,7 @@ export class RaceScene extends Phaser.Scene {
         round.prize = (won && MODELS.find((model) => model.prize === id && !isAvailable(model, round.isCup))) || null;
         round.newRecord = saveFinish(id, race.time, won);
         if (round.isCup) finishRound(finishOrder(race));
+        round.isFanfareDue = true;
         this.show('finished');
         return;
       }
@@ -224,6 +232,28 @@ export class RaceScene extends Phaser.Scene {
       return;
     }
     this.drawGame();
+    this.playSounds(seconds);
+  }
+
+  private startSounds(): void {
+    const { race, phase, position, isFanfareDue } = this.round;
+    this.sounds = null;
+    const volume = VOLUMES[this.options.sound];
+    if (!volume || phase === 'ready' || phase === 'paused') return;
+    // Pod wynikami auta jadą dalej, ale ciszej.
+    const sounds = RaceSound.create(this, race.cars, phase === 'finished' ? volume * 0.45 : volume);
+    this.sounds = sounds;
+    if (phase === 'finished' && isFanfareDue) sounds?.finish(position === 1);
+    this.round.isFanfareDue = false;
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => sounds?.stop());
+  }
+
+  private playSounds(seconds: number): void {
+    const { race, phase, countdown } = this.round;
+    const { place } = race.cars[0]!;
+    const surface = surfaceAt(race.course, place.along);
+    const isRough = isOffRoad(race.course, place) || (surface !== 'asphalt' && surface !== 'ice');
+    this.sounds?.update(race.cars, isRough, phase === 'countdown' ? Math.ceil(countdown) : 0, seconds);
   }
 
   /** Lewa i prawa połowa ekranu skręca, obie naraz hamują, a czerwone strzałki skręcają z dohamowaniem. */

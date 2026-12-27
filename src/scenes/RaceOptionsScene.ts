@@ -21,6 +21,7 @@ const OPTIONS: Option[] = [
     label: { en: 'Difficulty', pl: 'Trudność' },
     values: Object.fromEntries(DIFFICULTIES.map((id) => [id, RIVAL_PACE[id].name])),
   },
+  { key: 'sound', label: { en: 'Sound', pl: 'Dźwięk' }, values: { loud: { en: 'Loud', pl: 'Głośny' }, quiet: { en: 'Quiet', pl: 'Cichy' }, off: { en: 'Off', pl: 'Nie' } } },
   {
     key: 'arrows',
     label: { en: 'Arrow size', pl: 'Wielkość strzałek' },

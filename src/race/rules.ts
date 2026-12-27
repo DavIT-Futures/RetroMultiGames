@@ -21,7 +21,9 @@ import {
 export const LAPS = 3;
 /** Prędkość i przyspieszenie rywali na trasie o współczynniku 1. */
 const RIVAL_SPEED = 165;
-const RIVAL_ACCELERATION = 125;
+const RIVAL_ACCELERATION = 140;
+/** Mnożnik przyczepności rywali: dzięki niemu szybciej jadą w zakrętach. */
+const RIVAL_GRIP = 1.1;
 const BRAKES = 260;
 const TURN = 2.7;
 /** Ile prędkości z poślizgu wraca w kierunku jazdy. */
@@ -178,7 +180,7 @@ export function newRace(track: Track, model: CarModel, { models, pace, round }: 
       ...performance(models[i]!),
       topSpeed: RIVAL_SPEED * track.rivals * pace * speed,
       acceleration: RIVAL_ACCELERATION,
-      grip: 1,
+      grip: RIVAL_GRIP,
     });
   });
   return { course, cars: [place(RIVALS.length, 0, 0, model, performance(model)), ...rivals], time: 0, finished: false };

@@ -15,7 +15,7 @@ export const DRIVERS = ['Rex', 'Zoe', 'Max'];
 /** Auta, które gracz dostaje w mistrzostwach na początku każdej klasy. Resztę wygrywa na trasach. */
 const GIFTS: Record<Level, CarModel['id']> = { 1: 'spark', 2: 'burr', 3: 'arrow', 4: 'magma', 5: 'cosmo' };
 /** Ile razy szybciej jadą rywale w danej klasie, bo auta gracza też są coraz lepsze. */
-const CLASS_PACE: Record<Level, number> = { 1: 0.97, 2: 1, 3: 1.02, 4: 1.06, 5: 1.08 };
+const CLASS_PACE: Record<Level, number> = { 1: 0.99, 2: 1.01, 3: 1.02, 4: 1.05, 5: 1.08 };
 
 export interface Season {
   /** Ile wyścigów jest już za nami. */

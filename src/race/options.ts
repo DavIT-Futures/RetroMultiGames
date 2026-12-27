@@ -7,12 +7,16 @@ export type Difficulty = (typeof DIFFICULTIES)[number];
 
 /** Poziomy trudności: prędkość rywali jako część zwykłej. */
 export const RIVAL_PACE: Record<Difficulty, { name: Words; pace: number }> = {
-  easy: { name: { en: 'Easy', pl: 'Łatwy' }, pace: 0.92 },
-  normal: { name: { en: 'Normal', pl: 'Średni' }, pace: 1 },
-  hard: { name: { en: 'Hard', pl: 'Trudny' }, pace: 1.06 },
+  easy: { name: { en: 'Easy', pl: 'Łatwy' }, pace: 0.95 },
+  normal: { name: { en: 'Normal', pl: 'Średni' }, pace: 1.03 },
+  hard: { name: { en: 'Hard', pl: 'Trudny' }, pace: 1.08 },
 };
 
+/** Głośność dźwięków wyścigu. */
+export const VOLUMES = { loud: 1, quiet: 0.35, off: 0 };
+
 export interface RaceOptions {
+  sound: keyof typeof VOLUMES;
   /** Trudność zwykłych wyścigów i następnych mistrzostw. */
   difficulty: Difficulty;
   arrows: 'small' | 'medium' | 'large';
@@ -22,7 +26,7 @@ export interface RaceOptions {
   units: 'kmh' | 'mph';
 }
 
-const DEFAULTS: RaceOptions = { difficulty: 'normal', arrows: 'medium', brakeArrows: 'on', map: 'on', units: 'kmh' };
+const DEFAULTS: RaceOptions = { sound: 'loud', difficulty: 'normal', arrows: 'medium', brakeArrows: 'on', map: 'on', units: 'kmh' };
 
 export function loadOptions(): RaceOptions {
   try {
