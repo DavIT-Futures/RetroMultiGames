@@ -5,7 +5,17 @@ import { isUnlocked, loadCar, saveCar } from './results';
 import type { Rivals } from './rules';
 import { TRACKS, type Track } from './tracks';
 
-/** Mistrzostwa: wszystkie trasy od najłatwiejszej z tymi samymi rywalami. Punkty zostają w telefonie między wyścigami. */
+/** Mistrzostwa: po trzy trasy z każdej klasy, od najłatwiejszej, z tymi samymi rywalami. Punkty zostają w telefonie między wyścigami. */
+
+/** Trasy mistrzostw. Jest wśród nich każda, na której można wygrać auto. */
+const CUP: Track['id'][][] = [
+  ['eight', 'meadow', 'beach'],
+  ['autumn', 'desert', 'winter'],
+  ['circuit', 'mountain', 'city'],
+  ['swamp', 'volcano', 'forest'],
+  ['glacier', 'moon', 'maze'],
+];
+export const CUP_TRACKS: Track[] = CUP.flat().map((id) => TRACKS.find((track) => track.id === id)!);
 
 const KEY = 'retromultigames.raceCup';
 /** Punkty za kolejne miejsca na mecie. */
@@ -44,22 +54,29 @@ export function loadSeason(): Season {
   const { season } = load();
   // Sezon z pierwszej wersji mistrzostw nie miał klas, więc nie da się go dokończyć.
   if (!season?.won) return newSeason();
-  return season.races === TRACKS.length ? season : withFigureEight(season);
+  if (season.races === CUP_TRACKS.length) return season;
+  return withNewTracks(season.races === 13 ? season : withFigureEight(season));
+}
+
+/** Od wersji 1.17 do 1.18 sezon miał 13 tras, bez Serpentyn po Wulkanie i bez Labiryntu na końcu. */
+function withNewTracks(season: Season): Season {
+  const { round } = season;
+  return { ...season, round: round >= 13 ? CUP_TRACKS.length : round > 10 ? round + 1 : round, races: CUP_TRACKS.length };
 }
 
 /** W wersji 1.16 sezon miał 12 tras, bez ósemki na początku, a Autodrom był drugi, a nie siódmy. */
 function withFigureEight(season: Season): Season {
   const { round } = season;
   const next = round === 0 ? 0 : round === 1 ? 2 : round < 6 ? round : round + 1;
-  return { ...season, round: next, races: TRACKS.length };
+  return { ...season, round: next, races: 13 };
 }
 
 export const loadTitles = (): number => load().titles ?? 0;
 
-export const isOver = ({ round }: Season): boolean => round >= TRACKS.length;
+export const isOver = ({ round }: Season): boolean => round >= CUP_TRACKS.length;
 
 export function newSeason(): Season {
-  return { round: 0, points: [0, 0, 0, 0], gained: [], car: GIFTS[1], won: [], difficulty: loadOptions().difficulty, races: TRACKS.length };
+  return { round: 0, points: [0, 0, 0, 0], gained: [], car: GIFTS[1], won: [], difficulty: loadOptions().difficulty, races: CUP_TRACKS.length };
 }
 
 /** Zapisuje sezon: nowy albo ze zmienionym autem. */
@@ -76,7 +93,7 @@ export function finishRound(order: number[]): Season {
     round: season.round + 1,
     gained,
     points: season.points.map((sum, car) => sum + gained[car]!),
-    won: order[0] === 0 ? [...season.won, TRACKS[season.round]!.id] : season.won,
+    won: order[0] === 0 ? [...season.won, CUP_TRACKS[season.round]!.id] : season.won,
   };
   next.car = newGift(next)?.id ?? next.car;
   const titles = loadTitles() + (isOver(next) && standings(next)[0] === 0 ? 1 : 0);
@@ -90,11 +107,11 @@ export function standings({ points }: Season): number[] {
 }
 
 /** Klasa następnego wyścigu, a po sezonie ostatnia. */
-export const seasonLevel = ({ round }: Season): Level => TRACKS[Math.min(round, TRACKS.length - 1)]!.level;
+export const seasonLevel = ({ round }: Season): Level => CUP_TRACKS[Math.min(round, CUP_TRACKS.length - 1)]!.level;
 
 /** Auto, które gracz dostaje na wejście do klasy następnego wyścigu, o ile właśnie do niej wszedł. */
 export function newGift({ round }: Season): CarModel | null {
-  const [last, next] = [TRACKS[round - 1], TRACKS[round]];
+  const [last, next] = [CUP_TRACKS[round - 1], CUP_TRACKS[round]];
   return last && next && last.level !== next.level ? MODELS.find(({ id }) => id === GIFTS[next.level])! : null;
 }
 

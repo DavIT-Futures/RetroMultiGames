@@ -2,9 +2,8 @@ import * as Phaser from 'phaser';
 import { COMMON, GAME_NAMES, t } from '../language';
 import { PIXEL } from '../pixels';
 import { paintPortrait, portraitImage } from '../race/carArt';
-import { chosenCar, isOver, loadSeason, loadTitles } from '../race/championship';
+import { chosenCar, CUP_TRACKS, isOver, loadSeason, loadTitles } from '../race/championship';
 import { addPanel, cupImage } from '../race/hud';
-import { TRACKS } from '../race/tracks';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
 
@@ -40,11 +39,11 @@ export class RaceModeScene extends Phaser.Scene {
   private seasonState(): string {
     const season = loadSeason();
     if (season.round && !isOver(season)) {
-      return t({ en: `Race ${season.round + 1} of ${TRACKS.length} is next`, pl: `Teraz wyścig ${season.round + 1} z ${TRACKS.length}` });
+      return t({ en: `Race ${season.round + 1} of ${CUP_TRACKS.length} is next`, pl: `Teraz wyścig ${season.round + 1} z ${CUP_TRACKS.length}` });
     }
     const titles = loadTitles();
     if (titles) return t({ en: `Titles won: ${titles}`, pl: `Zdobyte tytuły: ${titles}` });
-    return t({ en: `${TRACKS.length} tracks, from easy to hard`, pl: `${TRACKS.length} tras, od łatwych do trudnych` });
+    return t({ en: `${CUP_TRACKS.length} tracks, from easy to hard`, pl: `${CUP_TRACKS.length} tras, od łatwych do trudnych` });
   }
 
   private addCard(y: number, image: string, scale: number, title: string, details: string, onPress: () => void): void {

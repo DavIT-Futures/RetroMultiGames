@@ -22,7 +22,7 @@ import {
 } from '../race/rules';
 import { RaceSound } from '../race/sound';
 import { SCENERY } from '../race/scenery';
-import { heightAt, isOffRoad, surfaceAt, SURFACES, TRACKS, type Track } from '../race/tracks';
+import { heightAt, isOffRoad, obstacleNames, surfaceAt, SURFACES, TRACKS, type Track } from '../race/tracks';
 import { DETAIL, imageSize, screenY, VIEW, viewHeight } from '../race/view';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
@@ -57,6 +57,8 @@ const PUFF_LIFE = 0.7;
 const PUFF_EVERY = 0.045;
 /** Barwa smugi za autem z turbo. */
 const BOOST_TINT = 0x5cf0f0;
+/** Barwa wody pryskającej z kałuży. */
+const SPLASH_TINT = 0x8cd8ff;
 /** Tyle milisekund musi się utrzymać nowa pozycja auta. */
 const POSE_HOLD = 60;
 
@@ -85,10 +87,13 @@ interface Puff {
   driftY: number;
 }
 
-/** Nawierzchnie trasy, na przykład „Asfalt, szuter”. */
-function surfaceNames({ surface, sections }: Track): string {
+/** Nawierzchnie i przeszkody trasy, na przykład „Asfalt, szuter. 3 okrążenia”. */
+function describe(track: Track): string {
+  const { surface, sections } = track;
   const names = [...new Set([surface, ...sections.map((section) => section.surface)])].map((id) => t(SURFACES[id].name)).join(', ');
-  return `${names[0]!.toUpperCase()}${names.slice(1)}. ${t({ en: `${LAPS} laps`, pl: `${LAPS} okrążenia` })}`;
+  const road = `${names[0]!.toUpperCase()}${names.slice(1)}. ${t({ en: `${LAPS} laps`, pl: `${LAPS} okrążenia` })}`;
+  const obstacles = obstacleNames(track);
+  return obstacles ? `${road}\n${t({ en: 'Watch out for', pl: 'Uwaga na' })}: ${obstacles}` : road;
 }
 
 function placeName(position: number): string {
@@ -305,7 +310,7 @@ export class RaceScene extends Phaser.Scene {
   private addWorld(): void {
     const { race } = this.round;
     const { track } = race.course;
-    const { night } = SCENERY[track.id];
+    const { night } = SCENERY[track.theme];
     // Ślady opon są na osobnym obrazku, który przetrwa pauzę i obrót telefonu.
     this.skids = this.textures.exists(SKIDS)
       ? (this.textures.get(SKIDS) as Phaser.Textures.DynamicTexture)
@@ -489,11 +494,11 @@ export class RaceScene extends Phaser.Scene {
     else {
       const [title, details] =
         phase === 'ready'
-          ? [t(race.course.track.name), surfaceNames(race.course.track)]
+          ? [t(race.course.track.name), describe(race.course.track)]
           : [t({ en: 'Paused', pl: 'Pauza' }), t({ en: 'Tap to keep racing', pl: 'Dotknij, żeby jechać dalej' })];
       this.addBoxTitle(width / 2, top, title!, COLORS.title);
       this.add
-        .text(width / 2, top + 190, details!, { fontFamily: TEXT_FONT, fontSize: 60, color: COLORS.text })
+        .text(width / 2, top + 190, details!, { fontFamily: TEXT_FONT, fontSize: 60, color: COLORS.text, align: 'center' })
         .setOrigin(0.5);
     }
 
@@ -635,17 +640,17 @@ export class RaceScene extends Phaser.Scene {
   private movePuffs(seconds: number): void {
     const { race, phase } = this.round;
     if (phase !== 'racing' && phase !== 'finished') return;
-    const { dust } = SCENERY[race.course.track.id];
+    const { dust } = SCENERY[race.course.track.theme];
     race.cars.forEach((car, i) => {
       const isOff = isOffRoad(race.course, car.place);
       const speed = Math.hypot(car.vx, car.vy);
       const hasLanded = this.wasFlying[i] && !car.flying;
       this.wasFlying[i] = car.flying;
       this.sincePuff[i] = (this.sincePuff[i] ?? 0) + seconds;
-      const tint = car.boost > 0 ? BOOST_TINT : isOff ? dust : 0xffffff;
+      const tint = car.wet ? SPLASH_TINT : car.boost > 0 ? BOOST_TINT : isOff ? dust : 0xffffff;
       if (hasLanded && speed > 60) for (let n = 0; n < 4; n++) this.addPuff(car, tint);
       if (car.flying || this.sincePuff[i]! < PUFF_EVERY) return;
-      if (car.skidding || car.boost > 0 || (isOff && speed > 40)) {
+      if (car.skidding || car.boost > 0 || car.wet || (isOff && speed > 40)) {
         this.addPuff(car, tint);
         this.sincePuff[i] = 0;
       }

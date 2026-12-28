@@ -39,7 +39,7 @@ export class RaceSound {
   private readonly engines: Engine[];
   private readonly squeal: Hiss;
   private readonly gravel: Hiss;
-  private last = { vx: 0, vy: 0, flying: false, boost: 0 };
+  private last = { vx: 0, vy: 0, flying: false, boost: 0, wet: false };
   private count = 0;
 
   /** Daje null, gdy przeglądarka nie umie grać dźwięków. */
@@ -63,7 +63,7 @@ export class RaceSound {
     this.squeal = this.addHiss('bandpass', 1500, 3);
     this.gravel = this.addHiss('lowpass', 620, 0.6);
     const [player] = cars;
-    this.last = { vx: player!.vx, vy: player!.vy, flying: player!.flying, boost: player!.boost };
+    this.last = { vx: player!.vx, vy: player!.vy, flying: player!.flying, boost: player!.boost, wet: player!.wet };
   }
 
   /** Dopasowuje dźwięki do tego, co robią auta. Odliczanie to liczba na ekranie, a po starcie 0. */
@@ -85,7 +85,8 @@ export class RaceSound {
     if (change > HIT) this.thump(Math.min(1, change / 90), true);
     else if (last.flying && !player.flying) this.thump(0.45, false);
     if (player.boost > last.boost && last.boost <= 0) this.whoosh();
-    this.last = { vx: player.vx, vy: player.vy, flying: player.flying, boost: player.boost };
+    if (player.wet && !last.wet) this.splash(speed);
+    this.last = { vx: player.vx, vy: player.vy, flying: player.flying, boost: player.boost, wet: player.wet };
   }
 
   /** Krótka melodia na mecie: w górę za wygraną, a za resztę spokojniejsza. */
@@ -184,6 +185,13 @@ export class RaceSound {
     source.connect(new BiquadFilterNode(this.context, { type: 'lowpass', frequency })).connect(gain).connect(this.output);
     source.start(now, Math.random());
     source.stop(now + time * 8);
+  }
+
+  /** Plusk w kałuży: najpierw jasny bryzg, a po nim cichszy szum spadających kropel. */
+  private splash(speed: number): void {
+    const strength = Math.min(1, speed / 160);
+    this.burst(3200, 0.5 * strength, 0.09);
+    this.burst(900, 0.4 * strength, 0.16);
   }
 
   /** Świst turbo. */

@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { COMMON, t } from '../language';
 import { PIXEL } from '../pixels';
 import { paintPortrait, PORTRAIT, portraitImage, Showroom } from '../race/carArt';
-import { chooseCar, chosenCar, giftLevel, isAvailable, loadSeason } from '../race/championship';
+import { chooseCar, chosenCar, CUP_TRACKS, giftLevel, isAvailable, loadSeason } from '../race/championship';
 import { CLASSES, LEVELS } from '../race/classes';
 import { MODELS, type CarModel } from '../race/garage';
 import { addPanel, paintPodium } from '../race/hud';
@@ -138,9 +138,8 @@ export class GarageScene extends Phaser.Scene {
     const { model, isCup } = this;
     const level = isCup && giftLevel(model);
     if (level) return t({ en: `Yours when you reach the ${CLASSES[level].name.en} class`, pl: `Dostaniesz je w klasie ${CLASSES[level].name.pl}` });
-    const index = TRACKS.findIndex(({ id }) => id === model.prize);
-    if (isCup && index < loadSeason().round) return t({ en: 'Not won this season', pl: 'Nie zdobyte w tym sezonie' });
-    const { name } = TRACKS[index]!;
+    if (isCup && CUP_TRACKS.findIndex(({ id }) => id === model.prize) < loadSeason().round) return t({ en: 'Not won this season', pl: 'Nie zdobyte w tym sezonie' });
+    const { name } = TRACKS.find(({ id }) => id === model.prize)!;
     return t({ en: `To get it, win the ${name.en} track`, pl: `Do zdobycia: wygraj trasę ${name.pl}` });
   }
 

@@ -2,11 +2,10 @@ import * as Phaser from 'phaser';
 import { t } from '../language';
 import { PIXEL } from '../pixels';
 import { paintPortrait, portraitImage } from '../race/carArt';
-import { chosenCar, DRIVERS, isOver, loadSeason, newGift, newSeason, POINTS, rivalsFor, seasonLevel, standings, startSeason, type Season } from '../race/championship';
+import { chosenCar, CUP_TRACKS, DRIVERS, isOver, loadSeason, newGift, newSeason, POINTS, rivalsFor, seasonLevel, standings, startSeason, type Season } from '../race/championship';
 import { CLASSES } from '../race/classes';
 import { addPanel, cardImage, cupImage } from '../race/hud';
 import { DIFFICULTIES, RIVAL_PACE } from '../race/options';
-import { TRACKS } from '../race/tracks';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
 
@@ -32,8 +31,8 @@ export class ChampionshipScene extends Phaser.Scene {
     const level = t(CLASSES[seasonLevel(season)].name);
     const difficulty = season.round ? `, ${t(RIVAL_PACE[season.difficulty].name).toLowerCase()}` : '';
     const race = t({
-      en: `Race ${season.round + 1} of ${TRACKS.length}. ${level} class${difficulty}`,
-      pl: `Wyścig ${season.round + 1} z ${TRACKS.length}. Klasa ${level}${difficulty}`,
+      en: `Race ${season.round + 1} of ${CUP_TRACKS.length}. ${level} class${difficulty}`,
+      pl: `Wyścig ${season.round + 1} z ${CUP_TRACKS.length}. Klasa ${level}${difficulty}`,
     });
     this.add
       .text(width / 2, top + 100, over ? t({ en: 'Final standings', pl: 'Koniec sezonu' }) : race, { fontFamily: TEXT_FONT, fontSize: 56, color: COLORS.accent })
@@ -61,7 +60,7 @@ export class ChampionshipScene extends Phaser.Scene {
           return;
         }
         if (!season.round) startSeason(season);
-        this.scene.start('raceGarage', { trackId: TRACKS[season.round]!.id, isCup: true });
+        this.scene.start('raceGarage', { trackId: CUP_TRACKS[season.round]!.id, isCup: true });
       },
     });
     onResize(this, () => this.scene.restart());
@@ -69,7 +68,7 @@ export class ChampionshipScene extends Phaser.Scene {
 
   private addTable(season: Season, from: number): void {
     const player = chosenCar(true);
-    const track = TRACKS[Math.min(season.round, TRACKS.length - 1)]!;
+    const track = CUP_TRACKS[Math.min(season.round, CUP_TRACKS.length - 1)]!;
     const models = [player, ...rivalsFor(track, player, true).models];
     standings(season).forEach((car, place) => {
       const y = from + place * (ROW.height + ROW.gap) + ROW.height / 2;
@@ -96,7 +95,7 @@ export class ChampionshipScene extends Phaser.Scene {
 
   private addNextTrack(season: Season, middle: number): void {
     const { width } = this.scale;
-    const track = TRACKS[season.round]!;
+    const track = CUP_TRACKS[season.round]!;
     // Przed pierwszym wyścigiem pod trasą jest jeszcze wybór trudności.
     const y = season.round ? middle : middle - 70;
     this.add.image(width / 2, y - 30, cardImage(this, track, CARD.width, CARD.height)).setScale(PIXEL);

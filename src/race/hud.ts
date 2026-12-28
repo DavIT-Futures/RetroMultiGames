@@ -113,7 +113,7 @@ export function cardImage(scene: Phaser.Scene, track: Track, width: number, heig
   const name = `race-card-${track.id}-${width}x${height}`;
   if (scene.textures.exists(name)) return name;
   const [w, h] = [Math.round(width / PIXEL), Math.round(height / PIXEL)];
-  const { ground, patch, groundTexture, road, curbs } = SCENERY[track.id];
+  const { ground, patch, groundTexture, road, curbs } = SCENERY[track.theme];
   const picture = new Picture(w, h);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {

@@ -8,12 +8,15 @@ import {
   isTurbo,
   LIP,
   locate,
+  obstacleAt,
+  OBSTACLES,
   rampAt,
   ROAD,
   sampleAt,
   SURFACES,
   surfaceAt,
   type Course,
+  type Obstacle,
   type Place,
   type Track,
 } from './tracks';
@@ -60,6 +63,12 @@ const LAUNCH = { from: 14, base: 55, part: 0.35, max: 90, back: 11 };
 const CATCH_UP = 0.1;
 /** Pole turbo: na ile sekund działa i ile razy podnosi prędkość i przyspieszenie. */
 const BOOST = { time: 1.1, speed: 1.35, acceleration: 5 };
+/** Plama oleju: ile sekund opony są śliskie, ile zostaje im przyczepności i ile razy mocniej zarzuca autem. */
+const OIL = { time: 0.6, grip: 0.16, turn: 1.45 };
+/** Kałuża: do jakiej części prędkości zwalnia auto i jak szybko. */
+const PUDDLE = { speed: 0.5, drag: 420 };
+/** Dziura: jaka część prędkości zostaje, jak wysoko podrzuca auto i jak mocno je skręca. */
+const HOLE = { speed: 0.62, hop: 42, turn: 0.12 };
 /** W takim czasie przechył auta na obrazku dogania prawdziwy, żeby auto nie migało na nierównościach. */
 const LEAN_TIME = 0.07;
 /** Najdłuższy krok obliczeń w sekundach. */
@@ -109,6 +118,12 @@ export interface Car {
   power: number;
   /** Ile sekund auto jeszcze się ślizga po zepchnięciu. */
   shoved: number;
+  /** Ile sekund opony są jeszcze śliskie od oleju. */
+  oiled: number;
+  /** Czy auto jedzie właśnie przez kałużę. */
+  wet: boolean;
+  /** Dziura, w którą auto właśnie wpadło, żeby nie wpadało w nią kilka razy. */
+  hole: Obstacle | null;
   /** Jaka część prędkości zostaje na poboczu. */
   roadside: number;
   /** Tor jazdy rywala: ile w prawo od środka drogi. */
@@ -161,6 +176,9 @@ export function newRace(track: Track, model: CarModel, { models, pace, round }: 
       rollShown: 0,
       boost: 0,
       shoved: 0,
+      oiled: 0,
+      wet: false,
+      hole: null,
       place: { along: course.length + distance, side },
       distance,
       model: carModel,
@@ -226,16 +244,17 @@ export function goesBackwards({ cars, course }: Race): boolean {
 }
 
 function move(course: Course, car: Car, { steer, brake, tuck = false }: Controls, time: number): void {
+  hitObstacle(course, car, time);
   const isOff = isOffRoad(course, car.place);
   const surface = SURFACES[isOff ? course.track.roadside : surfaceAt(course, car.place.along)];
-  const grip = surface.grip * car.grip * (car.shoved > 0 ? SHOVE.grip : 1) * (tuck ? TUCK.grip : 1);
+  const grip = surface.grip * car.grip * (car.shoved > 0 ? SHOVE.grip : 1) * (car.oiled > 0 ? OIL.grip : 1) * (tuck ? TUCK.grip : 1);
   car.boost = !car.flying && isTurbo(course, car.place) ? BOOST.time : Math.max(0, car.boost - time);
   const [faster, stronger] = car.boost > 0 ? [BOOST.speed, BOOST.acceleration] : [1, 1];
   car.wheels += Math.max(-STEERING * time, Math.min(STEERING * time, steer - car.wheels));
   if (!car.flying) {
     const speed = Math.hypot(car.vx, car.vy);
     // Stojące auto też trochę skręca, żeby dało się odjechać od płotu.
-    car.angle += car.wheels * TURN * (tuck ? TUCK.turn : 1) * Math.min(1, 0.35 + speed / 90) * time;
+    car.angle += car.wheels * TURN * (tuck ? TUCK.turn : 1) * (car.oiled > 0 ? OIL.turn : 1) * Math.min(1, 0.35 + speed / 90) * time;
 
     const cos = Math.cos(car.angle);
     const sin = Math.sin(car.angle);
@@ -245,13 +264,15 @@ function move(course: Course, car: Car, { steer, brake, tuck = false }: Controls
     if (brake) forward -= Math.sign(forward) * Math.min(Math.abs(forward), BRAKES * time);
     else if (tuck && forward > TUCK.speed) forward -= Math.min(forward - TUCK.speed, TUCK.brake * time);
     else forward += (forward < top ? stronger : 1) * car.acceleration * (1 - forward / top) * time;
+    const wading = car.topSpeed * PUDDLE.speed;
+    if (car.wet && forward > wading) forward -= Math.min(forward - wading, PUDDLE.drag * time);
     const slowed = Math.min(Math.abs(sideways), grip * time);
     sideways -= Math.sign(sideways) * slowed;
     // Część poślizgu zamienia się w jazdę do przodu, więc bokiem też można jechać szybko.
     if (!brake && forward < top) forward += slowed * (tuck ? TUCK.drift : DRIFT);
     car.vx = forward * cos - sideways * sin;
     car.vy = forward * sin + sideways * cos;
-    car.skidding = Math.abs(sideways) > SKID || (brake && forward > 40) || (tuck && forward > TUCK.speed + 10);
+    car.skidding = Math.abs(sideways) > SKID || (brake && forward > 40) || (tuck && forward > TUCK.speed + 10) || (car.oiled > 0 && forward > 40);
   } else {
     car.skidding = false;
     car.angle += car.wheels * TURN * AIR_TURN * time;
@@ -300,6 +321,28 @@ function move(course: Course, car: Car, { steer, brake, tuck = false }: Controls
   // W locie auto zadziera przód przy wznoszeniu, opuszcza go przy opadaniu i powoli się prostuje.
   car.pitchShown += ((car.flying ? car.vz / 260 : car.slope) - car.pitchShown) * part;
   car.rollShown += ((car.flying ? 0 : car.roll) - car.rollShown) * (car.flying ? part * 0.25 : part);
+}
+
+/** Olej, kałuże i dziury działają tylko na auto, które ich dotyka, więc można je też przeskoczyć. */
+function hitObstacle(course: Course, car: Car, time: number): void {
+  const obstacle = car.flying ? undefined : obstacleAt(course, car.place);
+  car.oiled = obstacle?.kind === 'oil' ? OIL.time : Math.max(0, car.oiled - time);
+  car.wet = obstacle?.kind === 'puddle';
+  if (car.wet) car.boost = 0;
+  if (obstacle?.kind !== 'hole') {
+    if (!car.flying) car.hole = null;
+    return;
+  }
+  if (car.hole === obstacle) return;
+  car.hole = obstacle;
+  car.boost = 0;
+  car.vx *= HOLE.speed;
+  car.vy *= HOLE.speed;
+  // Koło po stronie dziury szarpie autem.
+  car.angle += HOLE.turn * Math.sign(obstacle.side - car.place.side);
+  car.vz = HOLE.hop;
+  car.z += 0.1;
+  car.flying = true;
 }
 
 /** Ile razy auto jedzie szybciej od prędkości, przy której skoki przestają rosnąć. */
@@ -420,6 +463,7 @@ function autopilot({ course, cars }: Race, car: Car): Controls {
       lane = other.place.side > 0 ? other.place.side - 18 : other.place.side + 18;
     }
   }
+  lane = avoidObstacles(course, car.place.along, 40 + speed * 0.5, lane);
   const target = sampleAt(course, car.place.along + 22 + speed * 0.28);
   const angle = Math.atan2(target.y + target.dx * lane - car.y, target.x - target.dy * lane - car.x);
   const turn = wrapAngle(angle - car.angle);
@@ -432,6 +476,17 @@ function autopilot({ course, cars }: Race, car: Car): Controls {
   const { grip } = SURFACES[surfaceAt(course, (car.place.along + speed * 0.25) % course.length)];
   const safeSpeed = Math.sqrt((grip * car.grip * 1.05 + pull) / Math.max(bend, 0.001));
   return { steer: Math.max(-1, Math.min(1, turn * 4)), brake: speed > safeSpeed };
+}
+
+/** Tor jazdy obok przeszkody, którą auto ma tuż przed sobą. */
+function avoidObstacles({ track, length }: Course, along: number, reach: number, lane: number): number {
+  for (const { kind, at, side } of track.obstacles ?? []) {
+    const size = OBSTACLES[kind];
+    const ahead = at * length - along;
+    const room = size.width + 9;
+    if (ahead > -size.length && ahead < reach && Math.abs(side - lane) < room) return side > 0 ? side - room : side + room;
+  }
+  return lane;
 }
 
 function wrapAngle(angle: number): number {

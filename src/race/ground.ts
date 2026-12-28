@@ -1,7 +1,7 @@
 import type * as Phaser from 'phaser';
 import { dither, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ramp } from '../pixels';
 import { bakeTexture, drawFan, growProps, patchAt, RAMP_COLORS, SCENERY, SURFACE_LOOK, TILE, type Prop, type Scenery } from './scenery';
-import { DECK_END, FENCE, heightAt, isAtCrossing, LIP, rampAt, ROAD, surfaceAt, TURBO, type Course, type Surface } from './tracks';
+import { DECK_END, FENCE, heightAt, isAtCrossing, LIP, OBSTACLES, rampAt, ROAD, sampleAt, surfaceAt, TURBO, type Course, type Obstacle, type Surface } from './tracks';
 import { DETAIL, flatY, imageSize, screenY, VIEW, viewHeight } from './view';
 
 export const GROUND_IMAGE = 'race-ground';
@@ -21,7 +21,7 @@ export const isGroundReady = (scene: Phaser.Scene, id: string): boolean => paint
 export function* paintGround(scene: Phaser.Scene, course: Course): Generator<number> {
   const { track, samples, length } = course;
   const { width, height, wider = 0 } = track;
-  const scenery = SCENERY[track.id];
+  const scenery = SCENERY[track.theme];
   const picture = new Picture(imageSize(width), imageSize(viewHeight(height)));
 
   const nearest = findNearest(course);
@@ -234,7 +234,59 @@ function paintRoad(picture: Picture, { line }: Scenery, { colors, tile, hasLines
     paintTurbo(picture, column, row, along - turbo.at * length, side - turbo.side, texture);
     return;
   }
+  if (track.obstacles?.some((obstacle) => paintObstacle(picture, column, row, course, obstacle, along, side))) return;
   if (hasLines && !isArrow && (isEdgeLine || isMiddle || isBox) && texture + random(column, row) * 0.3 > 0.5) picture.set(column, row, shade(line, 0.62 + slope, column, row), 0.8);
+}
+
+const OIL_COLORS = ramp(0x07050e, 0x17122a, 0x2c2448, 0x8478b0, 0xf4f0ff);
+/** Tęcza na oleju. */
+const SHEEN = [ramp(0x2a0c44, 0x8c34b8, 0xe884f0), ramp(0x083c50, 0x18a0b4, 0x84f4e4), ramp(0x4c3808, 0xc49c28, 0xfff09c)];
+const PUDDLE_COLORS = ramp(0x123c70, 0x2470b0, 0x58b4e4, 0xb8ecfc, 0xffffff);
+const HOLE_COLORS = ramp(0x07050a, 0x241812, 0x4c3626, 0x8c6c50, 0xd4b48c);
+
+/** Maluje kawałek przeszkody i mówi, czy ona tu jest. Brzeg ma nierówny, ale trzyma się miejsca, które działa na auta. */
+function paintObstacle(picture: Picture, column: number, row: number, course: Course, { kind, at, side }: Obstacle, along: number, across: number): boolean {
+  const { length: long, width } = OBSTACLES[kind];
+  const u = (along - at * course.length) / long;
+  const v = (across - side) / width;
+  const away = Math.hypot(u, v);
+  if (away > 1.9) return false;
+  const angle = Math.atan2(v, u);
+  const seed = at * 977;
+  const wobble = (noise(Math.cos(angle) * 1.7 + seed, Math.sin(angle) * 1.7 + 9) - 0.5) * (kind === 'hole' ? 0.5 : 0.36);
+  const depth = away + wobble;
+  const grain = (random(column, row) - 0.5) * 0.08;
+  if (kind === 'hole') {
+    // Pęknięcia wokół dziury.
+    const crack = Math.abs(((angle * 1.1 + noise(away * 4, seed) * 1.6 + 7) % 1) - 0.5) < 0.05 / Math.max(0.4, away);
+    if (depth > 1.12) {
+      if (crack && depth < 1.75) picture.set(column, row, BLACK, 0.7);
+      return crack && depth < 1.75;
+    }
+    // W głąb ekranu ściana dziury jest w cieniu, a bliższa łapie światło.
+    const { dx, dy } = sampleAt(course, at * course.length);
+    const near = v * dx + u * dy;
+    const light = depth > 0.92 ? 0.86 : depth > 0.6 ? 0.34 + near * 0.42 : 0.08 + near * 0.08;
+    picture.set(column, row, shade(HOLE_COLORS, light + grain, column, row));
+    return true;
+  }
+  // Kilka kropel obok plamy.
+  const isDrop = depth > 1.12 && depth < 1.5 && noise(column / 5 + seed, row / 4) > 0.8;
+  if (depth > 1 && !isDrop) return false;
+  if (kind === 'oil') {
+    const swirl = Math.sin(depth * 9 + noise(column / 11, row / 8) * 7);
+    const shine = noise(column / 13 + seed, row / 5 + 40);
+    if (shine > 0.74) picture.set(column, row, shade(OIL_COLORS, 0.9 + grain, column, row));
+    else if (!isDrop && swirl > 0.35) {
+      const colors = SHEEN[Math.floor(noise(column / 20 + 5, row / 15 + seed) * 5) % 3]!;
+      picture.set(column, row, shade(colors, 0.2 + (swirl - 0.35) * 0.75 + grain, column, row));
+    } else picture.set(column, row, shade(OIL_COLORS, (depth > 0.92 ? 0.62 : 0.2) + grain, column, row));
+    return true;
+  }
+  const waves = noise(column / 9 + noise(row / 12, column / 26) * 3, row / 3.2 + seed);
+  const rim = depth > 0.9 ? 0.4 : depth > 0.78 ? 0.14 : 0;
+  picture.set(column, row, shade(PUDDLE_COLORS, 0.32 + rim + (waves > 0.7 ? 0.36 : 0) + (waves - 0.5) * 0.2 + grain, column, row));
+  return true;
 }
 
 const WHITE_PAINT: Ramp = Array.from({ length: 20 }, (_, i) => [20 + i * 12, 18 + i * 12, 30 + i * 11.5] as const);
