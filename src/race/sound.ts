@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import type { CarModel } from './garage';
 import type { Car } from './rules';
+import { synthesizeTurbo } from './turboSound';
 
 /** Dźwięki wyścigu. Wszystkie powstają w kodzie, więc gra nie wczytuje żadnych nagrań. */
 
@@ -31,7 +32,7 @@ interface Hiss {
 }
 
 /** Nagrania powstają raz na całą grę. */
-let samples: { engine: AudioBuffer; noise: AudioBuffer } | null = null;
+let samples: { engine: AudioBuffer; noise: AudioBuffer; turbo: AudioBuffer } | null = null;
 
 export class RaceSound {
   private readonly context: AudioContext;
@@ -52,7 +53,7 @@ export class RaceSound {
     this.context = context;
     // Przeglądarka usypia dźwięk do pierwszego dotknięcia, a tu gracz już czegoś dotknął.
     if (context.state === 'suspended') void context.resume();
-    samples ??= { engine: recordEngine(context), noise: recordNoise(context) };
+    samples ??= { engine: recordEngine(context), noise: recordNoise(context), turbo: recordTurbo(context) };
     this.output = context.createGain();
     this.output.gain.setValueAtTime(0, context.currentTime);
     this.output.gain.setTargetAtTime(volume, context.currentTime, 0.05);
@@ -84,7 +85,7 @@ export class RaceSound {
     const change = Math.hypot(player.vx - last.vx, player.vy - last.vy) - 950 * seconds;
     if (change > HIT) this.thump(Math.min(1, change / 90), true);
     else if (last.flying && !player.flying) this.thump(0.45, false);
-    if (player.boost > last.boost && last.boost <= 0) this.whoosh();
+    if (player.boost > last.boost && last.boost <= 0) this.turbo();
     if (player.stain === 'puddle' && !last.wet) this.splash(speed);
     this.last = { vx: player.vx, vy: player.vy, flying: player.flying, boost: player.boost, wet: !!player.stain };
   }
@@ -124,7 +125,9 @@ export class RaceSound {
     if (isWaiting) revs = 0.22 + 0.3 * Math.max(0, Math.sin(this.context.currentTime * 5 + engine.pitch * 40)) ** 2;
     else if (car.flying) revs += 0.18;
     else if (car.skidding) revs += 0.07;
-    revs = Math.min(1.15, revs);
+    // Turbo wkręca silnik wyżej.
+    if (car.boost > 0) revs += 0.12;
+    revs = Math.min(1.25, revs);
     const now = this.context.currentTime;
     const firing = (IDLE + (REDLINE - IDLE) * revs) * engine.pitch;
     engine.source.playbackRate.setTargetAtTime(firing / FIRING, now, 0.035);
@@ -194,18 +197,10 @@ export class RaceSound {
     this.burst(900, 0.4 * strength, 0.16);
   }
 
-  /** Świst turbo. */
-  private whoosh(): void {
-    const now = this.context.currentTime;
-    const source = new AudioBufferSourceNode(this.context, { buffer: samples!.noise });
-    const filter = new BiquadFilterNode(this.context, { type: 'bandpass', frequency: 400, Q: 2.5 });
-    filter.frequency.exponentialRampToValueAtTime(3800, now + 0.45);
-    const gain = new GainNode(this.context, { gain: 0 });
-    gain.gain.linearRampToValueAtTime(0.5, now + 0.12);
-    gain.gain.setTargetAtTime(0, now + 0.35, 0.16);
-    source.connect(filter).connect(gain).connect(this.output);
-    source.start(now, Math.random() * 0.5);
-    source.stop(now + 1.3);
+  private turbo(): void {
+    const source = new AudioBufferSourceNode(this.context, { buffer: samples!.turbo });
+    source.connect(new GainNode(this.context, { gain: 0.62 })).connect(this.output);
+    source.start();
   }
 }
 
@@ -238,6 +233,13 @@ function recordNoise(context: AudioContext): AudioBuffer {
   const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
   const wave = buffer.getChannelData(0);
   for (let i = 0; i < wave.length; i++) wave[i] = Math.random() * 2 - 1;
+  return buffer;
+}
+
+function recordTurbo(context: AudioContext): AudioBuffer {
+  const wave = synthesizeTurbo(context.sampleRate);
+  const buffer = context.createBuffer(1, wave.length, context.sampleRate);
+  buffer.copyToChannel(wave, 0);
   return buffer;
 }
 

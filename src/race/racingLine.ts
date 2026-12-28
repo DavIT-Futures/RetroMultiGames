@@ -1,4 +1,4 @@
-import { OBSTACLES, ROAD, SURFACES, surfaceAt, type Course } from './tracks';
+import { OBSTACLES, ROAD, SURFACES, type Course } from './tracks';
 
 /** Najszybszy przejazd trasy, którym jadą rywale: ścina zakręty, omija przeszkody i zna prędkość każdego zakrętu. */
 export interface RacingLine {
@@ -49,6 +49,7 @@ export function findRacingLine(course: Course): RacingLine {
     }
   }
 
+  const { grip } = SURFACES[track.surface];
   const speeds = new Float32Array(count);
   const REACH = 5;
   for (let i = 0; i < count; i++) {
@@ -57,7 +58,7 @@ export function findRacingLine(course: Course): RacingLine {
     const after = Math.atan2(y(b) - y(i), x(b) - x(i));
     const turn = Math.abs(Math.atan2(Math.sin(after - before), Math.cos(after - before)));
     const bend = turn / (Math.hypot(x(b) - x(a), y(b) - y(a)) / 2);
-    speeds[i] = Math.min(LIMIT, Math.sqrt(SURFACES[surfaceAt(course, i * spacing)].grip / Math.max(bend, 0.0001)));
+    speeds[i] = Math.min(LIMIT, Math.sqrt(grip / Math.max(bend, 0.0001)));
   }
   // Przed wolnym zakrętem trzeba zwolnić odpowiednio wcześniej, także przed linią startu.
   for (let i = 2 * count - 1; i >= 0; i--) {

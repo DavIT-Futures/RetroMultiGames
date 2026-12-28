@@ -46,13 +46,6 @@ export const SURFACES: Record<Surface, { name: Words; grip: number; speed: numbe
   grass: { name: { en: 'grass', pl: 'trawa' }, grip: 200, speed: 1 },
 };
 
-interface Section {
-  /** Początek i koniec jako część okrążenia. */
-  from: number;
-  to: number;
-  surface: Surface;
-}
-
 interface Hump {
   /** Środek garbu jako część okrążenia, od 0 do 1. */
   at: number;
@@ -88,10 +81,8 @@ export interface Track {
   wider?: number;
   width: number;
   height: number;
-  /** Główna nawierzchnia drogi. */
+  /** Nawierzchnia całej drogi. */
   surface: Surface;
-  /** Odcinki o innej nawierzchni. */
-  sections: Section[];
   roadside: Surface;
   /** Siła ciążenia: mniejsza daje dłuższe skoki. */
   gravity?: number;
@@ -117,7 +108,6 @@ export const TRACKS: Track[] = [
     height: 1122,
     surface: 'asphalt',
     roadside: 'grass',
-    sections: [],
     rivals: 0.83,
     points: [
       [155, 700],
@@ -173,9 +163,6 @@ export const TRACKS: Track[] = [
     height: 1162,
     surface: 'asphalt',
     roadside: 'grass',
-    sections: [
-      { from: 0.4, to: 0.56, surface: 'dirt' },
-    ],
     rivals: 0.79,
     points: [
       [172, 644],
@@ -218,11 +205,8 @@ export const TRACKS: Track[] = [
     wider: 12,
     width: 1322,
     height: 1092,
-    surface: 'asphalt',
+    surface: 'sand',
     roadside: 'sand',
-    sections: [
-      { from: 0.28, to: 0.42, surface: 'sand' },
-    ],
     rivals: 0.82,
     points: [
       [150, 644],
@@ -277,10 +261,6 @@ export const TRACKS: Track[] = [
     height: 1100,
     surface: 'asphalt',
     roadside: 'grass',
-    sections: [
-      { from: 0.36, to: 0.46, surface: 'mud' },
-      { from: 0.62, to: 0.76, surface: 'dirt' },
-    ],
     rivals: 0.84,
     points: [
       [140, 640],
@@ -332,12 +312,8 @@ export const TRACKS: Track[] = [
     wider: 6,
     width: 1000,
     height: 1070,
-    surface: 'dirt',
+    surface: 'sand',
     roadside: 'sand',
-    sections: [
-      { from: 0.36, to: 0.5, surface: 'sand' },
-      { from: 0.6, to: 0.71, surface: 'asphalt' },
-    ],
     rivals: 0.84,
     points: [
       [300, 700],
@@ -418,11 +394,6 @@ export const TRACKS: Track[] = [
     height: 1030,
     surface: 'snow',
     roadside: 'snow',
-    sections: [
-      { from: 0.3, to: 0.42, surface: 'ice' },
-      { from: 0.5, to: 0.6, surface: 'asphalt' },
-      { from: 0.7, to: 0.8, surface: 'ice' },
-    ],
     rivals: 0.85,
     points: [
       [140, 700],
@@ -476,7 +447,6 @@ export const TRACKS: Track[] = [
     height: 1230,
     surface: 'asphalt',
     roadside: 'grass',
-    sections: [],
     rivals: 0.85,
     points: [
       [140, 760],
@@ -560,9 +530,6 @@ export const TRACKS: Track[] = [
     height: 1150,
     surface: 'asphalt',
     roadside: 'dirt',
-    sections: [
-      { from: 0.52, to: 0.64, surface: 'dirt' },
-    ],
     rivals: 0.87,
     points: [
       [140, 720],
@@ -618,7 +585,6 @@ export const TRACKS: Track[] = [
     height: 1110,
     surface: 'asphalt',
     roadside: 'dirt',
-    sections: [],
     rivals: 0.84,
     points: [
       [130, 720],
@@ -702,10 +668,6 @@ export const TRACKS: Track[] = [
     height: 1242,
     surface: 'mud',
     roadside: 'mud',
-    sections: [
-      { from: 0.37, to: 0.48, surface: 'dirt' },
-      { from: 0.73, to: 0.84, surface: 'asphalt' },
-    ],
     rivals: 0.83,
     points: [
       [364, 163], [316, 143], [266, 131], [214, 134], [173, 164], [160, 213], [177, 262], [212, 299],
@@ -749,10 +711,6 @@ export const TRACKS: Track[] = [
     height: 1137,
     surface: 'dirt',
     roadside: 'dirt',
-    sections: [
-      { from: 0.18, to: 0.31, surface: 'asphalt' },
-      { from: 0.76, to: 0.89, surface: 'asphalt' },
-    ],
     rivals: 0.86,
     points: [
       [988, 720], [972, 670], [961, 619], [961, 568], [960, 516], [934, 472], [885, 461], [839, 484],
@@ -805,10 +763,6 @@ export const TRACKS: Track[] = [
     height: 1479,
     surface: 'ice',
     roadside: 'snow',
-    sections: [
-      { from: 0.2, to: 0.34, surface: 'snow' },
-      { from: 0.6, to: 0.74, surface: 'snow' },
-    ],
     rivals: 0.81,
     points: [
       [853, 1323], [903, 1309], [950, 1287], [987, 1252], [1008, 1204], [1018, 1154], [1016, 1102], [1003, 1052],
@@ -863,10 +817,6 @@ export const TRACKS: Track[] = [
     height: 1631,
     surface: 'dust',
     roadside: 'dust',
-    sections: [
-      { from: 0.18, to: 0.32, surface: 'asphalt' },
-      { from: 0.68, to: 0.82, surface: 'asphalt' },
-    ],
     gravity: 140,
     rivals: 0.82,
     points: [
@@ -916,10 +866,6 @@ export const TRACKS: Track[] = [
     height: 1075,
     surface: 'snow',
     roadside: 'snow',
-    sections: [
-      { from: 0.35, to: 0.5, surface: 'asphalt' },
-      { from: 0.72, to: 0.84, surface: 'asphalt' },
-    ],
     rivals: 0.79,
     points: [
       [170, 538], [181, 487], [190, 436], [197, 384], [198, 332], [195, 280], [192, 228], [209, 180],
@@ -950,7 +896,6 @@ export const TRACKS: Track[] = [
     height: 1438,
     surface: 'asphalt',
     roadside: 'dirt',
-    sections: [],
     rivals: 0.81,
     points: [
       [579, 610], [629, 623], [680, 634], [732, 642], [780, 661], [818, 695], [842, 741], [856, 791],
@@ -983,9 +928,6 @@ export const TRACKS: Track[] = [
     height: 1324,
     surface: 'asphalt',
     roadside: 'grass',
-    sections: [
-      { from: 0.4, to: 0.54, surface: 'dirt' },
-    ],
     rivals: 0.83,
     points: [
       [386, 915], [404, 866], [425, 819], [467, 791], [518, 795], [567, 810], [618, 817], [669, 812],
@@ -1016,12 +958,8 @@ export const TRACKS: Track[] = [
     wider: 6,
     width: 995,
     height: 1342,
-    surface: 'dirt',
+    surface: 'mud',
     roadside: 'mud',
-    sections: [
-      { from: 0.3, to: 0.42, surface: 'mud' },
-      { from: 0.66, to: 0.8, surface: 'asphalt' },
-    ],
     rivals: 0.82,
     points: [
       [605, 983], [589, 1032], [578, 1083], [592, 1132], [626, 1171], [671, 1196], [722, 1206], [768, 1183],
@@ -1053,12 +991,8 @@ export const TRACKS: Track[] = [
     level: 3,
     width: 1231,
     height: 1232,
-    surface: 'dirt',
+    surface: 'sand',
     roadside: 'sand',
-    sections: [
-      { from: 0.2, to: 0.32, surface: 'sand' },
-      { from: 0.55, to: 0.7, surface: 'asphalt' },
-    ],
     rivals: 0.83,
     points: [
       [564, 621], [581, 571], [594, 521], [600, 470], [599, 418], [589, 367], [576, 317], [561, 267],
@@ -1098,9 +1032,6 @@ export const TRACKS: Track[] = [
     height: 917,
     surface: 'dust',
     roadside: 'dust',
-    sections: [
-      { from: 0.45, to: 0.62, surface: 'asphalt' },
-    ],
     gravity: 170,
     rivals: 0.81,
     points: [
@@ -1141,10 +1072,6 @@ export const TRACKS: Track[] = [
     height: 1141,
     surface: 'asphalt',
     roadside: 'grass',
-    sections: [
-      { from: 0.25, to: 0.38, surface: 'dirt' },
-      { from: 0.6, to: 0.7, surface: 'mud' },
-    ],
     rivals: 0.83,
     points: [
       [1014, 447], [995, 399], [986, 348], [993, 297], [1011, 248], [1019, 198], [995, 153], [948, 134],
@@ -1188,10 +1115,6 @@ export const TRACKS: Track[] = [
     height: 1472,
     surface: 'snow',
     roadside: 'snow',
-    sections: [
-      { from: 0.18, to: 0.3, surface: 'ice' },
-      { from: 0.55, to: 0.68, surface: 'ice' },
-    ],
     rivals: 0.83,
     points: [
       [299, 1317], [249, 1302], [199, 1290], [155, 1262], [138, 1215], [147, 1163], [162, 1114], [178, 1064],
@@ -1233,12 +1156,8 @@ export const TRACKS: Track[] = [
     level: 5,
     width: 1162,
     height: 1161,
-    surface: 'dirt',
+    surface: 'sand',
     roadside: 'sand',
-    sections: [
-      { from: 0.22, to: 0.36, surface: 'asphalt' },
-      { from: 0.62, to: 0.74, surface: 'sand' },
-    ],
     rivals: 0.84,
     points: [
       [150, 838], [161, 888], [174, 938], [208, 977], [256, 995], [306, 1009], [356, 1023], [407, 1030],
@@ -1286,10 +1205,6 @@ export const TRACKS: Track[] = [
     height: 1467,
     surface: 'dirt',
     roadside: 'dirt',
-    sections: [
-      { from: 0.3, to: 0.45, surface: 'asphalt' },
-      { from: 0.7, to: 0.8, surface: 'asphalt' },
-    ],
     rivals: 0.83,
     points: [
       [155, 736], [140, 786], [131, 837], [131, 889], [142, 939], [174, 978], [224, 990], [273, 976],
@@ -1337,7 +1252,6 @@ export const TRACKS: Track[] = [
     height: 1479,
     surface: 'asphalt',
     roadside: 'dirt',
-    sections: [],
     rivals: 0.84,
     points: [
       [1000, 410], [987, 461], [979, 512], [979, 564], [986, 616], [999, 667], [1011, 717], [1020, 769],
@@ -1606,11 +1520,6 @@ export function heightAt(course: Course, { along, side }: Place): number {
 export function isOnRamp(course: Course, { along, side }: Place): boolean {
   const ramp = rampAt(course, along);
   return ramp !== 0 && side * Math.sign(ramp) > RAMP_START + (course.track.wider ?? 0);
-}
-
-export function surfaceAt({ track, length }: Course, along: number): Surface {
-  const part = along / length;
-  return track.sections.find(({ from, to }) => part >= from && part < to)?.surface ?? track.surface;
 }
 
 /** Czy to miejsce leży na poboczu. Rampa liczy się jak droga. */

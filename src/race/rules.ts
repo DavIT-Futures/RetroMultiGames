@@ -15,7 +15,6 @@ import {
   ROAD,
   sampleAt,
   SURFACES,
-  surfaceAt,
   type Course,
   type Obstacle,
   type Place,
@@ -265,7 +264,7 @@ function move(course: Course, car: Car, { steer, brake, tuck = false }: Controls
   hitObstacle(course, car, time);
   const isSliding = car.oiled > 0;
   const isOff = isOffRoad(course, car.place);
-  const surface = SURFACES[isOff ? course.track.roadside : surfaceAt(course, car.place.along)];
+  const surface = SURFACES[isOff ? course.track.roadside : course.track.surface];
   const grip = surface.grip * car.grip * (car.shoved > 0 ? SHOVE.grip : 1) * (isSliding ? OIL.grip : 1) * (tuck ? TUCK.grip : 1);
   car.boost = !car.flying && isTurbo(course, car.place) ? BOOST.time : Math.max(0, car.boost - time);
   const [faster, stronger] = car.boost > 0 ? [BOOST.speed, BOOST.acceleration] : [1, 1];

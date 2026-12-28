@@ -22,7 +22,7 @@ import {
 } from '../race/rules';
 import { RaceSound } from '../race/sound';
 import { SCENERY } from '../race/scenery';
-import { heightAt, isOffRoad, obstacleNames, sampleAt, surfaceAt, SURFACES, TRACKS, type Track } from '../race/tracks';
+import { heightAt, isOffRoad, obstacleNames, sampleAt, SURFACES, TRACKS, type Track } from '../race/tracks';
 import { DETAIL, imageSize, screenY, VIEW, viewHeight } from '../race/view';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
@@ -104,11 +104,10 @@ interface Puff {
   driftY: number;
 }
 
-/** Nawierzchnie i przeszkody trasy, na przykład „Asfalt, szuter. 3 okrążenia”. */
+/** Nawierzchnia i przeszkody trasy, na przykład „Asfalt. 3 okrążenia”. */
 function describe(track: Track): string {
-  const { surface, sections } = track;
-  const names = [...new Set([surface, ...sections.map((section) => section.surface)])].map((id) => t(SURFACES[id].name)).join(', ');
-  const road = `${names[0]!.toUpperCase()}${names.slice(1)}. ${t({ en: `${LAPS} laps`, pl: `${LAPS} okrążenia` })}`;
+  const name = t(SURFACES[track.surface].name);
+  const road = `${name[0]!.toUpperCase()}${name.slice(1)}. ${t({ en: `${LAPS} laps`, pl: `${LAPS} okrążenia` })}`;
   const obstacles = obstacleNames(track);
   return obstacles ? `${road}\n${t({ en: 'Watch out for', pl: 'Uwaga na' })}: ${obstacles}` : road;
 }
@@ -278,7 +277,7 @@ export class RaceScene extends Phaser.Scene {
   private playSounds(seconds: number): void {
     const { race, phase, countdown } = this.round;
     const { place } = race.cars[0]!;
-    const surface = surfaceAt(race.course, place.along);
+    const { surface } = race.course.track;
     const isRough = isOffRoad(race.course, place) || (surface !== 'asphalt' && surface !== 'ice');
     this.sounds?.update(race.cars, isRough, phase === 'countdown' ? Math.ceil(countdown) : 0, seconds);
   }

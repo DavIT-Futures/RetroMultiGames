@@ -1,13 +1,16 @@
 import type * as Phaser from 'phaser';
 import { dither, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ramp } from '../pixels';
-import { bakeTexture, drawFan, growProps, patchAt, RAMP_COLORS, SCENERY, SURFACE_LOOK, TILE, type Prop, type Scenery } from './scenery';
-import { DECK_END, FENCE, heightAt, isAtCrossing, LIP, OBSTACLES, rampAt, ROAD, sampleAt, surfaceAt, TURBO, type Course, type Obstacle, type Surface } from './tracks';
+import { drawFan, drawLitter, type Prop } from './props';
+import { bakeTexture, groveAt, growProps, patchAt, RAMP_COLORS, SCENERY, TILE, type Scenery } from './scenery';
+import { DECK_END, FENCE, heightAt, isAtCrossing, LIP, OBSTACLES, rampAt, ROAD, sampleAt, TURBO, type Course, type Obstacle, type Surface } from './tracks';
 import { DETAIL, flatY, imageSize, screenY, VIEW, viewHeight } from './view';
 
 export const GROUND_IMAGE = 'race-ground';
 const CURB = 4.5;
 /** Tak daleko od drogi teren zna jeszcze swoje miejsce na trasie. */
 const REACH = 96;
+/** Tyle terenu widać jeszcze za górną krawędzią trasy. */
+const BEHIND = 88;
 const BLACK = toRgb(0x0b0814);
 
 let painted: string | null = null;
@@ -27,16 +30,12 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
   const nearest = findNearest(course);
   yield 0.1;
   const groundTile = bakeTexture(scenery.groundTexture);
-  const looks = new Map<Surface, RoadLook>();
-  for (const surface of new Set([track.surface, ...track.sections.map((section) => section.surface)])) {
-    const isMain = surface === track.surface;
-    const { colors, texture } = SURFACE_LOOK[surface];
-    looks.set(surface, {
-      colors: isMain ? scenery.road : colors,
-      tile: bakeTexture(isMain ? scenery.roadTexture : texture),
-      hasLines: isMain || surface === 'asphalt',
-    });
-  }
+  const look: RoadLook = {
+    colors: scenery.road,
+    tile: bakeTexture(scenery.roadTexture),
+    hasLines: track.surface === 'asphalt' || track.surface === 'dust',
+    ruts: RUTS[track.surface] ?? 0,
+  };
   const rampColors = track.surface === 'asphalt' || track.surface === 'dust' ? RAMP_COLORS.concrete : RAMP_COLORS.wood;
   yield 0.15;
 
@@ -81,15 +80,10 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
   };
   yield 0.2;
 
-  const pools = scenery.pool ? findPools(nearest, width, height) : [];
-  const poolAt = (x: number, y: number): number => {
-    let depth = -1;
-    for (const { x: px, y: py, radius } of pools) {
-      if (Math.abs(x - px) > radius * 1.3 || Math.abs(y - py) > radius * 1.3) continue;
-      depth = Math.max(depth, 1 - Math.hypot(x - px, y - py) / radius + (noise(x / 16, y / 16) - 0.5) * 0.5);
-    }
-    return depth;
-  };
+  const water = floodPools(scenery, nearest, course);
+  const relief = shapeRelief(scenery, width, height);
+  const poolAt = (x: number, y: number): number => (water ? between(water, width, height, x, y) : -1);
+  yield 0.24;
 
   // Każda kolumna obrazu idzie z głębi do przodu, a bliższe zbocza zasłaniają to, co za nimi.
   const seen = new Float32Array(picture.height);
@@ -122,21 +116,22 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
         }
       }
       if (at && away <= ROAD) {
-        // Granica nawierzchni jest poszarpana.
-        const ragged = (noise(at.side / 3, at.along / 9) - 0.5) * 12 + (random(column, row) - 0.5) * 3;
-        const look = looks.get(surfaceAt(course, (at.along + ragged + length) % length))!;
         paintRoad(picture, scenery, look, column, row, at.along, at.side, course, slope);
       } else if (at && away <= ROAD + CURB) paintCurb(picture, scenery, column, row, at.along, (away - ROAD) / CURB, slope);
       else {
-        const depth = away > FENCE + 16 ? poolAt(x, y) : -1;
+        const depth = away > FENCE + 6 ? poolAt(x, y) : -1;
         if (depth > 0) paintPool(picture, scenery, column, row, depth);
-        else paintLand(picture, scenery, groundTile, column, row, x, y, away, slope, depth);
+        else paintLand(picture, scenery, groundTile, column, row, x, y, away, slope + between(relief, width, height, x, y), depth);
       }
     }
-    if (column % 40 === 39) yield 0.2 + 0.65 * (column / picture.width);
+    if (column % 40 === 39) yield 0.24 + 0.61 * (column / picture.width);
   }
 
-  const things = [...fenceStrips(course, scenery), ...fans(course), ...scatter(scenery, nearest, poolAt, course)];
+  const clearance = clearanceIn(nearest, course);
+  /** Czy to miejsce zasłania rampa albo garb, który stoi bliżej patrzącego. */
+  const isHidden = (x: number, y: number): boolean => [6, 12, 18, 24, 30, 36].some((ahead) => landAt(x, y + ahead) > ahead - 5);
+  const canStand = (x: number, y: number, room: number): boolean => clearance(x, y) >= room && !isHidden(x, y);
+  const things = [...fenceStrips(course, scenery, clearance), ...fans(course, (x, y) => (poolAt(x, y) > -0.08 ? -1 : clearance(x, y))), ...scatter(scenery, course, poolAt, clearance, canStand), ...strewLitter(scenery, course, poolAt, canStand)];
   // Od najdalszych do najbliższych, żeby bliższe zasłaniały dalsze.
   things.sort((a, b) => a.y - b.y);
   for (let i = 0; i < things.length; i++) {
@@ -166,6 +161,22 @@ interface RoadLook {
   tile: Float32Array;
   /** Czy są na niej namalowane pasy. */
   hasLines: boolean;
+  /** Jak głębokie są koleiny. */
+  ruts: number;
+}
+
+const RUTS: Partial<Record<Surface, number>> = { sand: 0.2, snow: 0.2, mud: 0.26, dirt: 0.1 };
+
+/** Koleiny w miękkiej nawierzchni: rowki, które łagodnie wędrują w poprzek drogi, z brzegiem w cieniu i brzegiem w świetle. */
+function rutLight(along: number, side: number, length: number): number {
+  let light = 0;
+  for (let i = 0; i < 6; i++) {
+    // Pełna liczba fal na okrążenie, żeby na mecie rowki się zeszły.
+    const wander = Math.sin((along / length) * Math.PI * 2 * (3 + i * 2) + i * 2.1) * 4 + Math.sin((along / length) * Math.PI * 2 * (11 + i) + i) * 1.6;
+    const across = (side - (i - 2.5) * 8.6 - wander) / 1.7;
+    if (Math.abs(across) < 2.6) light += (across * 0.9 - 0.45) * Math.exp(-across * across);
+  }
+  return light;
 }
 
 /** Rampa: płyty ze szwami, kolorowa krawędź, podest z desek i tylna ściana na słupach. */
@@ -190,7 +201,7 @@ function paintRamp(picture: Picture, { curbs }: Scenery, colors: Ramp, column: n
   }
 }
 
-function paintRoad(picture: Picture, { line }: Scenery, { colors, tile, hasLines }: RoadLook, column: number, row: number, along: number, side: number, course: Course, slope: number): void {
+function paintRoad(picture: Picture, { line }: Scenery, { colors, tile, hasLines, ruts }: RoadLook, column: number, row: number, along: number, side: number, course: Course, slope: number): void {
   const { length, track } = course;
   const bank = rampAt(course, along) * 17;
   const away = Math.abs(side);
@@ -208,7 +219,7 @@ function paintRoad(picture: Picture, { line }: Scenery, { colors, tile, hasLines
     const isTyre = Math.abs(across - 1.5) < 0.75 || Math.abs(across - 7) < 0.75;
     if (isTyre && noise(along / 24, lane * 7) > 0.46) marks = -0.17 * smoothstep(4, 10, Math.abs(bank));
   }
-  const light = marks + 0.44 + (texture - 0.5) * 0.7 + rubber + edge + slope;
+  const light = marks + 0.44 + (texture - 0.5) * 0.7 + (ruts ? rutLight(along, side, length) * ruts : rubber) + edge + slope;
   const start = along > length / 2 ? along - length : along;
   if (Math.abs(start) < 6) {
     const isWhite = (Math.floor((side + 60) / 4) + Math.floor((start + 60) / 4)) % 2 === 0;
@@ -235,7 +246,7 @@ function paintRoad(picture: Picture, { line }: Scenery, { colors, tile, hasLines
     return;
   }
   if (track.obstacles?.some((obstacle) => paintObstacle(picture, column, row, course, obstacle, along, side, colors, light))) return;
-  if (hasLines && !isArrow && (isEdgeLine || isMiddle || isBox) && texture + random(column, row) * 0.3 > 0.5) picture.set(column, row, shade(line, 0.62 + slope, column, row), 0.8);
+  if (!isArrow && (isBox || (hasLines && (isEdgeLine || isMiddle))) && texture + random(column, row) * 0.3 > 0.5) picture.set(column, row, shade(line, 0.62 + slope, column, row), 0.8);
 }
 
 const OIL_COLORS = ramp(0x050407, 0x100e14, 0x2c2a34, 0x5c5a68);
@@ -243,6 +254,7 @@ const PUDDLE_COLORS = ramp(0x123c70, 0x2470b0, 0x58b4e4, 0xb8ecfc, 0xffffff);
 
 /** Maluje kawałek przeszkody i mówi, czy ona tu jest. Brzeg ma nierówny, ale trzyma się miejsca, które działa na auta. */
 function paintObstacle(picture: Picture, column: number, row: number, course: Course, { kind, at, side }: Obstacle, along: number, across: number, road: Ramp, light: number): boolean {
+  if (kind === 'hole') return paintHole(picture, column, row, course, at, side, along, across, road, light);
   const { length: long, width } = OBSTACLES[kind];
   const u = (along - at * course.length) / long;
   const v = (across - side) / width;
@@ -250,26 +262,9 @@ function paintObstacle(picture: Picture, column: number, row: number, course: Co
   if (away > 1.9) return false;
   const angle = Math.atan2(v, u);
   const seed = at * 977;
-  const wobble = (noise(Math.cos(angle) * 1.7 + seed, Math.sin(angle) * 1.7 + 9) - 0.5) * (kind === 'hole' ? 0.5 : 0.36);
+  const wobble = (noise(Math.cos(angle) * 1.7 + seed, Math.sin(angle) * 1.7 + 9) - 0.5) * 0.36;
   const depth = away + wobble;
   const grain = (random(column, row) - 0.5) * 0.08;
-  if (kind === 'hole') {
-    // Pęknięcia wokół dziury.
-    const crack = Math.abs(((angle * 1.1 + noise(away * 4, seed) * 1.6 + 7) % 1) - 0.5) < 0.05 / Math.max(0.4, away);
-    if (depth > 1.12) {
-      if (!crack || depth > 1.75) return false;
-      picture.set(column, row, shade(road, light - 0.3, column, row));
-      return true;
-    }
-    // Dziura jest z tego samego materiału co droga. W głębi ekranu jej ściana jest w cieniu, a bliższa łapie światło.
-    const { dx, dy } = sampleAt(course, at * course.length);
-    const near = v * dx + u * dy;
-    const wall = smoothstep(0.45, 0.85, depth);
-    const rubble = noise(column / 5, row / 4 + seed) > 0.7 ? 0.1 : 0;
-    const inside = light - 0.24 + rubble * (1 - wall) + wall * near * 0.5;
-    picture.set(column, row, shade(road, depth > 0.96 ? light + 0.36 : inside, column, row));
-    return true;
-  }
   // Kilka kropel obok plamy.
   const isDrop = depth > 1.12 && depth < 1.5 && noise(column / 5 + seed, row / 4) > 0.8;
   if (depth > 1 && !isDrop) return false;
@@ -285,6 +280,63 @@ function paintObstacle(picture: Picture, column: number, row: number, course: Co
   return true;
 }
 
+/** Głębokość dziury w jednostkach trasy. */
+const HOLE_DEPTH = 5;
+
+/** Dziura w drodze: wyłamany brzeg, ściana z warstwami, zacienione dno z gruzem, a wokół pęknięcia i okruchy. Wszystko w barwach drogi. */
+function paintHole(picture: Picture, column: number, row: number, course: Course, at: number, side: number, along: number, across: number, road: Ramp, light: number): boolean {
+  const { length: long, width } = OBSTACLES.hole;
+  const [u, v] = [along - at * course.length, across - side];
+  if (Math.hypot(u / long, v / width) > 2.2) return false;
+  const { dx, dy } = sampleAt(course, at * course.length);
+  // To samo miejsce w układzie ekranu: x w prawo, y w dół.
+  const [x, y] = [u * dx - v * dy, u * dy + v * dx];
+  const seed = Math.floor(at * 9973);
+  /** Odległość od środka: brzeg wyłamanego asfaltu jest tam, gdzie wychodzi 1. */
+  const reach = (px: number, py: number): number => {
+    const turn = (Math.atan2(py, px) / (Math.PI * 2) + 1) * 9;
+    const corner = Math.floor(turn);
+    const from = random(corner % 9, seed);
+    const to = random((corner + 1) % 9, seed);
+    return Math.hypot(px / long, py / width) / (0.84 + (from + (to - from) * (turn - corner)) * 0.36);
+  };
+  const paint = (value: number) => {
+    picture.set(column, row, shade(road, value, column, row));
+    return true;
+  };
+  const grain = (random(column, row) - 0.5) * 0.1;
+  const edge = reach(x, y);
+  if (edge > 1) {
+    // Brzeg od strony patrzącego łapie światło, a dalej idą pęknięcia i leżą okruchy.
+    if (edge < 1.1) return paint(light + (x + y > 0 ? 0.3 : 0.1) + grain);
+    for (let i = 0; i < 9; i++) {
+      const angle = (i + random(i, seed + 1)) * 0.7;
+      const away = (1.25 + random(i, seed + 2) * 0.6) * long;
+      const [cx, cy, size] = [x - Math.cos(angle) * away, y - Math.sin(angle) * away, 0.6 + random(i, seed + 3) * 1.1];
+      const chunk = (px: number, py: number) => Math.abs(px) + Math.abs(py) * 1.3 + Math.abs(px - py) * 0.4 < size * 1.5;
+      if (chunk(cx, cy)) return paint(light + 0.24 - (cx + cy) * 0.14 + grain);
+      if (chunk(cx - 0.8, cy - 0.8)) return paint(light - 0.32);
+    }
+    const spoke = (Math.atan2(y, x) / (Math.PI * 2) + 1) * 7 + (noise(edge * 5, seed) - 0.5) * 0.7;
+    const crack = Math.abs((spoke % 1) - 0.5) * edge;
+    const until = 1.3 + random(Math.floor(spoke) % 7, seed + 5) * 0.8;
+    if (edge < until && crack < 0.045 * (1 - (edge - 1) / (until - 1)) + 0.012) return paint(light - 0.36);
+    return false;
+  }
+  // Wzrok schodzi w głąb ekranu: im niżej, tym dalszy punkt widać. Jeśli trafi w brzeg, to widać ścianę.
+  for (let deep = 0; deep < HOLE_DEPTH; deep += 0.3) {
+    if (reach(x, y - deep) <= 1) continue;
+    const isCrust = deep < 1.5;
+    const stones = noise(column / 3.4, row / 2.6 + seed) > 0.62 ? 0.14 : 0;
+    return paint(light + (isCrust ? 0.06 : -0.16 - deep * 0.035 + stones) - x * 0.012 + grain);
+  }
+  const floor = y - HOLE_DEPTH;
+  // Światło pada z lewej od góry, więc cień brzegu leży na lewej części dna.
+  const isShaded = reach(x - HOLE_DEPTH * 0.75, floor - HOLE_DEPTH * 0.5) > 1;
+  const pebble = noise(x * 0.9 + seed, floor * 1.2) - noise(x * 0.9 + seed + 0.45, floor * 1.2 + 0.5);
+  return paint(light - (isShaded ? 0.36 : 0.12) + pebble * 0.55 + grain);
+}
+
 const WHITE_PAINT: Ramp = Array.from({ length: 20 }, (_, i) => [20 + i * 12, 18 + i * 12, 30 + i * 11.5] as const);
 
 function paintCurb(picture: Picture, { curbs }: Scenery, column: number, row: number, along: number, across: number, slope: number): void {
@@ -295,26 +347,49 @@ function paintCurb(picture: Picture, { curbs }: Scenery, column: number, row: nu
   picture.set(column, row, shade(colors, light, column, row));
 }
 
-function paintLand(picture: Picture, { ground, patch, verge, pool }: Scenery, tile: Float32Array, column: number, row: number, x: number, y: number, away: number, slope: number, depth: number): void {
+function paintLand(picture: Picture, { ground, patch, verge, pool, grove }: Scenery, tile: Float32Array, column: number, row: number, x: number, y: number, away: number, slope: number, depth: number): void {
   const texture = tile[(row % TILE) * TILE + (column % TILE)]!;
   const wide = noise(x / 90 + 3, y / 90) - 0.5;
   // Tuż za krawężnikiem jest cień, dalej wydeptany pas o nierównym brzegu.
   const shadow = away < ROAD + CURB + 1.2 ? -0.22 : 0;
-  const worn = away < ROAD + 20 && away - ROAD - CURB < 3 + noise(x / 5, y / 5) * 7;
+  const worn = away < ROAD + 24 && away - ROAD - CURB < 2 + noise(x / 9, y / 9) * 9 + noise(x / 3, y / 3) * 6;
   const isShore = depth > -0.13 && pool;
   const threshold = dither(column, row);
-  const colors = isShore && depth > -0.13 + threshold * 0.06 ? pool.edge : worn ? verge : patchAt(x, y) > threshold ? patch : ground;
+  const colors = isShore && depth > -0.13 + threshold * 0.06 ? pool.edge : worn ? verge : away > FENCE && groveAt(x, y) > threshold ? grove.floor : patchAt(x, y) > threshold ? patch : ground;
   picture.set(column, row, shade(colors, texture + wide * 0.16 + shadow + slope, column, row));
 }
 
 function paintPool(picture: Picture, { pool }: Scenery, column: number, row: number, depth: number): void {
   const { colors, glow } = pool!;
-  const waves = noise(column / 9 + noise(row / 14, column / 30) * 3, row / 3.4);
+  const waves = noise(column / 11 + noise(row / 14, column / 30) * 3, row / 3.8);
   // Przy brzegu jest płytko i jasno, a lawa jest najjaśniejsza na środku.
-  const base = glow ? 0.25 + Math.min(0.4, depth) : 0.5 - Math.min(0.32, depth * 0.7);
-  const crest = waves > 0.76 ? 0.3 : 0;
-  const bank = depth < 0.05 ? (glow ? -0.25 : 0.34) : 0;
+  const base = glow ? 0.25 + Math.min(0.4, depth) + (noise(column / 26, row / 18) - 0.5) * 0.3 : 0.6 - smoothstep(0, 0.7, depth) * 0.42 + (noise(column / 60, row / 34) - 0.5) * 0.16;
+  const crest = waves > 0.76 ? 0.26 : 0;
+  // Piana przy samym brzegu, a za nią druga, przerywana fala.
+  const lap = depth - noise(column / 16, row / 11) * 0.05;
+  const isSecond = lap > 0.1 && lap < 0.125 && noise(column / 20, row / 14 + 40) > 0.4;
+  const bank = lap < 0.02 ? (glow ? -0.25 : 0.42) : isSecond && !glow ? 0.3 : 0;
   picture.set(column, row, shade(colors, base + (waves - 0.5) * 0.24 + crest + bank, column, row));
+}
+
+/** Siatka wartości co jednostkę trasy, razem z terenem za jej górną krawędzią. */
+const gridOf = (width: number, height: number, valueAt: (x: number, y: number) => number): Float32Array =>
+  Float32Array.from({ length: width * (height + BEHIND) }, (_, i) => valueAt(i % width, Math.floor(i / width) - BEHIND));
+
+/** Wartość z takiej siatki, wygładzona między jej punktami. */
+function between(grid: Float32Array, width: number, height: number, x: number, y: number): number {
+  const px = Math.max(0, Math.min(width - 1.001, x));
+  const py = Math.max(0, Math.min(height + BEHIND - 1.001, y + BEHIND));
+  const [left, top] = [Math.floor(px), Math.floor(py)];
+  const [u, v] = [px - left, py - top];
+  const i = top * width + left;
+  return (grid[i]! * (1 - u) + grid[i + 1]! * u) * (1 - v) + (grid[i + width]! * (1 - u) + grid[i + width + 1]! * u) * v;
+}
+
+/** Światło i cień na pagórkach terenu: stoki od lewej i od góry są jasne. */
+function shapeRelief({ relief }: Scenery, width: number, height: number): Float32Array {
+  const hill = (x: number, y: number) => noise(x / 62, y / 40) * 1.7 + noise(x / 21 + 9, y / 14) * 0.5;
+  return gridOf(width, height, (x, y) => (relief ? (hill(x + 4, y + 4) - hill(x, y)) * 0.42 * relief : 0));
 }
 
 /** Średnia krocząca w jednej osi: krok 1 to poziom, a szerokość terenu to pion. */
@@ -364,6 +439,28 @@ interface Pool {
   radius: number;
 }
 
+/** Głębokość wody w każdym punkcie terenu, ujemna na lądzie, albo null, gdy trasa nie ma wody. */
+function floodPools({ pool }: Scenery, nearest: Int16Array, course: Course): Float32Array | null {
+  if (!pool) return null;
+  const { width, height } = course.track;
+  const { sea } = pool;
+  const pools = sea ? [] : findPools(nearest, width, height);
+  const clearance = clearanceIn(nearest, course);
+  return gridOf(width, height, (x, y) => {
+    if (sea) {
+      // Linia brzegowa wije się między płotem a miejscem, do którego sięga numeracja trasy.
+      const away = clearance(x, y) - 8;
+      return away / (REACH - FENCE) - 1.5 * noise(x / 95 + 11, y / 85) + sea - 0.3 + (noise(x / 14, y / 14) - 0.5) * 0.12;
+    }
+    let depth = -1;
+    for (const { x: px, y: py, radius } of pools) {
+      if (Math.abs(x - px) > radius * 1.3 || Math.abs(y - py) > radius * 1.3) continue;
+      depth = Math.max(depth, 1 - Math.hypot(x - px, y - py) / radius + (noise(x / 24, y / 20) - 0.5) * 0.6 + (noise(x / 7, y / 7) - 0.5) * 0.1);
+    }
+    return depth;
+  });
+}
+
 /** Jeziorka w największych pustych miejscach. */
 function findPools(nearest: Int16Array, width: number, height: number): Pool[] {
   const pools: Pool[] = [];
@@ -388,19 +485,22 @@ function findPools(nearest: Int16Array, width: number, height: number): Pool[] {
   return pools;
 }
 
+type Clearance = (x: number, y: number) => number;
+type CanStand = (x: number, y: number, room: number) => boolean;
+
 interface Thing {
   /** Miejsce w głąb trasy, od którego zależy kolejność rysowania. */
   y: number;
   draw: (picture: Picture) => void;
 }
 
-function fenceStrips(course: Course, { fence }: Scenery): Thing[] {
+function fenceStrips(course: Course, { fence }: Scenery, clearance: Clearance): Thing[] {
   const { samples, length, track } = course;
   const away = FENCE + (track.wider ?? 0);
   const spacing = length / samples.length;
   const things: Thing[] = [];
-  // Płot nie może stać w poprzek drugiej drogi na przecięciu.
-  const isOpen = (x: number, y: number, along: number) => isAtCrossing(course, along) && isOnOtherRoad(course, x, y, along, away - 1);
+  // Płot nie może stać w poprzek drugiej drogi na przecięciu ani zaplątać się w ciasnym nawrocie.
+  const isOpen = (x: number, y: number, along: number) => clearance(x, y) < -2.5 || (isAtCrossing(course, along) && isOnOtherRoad(course, x, y, along, away - 1));
   const strip = (x: number, y: number, z: number, at: number) => {
     const px = Math.round(x * DETAIL);
     const py = Math.round(screenY(y, z) * DETAIL);
@@ -457,68 +557,125 @@ function isOnOtherRoad({ samples, length }: Course, x: number, y: number, along:
   });
 }
 
-/** Kibice stoją za płotem przy starcie i w kilku miejscach trasy. */
-function fans(course: Course): Thing[] {
+/** Kibice stoją w grupach tuż za płotem: przy starcie i w kilku miejscach trasy. */
+function fans(course: Course, clearance: Clearance): Thing[] {
   const { samples, length, track } = course;
   const things: Thing[] = [];
+  const spacing = length / samples.length;
   samples.forEach(({ x, y, dx, dy }, i) => {
-    const along = (i * length) / samples.length;
-    const nearStart = Math.min(along, length - along) < 150;
-    if (!nearStart && noise(along / 90, 3) < 0.7) return;
+    const along = i * spacing;
+    const nearStart = Math.min(along, length - along) < 110;
+    if (!nearStart && noise(along / 70, 3) < 0.76) return;
     for (const side of [-1, 1]) {
-      for (let line = 0; line < 2; line++) {
-        const index = i * 4 + line * 2 + (side > 0 ? 1 : 0);
-        if (random(index, 61) < 0.3) continue;
-        // Na rampie kibice stoją na podeście.
-        const onRamp = rampAt(course, along) * side > 0.1;
-        if (onRamp && (line || rampAt(course, along) * side < 0.7 || random(index, 61) < 0.6)) continue;
-        const away = side * ((track.wider ?? 0) + (onRamp ? LIP + 4 : FENCE + 7 + line * 7 + random(index, 67) * 4));
-        const fx = Math.round((x - dy * away) * DETAIL);
-        const fy = y + dx * away;
-        if (isAtCrossing(course, along) && isOnOtherRoad(course, fx / DETAIL, fy, along, FENCE + (track.wider ?? 0) + 6)) continue;
+      const onRamp = rampAt(course, along) * side > 0.1;
+      // Na rampie kibice stoją na podeście w jednym rzędzie.
+      if (onRamp && rampAt(course, along) * side < 0.7) continue;
+      for (let line = 0; line < (onRamp ? 1 : 3); line++) {
+        const index = i * 6 + line * 2 + (side > 0 ? 1 : 0);
+        if (random(index, 61) < (onRamp ? 0.6 : 0.34 + line * 0.14)) continue;
+        const away = side * ((track.wider ?? 0) + (onRamp ? LIP + 4 : FENCE + 6 + line * 4.6 + random(index, 67) * 2));
+        const step = (random(index, 69) - 0.5) * spacing;
+        const fx = x - dy * away + dx * step;
+        const fy = y + dx * away + dy * step;
+        if (!onRamp && clearance(fx, fy) < 4) continue;
         const row = Math.round(screenY(fy, heightAt(course, { along, side: away })) * DETAIL);
-        things.push({ y: fy, draw: (picture) => drawFan(picture, fx, row, index) });
+        things.push({ y: fy, draw: (picture) => drawFan(picture, Math.round(fx * DETAIL), row, index) });
       }
     }
   });
   return things;
 }
 
-/** Ozdoby w wolnych miejscach: nie zasłaniają drogi ani pobocza za sobą i nie stoją w wodzie. */
-function scatter(scenery: Scenery, nearest: Int16Array, poolAt: (x: number, y: number) => number, { samples, track }: Course): Thing[] {
+/** Jak daleko za płotem jest dane miejsce. Z dala od trasy zawsze co najmniej tyle, ile sięga jej numeracja. */
+function clearanceIn(nearest: Int16Array, { samples, track }: Course): Clearance {
   const { width, height, wider = 0 } = track;
-  const variants = growProps(scenery);
-  const STEP = 21;
-  const isFree = (x: number, y: number) => {
-    if (y < 0) return true;
-    const s = nearest[Math.min(height - 1, Math.round(y)) * width + Math.max(0, Math.min(width - 1, Math.round(x)))]!;
-    if (s < 0) return true;
-    const sample = samples[s]!;
-    return Math.hypot(x - sample.x, y - sample.y) > FENCE + wider + 22;
+  return (x, y) => {
+    const s = nearest[Math.max(0, Math.min(height - 1, Math.round(y))) * width + Math.max(0, Math.min(width - 1, Math.round(x)))]!;
+    const sample = samples[s];
+    return (sample ? Math.hypot(x - sample.x, y - sample.y) - wider : REACH) - FENCE;
   };
-  const taken: { x: number; y: number; half: number }[] = [];
+}
+
+/** Ozdoby w wolnych miejscach. Nie zasłaniają drogi za sobą i nie stoją w wodzie, chyba że po niej pływają. */
+function scatter(scenery: Scenery, course: Course, poolAt: Clearance, clearance: Clearance, canStand: CanStand): Thing[] {
+  const { width, height } = course.track;
+  const { landmarks, grove, open, floating } = growProps(scenery);
+  const { grove: { overlap = 0.42 } } = scenery;
+  const drifting = scenery.pool?.drifting ?? 0.1;
+  const taken: { x: number; y: number; half: number; deep: number }[] = [];
   const things: Thing[] = [];
-  for (let row = 0; row * STEP < height + 20; row++) {
-    for (let column = 0; column * STEP < width; column++) {
-      const id = row * 97 + column;
-      if (random(id, 301) > scenery.density) continue;
-      const prop: Prop = variants[Math.floor(random(id, 307) * variants.length)]!;
-      const x = (column + random(id, 311)) * STEP;
-      const y = Math.min(height - 2, (row + random(id, 313)) * STEP);
-      const left = x - prop.baseX / DETAIL;
-      const right = left + prop.picture.width / DETAIL;
-      const back = y - prop.baseY / DETAIL / VIEW;
-      const half = prop.baseX / DETAIL;
-      const corners = [left, x, right].flatMap((cx) => [y, (y + back) / 2, back].map((cy) => [cx, cy] as const));
-      if (!corners.every(([cx, cy]) => isFree(cx, cy)) || poolAt(x, y) > -0.2) continue;
-      // Duże ozdoby nie wchodzą na siebie nawzajem.
-      const isCrowded = taken.some((other) => Math.abs(other.x - x) < (other.half + half) * 0.75 && Math.abs(other.y - y) < 13 + half * 0.6);
-      if (isCrowded) continue;
-      taken.push({ x, y, half });
-      const px = Math.round(x * DETAIL) - prop.baseX;
-      const py = Math.round(screenY(y, 0) * DETAIL) - prop.baseY;
-      things.push({ y, draw: (picture) => picture.paste(prop.picture, Math.round(px), Math.round(py)) });
+
+  /** Stawia ozdobę, jeśli się tu mieści. Mniejsza liczba `overlap` pozwala wejść sąsiadom na siebie. */
+  const place = (prop: Prop, x: number, y: number, overlap: number, onWater = false): boolean => {
+    const left = x - prop.baseX / DETAIL;
+    const right = left + prop.picture.width / DETAIL;
+    const back = y - prop.baseY / DETAIL / VIEW;
+    const half = prop.picture.width / DETAIL / 2;
+    // Przy brzegu mapy duża ozdoba może być ucięta, ale nie większa jej część.
+    if (x < 0 || x > width || back < -BEHIND || y > height + 8) return false;
+    const steps = Math.ceil((y - back) / 12);
+    for (let i = 0; i <= steps; i++) {
+      for (const cx of [left, (left + x) / 2, x, (x + right) / 2, right]) {
+        if (i ? clearance(cx, y + ((back - y) * i) / steps) < 3 : !canStand(cx, y, 9)) return false;
+      }
     }
+    const spots = [left + half * 0.3, x, right - half * 0.3];
+    if (spots.some((cx) => (onWater ? poolAt(cx, y) < 0.16 || poolAt(cx, y - 9) < 0.16 : poolAt(cx, y) > -0.1))) return false;
+    const deep = half * 0.8;
+    if (taken.some((other) => Math.abs(other.x - x) < (other.half + half) * overlap && Math.abs(other.y - y) < (other.deep + deep) * overlap)) return false;
+    taken.push({ x, y, half, deep });
+    const px = Math.round(x * DETAIL) - prop.baseX;
+    const py = Math.round(screenY(y, 0) * DETAIL) - prop.baseY;
+    things.push({ y, draw: (picture) => picture.paste(prop.picture, Math.round(px), Math.round(py)) });
+    return true;
+  };
+
+  // Najpierw budowle, każda daleko od poprzednich.
+  let turn = 0;
+  const built: { x: number; y: number }[] = [];
+  for (let i = 0; i < 900 && turn < landmarks.length * 3; i++) {
+    const x = random(i, 401) * width;
+    const y = random(i, 409) * height;
+    const spread = 330 - i * 0.2;
+    if (built.some((other) => Math.hypot(other.x - x, other.y - y) < spread)) continue;
+    if (place(landmarks[turn % landmarks.length]!, x, y, 0.9)) {
+      built.push({ x, y });
+      turn++;
+    }
+  }
+  // Potem gęste zagajniki, a na końcu pojedyncze rzeczy na otwartym terenie i to, co pływa.
+  const STEP = 15;
+  for (const isGrove of [true, false]) {
+    for (let row = -5; row * STEP < height + 8; row++) {
+      for (let column = 0; column * STEP < width; column++) {
+        const id = row * 97 + column + (isGrove ? 0 : 50000);
+        const x = (column + random(id, 311)) * STEP;
+        const y = (row + random(id, 313)) * STEP;
+        const luck = random(id, 301);
+        const kinds = isGrove ? grove : open;
+        const prop = kinds[Math.floor(random(id, 307) * kinds.length)]!;
+        if (isGrove) {
+          if (groveAt(x, y) > 0.4) place(prop, x, y, overlap);
+        } else if (floating.length && luck < drifting) place(floating[Math.floor(random(id, 317) * floating.length)]!, x, y, 1.5, true);
+        else if (luck < 0.1 + scenery.density * 0.7) place(prop, x, y, 0.85);
+      }
+    }
+  }
+  return things;
+}
+
+/** Kępki trawy, kamyki i liście na wolnej ziemi. */
+function strewLitter({ litter }: Scenery, course: Course, poolAt: Clearance, canStand: CanStand): Thing[] {
+  const { width, height } = course.track;
+  const things: Thing[] = [];
+  const count = litter.length ? (width * (height + BEHIND)) / 330 : 0;
+  for (let i = 0; i < count; i++) {
+    const x = random(i, 601) * width;
+    const y = random(i, 607) * (height + BEHIND) - BEHIND;
+    // Drobiazgi leżą kępami, a nie równo wszędzie.
+    if (noise(x / 24, y / 20 + 60) < 0.45 || poolAt(x, y) > -0.12 || !canStand(x, y, 3)) continue;
+    const kind = litter[Math.floor(random(i, 613) * litter.length)]!;
+    things.push({ y, draw: (picture) => drawLitter(picture, kind, Math.round(x * DETAIL), Math.round(screenY(y, 0) * DETAIL), i) });
   }
   return things;
 }
