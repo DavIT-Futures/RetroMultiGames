@@ -79,6 +79,10 @@ export interface Track {
   /** Nawierzchnia całej drogi. */
   surface: Surface;
   roadside: Surface;
+  /** Warunki jazdy inne niż zwykłe, zob. weather.ts. */
+  weather?: 'clear' | 'night' | 'rain' | 'storm';
+  /** Jaka część przyczepności zostaje na mokrej drodze. */
+  grip?: number;
   /** Siła ciążenia: mniejsza daje dłuższe skoki. */
   gravity?: number;
   /** Prędkość rywali jako część prędkości gracza. */

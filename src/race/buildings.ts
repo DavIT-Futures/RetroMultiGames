@@ -1,5 +1,5 @@
 import { clamp, drawBalls, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ball, type Ramp, type Rgb } from '../pixels';
-import { between, BARK, BLUE, castShadow, CREAM, INK, next, pick, RED, STEEL, WHITE, type Prop } from './props';
+import { areWindowsLit, between, BARK, BLUE, castShadow, CREAM, INK, LIT, next, pick, RED, STEEL, WHITE, type Prop } from './props';
 
 /**
  * Budowle w rzucie izometrycznym, jak w dawnych grach o budowaniu miast: widać dach i dwie ściany.
@@ -14,7 +14,6 @@ interface Point {
 
 const SMOKE = ramp(0xa8a8b4, 0xd8d8e0, 0xffffff);
 const NIGHT_GLASS = toRgb(0x1a2450);
-const LIT = [0xffe08a, 0xffd060, 0xfff0b8, 0x9ae8ff].map(toRgb);
 
 export class Model {
   readonly picture: Picture;
@@ -152,7 +151,7 @@ export function cottage({ roof, walls = CREAM, timber = true, size = 1, snowy, l
       if (x < -1.5 || y < -1.5 || x > w + 1.5 || y > h + 1.5) return null;
       if (y < 0 && y > -2.5) return [[230, 70, 90], [255, 200, 70], [90, 170, 70]][Math.floor(u) % 3] as unknown as Rgb;
       if (x < 0 || y < 0 || x > w || y > h || Math.abs(x - w / 2) < 0.6 || Math.abs(y - h / 2) < 0.6) return WHITE[17]!;
-      return lit ? LIT[y > h / 2 ? 2 : 1]! : shade(BLUE, 0.3 + (x + y) * 0.03, Math.floor(x), Math.floor(y));
+      return lit || areWindowsLit() ? LIT[y > h / 2 ? 2 : 1]! : shade(BLUE, 0.3 + (x + y) * 0.03, Math.floor(x), Math.floor(y));
     };
     const plaster = (u: number, v: number, length: number, light: number): Rgb => {
       if (v < 4) return shade(STEEL, light * 0.7 + (Math.floor(u / 5) % 2 ? 0.1 : 0) + grain(u, v), Math.floor(u), Math.floor(v));
@@ -315,6 +314,7 @@ function windows(walls: Ramp, light: number, night: boolean, id: number, step: {
     if (!isGlass) return shade(walls, light + (y < 1 ? 0.12 : 0) + grain(u, v) * 0.7, Math.floor(u), Math.floor(v));
     const luck = random(column + id * 7, row + id * 13);
     if (night) return luck > 0.42 ? LIT[Math.floor(luck * 40) % 4]! : walls[2]!;
+    if (areWindowsLit() && luck > 0.5) return LIT[Math.floor(luck * 40) % 4]!;
     return shade(glass, light * 0.7 + luck * 0.24 + (y / step.up) * 0.2, Math.floor(u), Math.floor(v));
   };
 }
@@ -395,7 +395,7 @@ export function tenement({ night }: CityLook): () => Prop {
       if (v > 15) return shade(WHITE, light, Math.floor(u), Math.floor(v));
       if (Math.abs(u - length / 2) < 4) return shade(BARK, light * 0.8, Math.floor(u), Math.floor(v));
       if (v < 3 || u % 14 < 1.4) return shade(walls, light * 0.8, Math.floor(u), Math.floor(v));
-      return night ? LIT[2]! : shade(GLASS, light + (u + v) * 0.006, Math.floor(u), Math.floor(v));
+      return night || areWindowsLit() ? LIT[2]! : shade(GLASS, light + (u + v) * 0.006, Math.floor(u), Math.floor(v));
     };
     model.left(0, wide, deep, 2, 19, shop(0.7, wide));
     model.right(wide, 0, deep, 2, 19, shop(0.42, deep));
@@ -425,7 +425,7 @@ export function suburb(): Prop {
   model.top(1.5, plot - 1.5, 1.5, plot - 1.5, 2.2, (u, v) => (Math.abs(u - 24) < 3.4 && v > 34 ? shade(CREAM, 0.6 + grain(u, v), Math.floor(u), Math.floor(v)) : shade(lawn, 0.52 + (Math.floor(u / 6) % 2 ? 0.07 : 0) + grain(u, v), Math.floor(u), Math.floor(v))));
   const [x0, y0] = [7, 7];
   const [x1, y1] = [x0 + wide, y0 + deep];
-  const pane = (u: number, v: number, at: number, light: number): Rgb | null => (u > at - 1 && u < at + 8 && v > 4 && v < 12 ? (u < at || u > at + 7 || v < 5 || v > 11 ? WHITE[18]! : shade(GLASS, light + (u + v) * 0.01, Math.floor(u), Math.floor(v))) : null);
+  const pane = (u: number, v: number, at: number, light: number): Rgb | null => (u > at - 1 && u < at + 8 && v > 4 && v < 12 ? (u < at || u > at + 7 || v < 5 || v > 11 ? WHITE[18]! : areWindowsLit() ? LIT[1]! : shade(GLASS, light + (u + v) * 0.01, Math.floor(u), Math.floor(v))) : null);
   model.left(x0, x1, y1, 2, wall, (u, v) => (Math.abs(u - 17) < 3.4 && v < 11 ? RED[8]! : (pane(u, v, 4, 0.5) ?? pane(u, v, 23, 0.5) ?? shade(walls, 0.72 + (v % 3 < 1 ? -0.07 : 0), Math.floor(u), Math.floor(v)))));
   const middle = deep / 2;
   model.right(x1, y0, y1, 2, wall + rise, (u, v) => (v > wall - 2 + rise * (1 - Math.abs(u - middle) / middle) ? null : (pane(u, v, middle - 4, 0.3) ?? shade(walls, 0.4 + (v % 3 < 1 ? -0.07 : 0), Math.floor(u), Math.floor(v)))));
@@ -464,13 +464,13 @@ export function gasStation({ night }: CityLook): () => Prop {
     model.box(0, 84, 0, 74, 0, 2, STEEL);
     model.top(1, 83, 1, 73, 2.2, (u, v) => shade(STEEL, 0.36 + grain(u, v) + (v > 34 && u % 28 < 1 ? 0.4 : 0), Math.floor(u), Math.floor(v)));
     // Sklepik w głębi.
-    const front: Paint = (u, v) => (v < 3 || v > 13 || u % 13 < 1.2 ? shade(WHITE, 0.72, Math.floor(u), Math.floor(v)) : night ? LIT[2]! : shade(GLASS, 0.6 + u * 0.005, Math.floor(u), Math.floor(v)));
+    const front: Paint = (u, v) => (v < 3 || v > 13 || u % 13 < 1.2 ? shade(WHITE, 0.72, Math.floor(u), Math.floor(v)) : night || areWindowsLit() ? LIT[2]! : shade(GLASS, 0.6 + u * 0.005, Math.floor(u), Math.floor(v)));
     model.left(8, 76, 24, 2, 18, front);
     model.right(76, 4, 24, 2, 18, (u, v) => shade(WHITE, 0.4 + grain(u, v), Math.floor(u), Math.floor(v)));
     model.box(6, 78, 2, 26, 18, 22, paint);
     for (const x of [22, 58]) {
       model.box(x, x + 6, 48, 53, 2, 14, paint);
-      model.left(x + 1, x + 5, 53, 9, 13, () => (night ? LIT[3]! : GLASS[15]!));
+      model.left(x + 1, x + 5, 53, 9, 13, () => (night || areWindowsLit() ? LIT[3]! : GLASS[15]!));
       for (const y of [42, 60]) model.box(x + 1.5, x + 4, y, y + 2.5, 2, 34, WHITE);
     }
     model.left(8, 76, 68, 33, 41, (u, v) => (v < 2 || v > 6 ? shade(WHITE, 0.95, Math.floor(u), 0) : shade(paint, 0.72, Math.floor(u), Math.floor(v))));
@@ -490,7 +490,7 @@ export function motel({ night }: CityLook): () => Prop {
     model.left(0, wide, deep, 2, 20, (u, v) => {
       const x = u % 24;
       if (x > 4 && x < 10 && v < 14) return shade(BLUE, 0.6 + (x > 8.8 ? 0.3 : 0), Math.floor(u), Math.floor(v));
-      if (x > 13 && x < 21 && v > 5 && v < 13) return night ? LIT[Math.floor(u / 24) % 4]! : shade(GLASS, 0.6, Math.floor(u), Math.floor(v));
+      if (x > 13 && x < 21 && v > 5 && v < 13) return night || areWindowsLit() ? LIT[Math.floor(u / 24) % 4]! : shade(GLASS, 0.6, Math.floor(u), Math.floor(v));
       return shade(walls, 0.7 + grain(u, v), Math.floor(u), Math.floor(v));
     });
     model.right(wide, 0, deep, 2, 20, (u, v) => shade(walls, 0.38 + grain(u, v), Math.floor(u), Math.floor(v)));

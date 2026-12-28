@@ -49,7 +49,7 @@ export function findRacingLine(course: Course): RacingLine {
     }
   }
 
-  const { grip } = SURFACES[track.surface];
+  const grip = SURFACES[track.surface].grip * (track.grip ?? 1);
   const speeds = new Float32Array(count);
   const REACH = 5;
   for (let i = 0; i < count; i++) {

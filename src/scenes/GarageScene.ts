@@ -7,6 +7,7 @@ import { CLASSES, LEVELS } from '../race/classes';
 import { MODELS, type CarModel } from '../race/garage';
 import { addPanel, paintPodium } from '../race/hud';
 import { TRACKS, type Track } from '../race/tracks';
+import { fitScreen } from '../screen';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
 
@@ -46,22 +47,25 @@ export class GarageScene extends Phaser.Scene {
   }
 
   create(): void {
+    const isWide = fitScreen(this, true);
     const { width, height } = this.scale;
     const { model } = this;
     const isOpen = isAvailable(model, this.isCup);
-    const spare = height - 1920;
-    const top = 50 + spare * 0.15;
+    // Na poziomym ekranie z lewej stoi wybrane auto, a z prawej jest lista i przyciski.
+    const [carX, listX] = isWide ? [width / 2 - 485, width / 2 + 485] : [width / 2, width / 2];
+    const spare = isWide ? 0 : height - 1920;
+    const top = isWide ? Math.max(24, (height - 1080) / 2) : 50 + spare * 0.15;
     addPanel(this);
     this.add
-      .text(width / 2, top, t({ en: 'Choose a car', pl: 'Wybierz auto' }), { fontFamily: TITLE_FONT, fontSize: 64, color: COLORS.title })
+      .text(carX, top, t({ en: 'Choose a car', pl: 'Wybierz auto' }), { fontFamily: TITLE_FONT, fontSize: 64, color: COLORS.title })
       .setOrigin(0.5, 0)
       .setShadow(5, 5, COLORS.titleShadow, 0);
 
     const stage = top + 385 + spare * 0.12;
-    this.add.image(width / 2, stage + 60, paintPodium(this)).setScale(PIXEL);
+    this.add.image(carX, stage + 60, paintPodium(this)).setScale(PIXEL);
     this.showroom = new Showroom(model);
     this.carY = stage - 50;
-    this.car = this.add.image(width / 2, this.carY, '');
+    this.car = this.add.image(carX, this.carY, '');
     if (!isOpen) this.car.setTint(0x1a1440);
     this.lastPaint = performance.now();
     // Auto, które gracz już oglądał, jest gotowe od razu.
@@ -74,24 +78,24 @@ export class GarageScene extends Phaser.Scene {
 
     const info = stage + 270 + spare * 0.06;
     this.add
-      .text(width / 2, info, t(model.name), { fontFamily: TITLE_FONT, fontSize: 56, color: isOpen ? COLORS.title : COLORS.accent })
+      .text(carX, info, t(model.name), { fontFamily: TITLE_FONT, fontSize: 56, color: isOpen ? COLORS.title : COLORS.accent })
       .setOrigin(0.5, 0)
       .setShadow(4, 4, COLORS.titleShadow, 0);
     this.add
-      .text(width / 2, info + 70, isOpen ? t(model.description) : this.prizeHint(), {
+      .text(carX, info + 70, isOpen ? t(model.description) : this.prizeHint(), {
         fontFamily: TEXT_FONT,
-        fontSize: 56,
+        fontSize: isWide ? 48 : 56,
         color: COLORS.text,
       })
       .setOrigin(0.5, 0);
-    this.addBars(info + 172);
+    this.addBars(carX, info + 172);
 
     const y = height - 110 - spare * 0.08;
-    this.addCars(info + 326, y - 80);
+    this.addCars(listX, isWide ? 40 : info + 326, y - 80);
 
-    addButton(this, { x: width / 2 - 290, y, width: 370, label: this.isCup ? t({ en: 'Back', pl: 'Wróć' }) : t(COMMON.tracks), onPress: () => this.scene.start(this.isCup ? 'raceCup' : 'raceTracks') });
+    addButton(this, { x: listX - 290, y, width: 370, label: this.isCup ? t({ en: 'Back', pl: 'Wróć' }) : t(COMMON.tracks), onPress: () => this.scene.start(this.isCup ? 'raceCup' : 'raceTracks') });
     addButton(this, {
-      x: width / 2 + 195,
+      x: listX + 195,
       y,
       width: 560,
       label: isOpen ? t({ en: 'Drive!', pl: 'Jedź!' }) : t({ en: 'Locked', pl: 'Zablokowane' }),
@@ -143,34 +147,34 @@ export class GarageScene extends Phaser.Scene {
     return t({ en: `To get it, win the ${name.en} track`, pl: `Do zdobycia: wygraj trasę ${name.pl}` });
   }
 
-  private addBars(top: number): void {
+  private addBars(x: number, top: number): void {
     const { speed, acceleration, grip } = this.model;
     const bars: [string, number, number][] = [
       [t({ en: 'Speed', pl: 'Prędkość' }), speed, 0xf0506a],
       [t({ en: 'Acceleration', pl: 'Przyspieszenie' }), acceleration, 0xffc23c],
       [t({ en: 'Grip', pl: 'Przyczepność' }), grip, COLORS.stripes[3]!],
     ];
-    const left = this.scale.width / 2 - 480;
+    const left = x - 470;
     const graphics = this.add.graphics();
     bars.forEach(([label, value, color], i) => {
       const y = top + i * 62;
       this.add.text(left, y, label, { fontFamily: TEXT_FONT, fontSize: 56, color: COLORS.text }).setOrigin(0, 0.5);
       for (let step = 0; step < 10; step++) {
-        const x = left + 370 + step * 59;
+        const cell = left + 370 + step * 59;
         const isFull = step < value;
-        graphics.fillStyle(isFull ? color : COLORS.floor).fillRect(x, y - 18, 51, 36);
-        if (isFull) graphics.fillStyle(0xffffff, 0.45).fillRect(x, y - 18, 51, 6).fillStyle(0x000000, 0.3).fillRect(x, y + 10, 51, 8);
+        graphics.fillStyle(isFull ? color : COLORS.floor).fillRect(cell, y - 18, 51, 36);
+        if (isFull) graphics.fillStyle(0xffffff, 0.45).fillRect(cell, y - 18, 51, 6).fillStyle(0x000000, 0.3).fillRect(cell, y + 10, 51, 8);
       }
     });
   }
 
   /** Wszystkie auta między podanymi wysokościami. Każda klasa to kolumna. */
-  private addCars(from: number, to: number): void {
+  private addCars(center: number, from: number, to: number): void {
     const LABEL = 56;
     const rows = Math.max(...LEVELS.map((level) => MODELS.filter((model) => model.level === level).length));
     const cellHeight = Math.min(180, (to - from - LABEL) / rows);
     const top = (from + to + LABEL - rows * cellHeight) / 2;
-    const columnX = (level: number) => this.scale.width / 2 + (level - 3) * CELL_WIDTH;
+    const columnX = (level: number) => center + (level - 3) * CELL_WIDTH;
     LEVELS.forEach((level) => {
       const { name, color } = CLASSES[level];
       const style = { fontFamily: TEXT_FONT, fontSize: 48, color: Phaser.Display.Color.IntegerToColor(color).rgba };

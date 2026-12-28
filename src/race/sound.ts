@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { synthesizeNitro, synthesizeSplash } from './effects';
+import { synthesizePuddle } from './effects';
 import type { CarModel } from './garage';
 import type { Car } from './rules';
 
@@ -32,7 +32,7 @@ interface Hiss {
 }
 
 /** Nagrania powstają raz na całą grę. */
-let samples: { engine: AudioBuffer; noise: AudioBuffer; nitro: AudioBuffer; splashes: AudioBuffer[] } | null = null;
+let samples: { engine: AudioBuffer; noise: AudioBuffer; puddles: AudioBuffer[] } | null = null;
 
 export class RaceSound {
   private readonly context: AudioContext;
@@ -42,7 +42,7 @@ export class RaceSound {
   private readonly gravel: Hiss;
   /** Szum deszczu: wysoki szelest kropli i niski pomruk ulewy. */
   private readonly rain: Hiss[];
-  private last = { vx: 0, vy: 0, flying: false, boost: 0, wet: false };
+  private last = { vx: 0, vy: 0, flying: false, wet: false };
   private count = 0;
 
   /** Daje null, gdy przeglądarka nie umie grać dźwięków. */
@@ -55,7 +55,7 @@ export class RaceSound {
     this.context = context;
     // Przeglądarka usypia dźwięk do pierwszego dotknięcia, a tu gracz już czegoś dotknął.
     if (context.state === 'suspended') void context.resume();
-    samples ??= { engine: recordEngine(context), noise: recordNoise(context), nitro: record(context, synthesizeNitro), splashes: [1, 2, 3].map(() => record(context, synthesizeSplash)) };
+    samples ??= { engine: recordEngine(context), noise: recordNoise(context), puddles: [1, 2, 3].map(() => record(context, synthesizePuddle)) };
     this.output = context.createGain();
     this.output.gain.setValueAtTime(0, context.currentTime);
     this.output.gain.setTargetAtTime(volume, context.currentTime, 0.05);
@@ -68,7 +68,7 @@ export class RaceSound {
     this.rain = isRaining ? [this.addHiss('highpass', 3200, 0.5), this.addHiss('bandpass', 520, 0.4)] : [];
     this.rain.forEach(({ gain }, i) => this.fade(gain.gain, i ? 0.05 : 0.035, 0.4));
     const [player] = cars;
-    this.last = { vx: player!.vx, vy: player!.vy, flying: player!.flying, boost: player!.boost, wet: !!player!.stain };
+    this.last = { vx: player!.vx, vy: player!.vy, flying: player!.flying, wet: !!player!.stain };
   }
 
   /** Dopasowuje dźwięki do tego, co robią auta. Odliczanie to liczba na ekranie, a po starcie 0. */
@@ -89,9 +89,8 @@ export class RaceSound {
     const change = Math.hypot(player.vx - last.vx, player.vy - last.vy) - 950 * seconds;
     if (change > HIT) this.thump(Math.min(1, change / 90), true);
     else if (last.flying && !player.flying) this.thump(0.45, false);
-    if (player.boost > last.boost && last.boost <= 0) this.play(samples!.nitro, 0.85);
     if (player.stain === 'puddle' && !last.wet) this.splash(speed);
-    this.last = { vx: player.vx, vy: player.vy, flying: player.flying, boost: player.boost, wet: !!player.stain };
+    this.last = { vx: player.vx, vy: player.vy, flying: player.flying, wet: !!player.stain };
   }
 
   /** Krótka melodia na mecie: w górę za wygraną, a za resztę spokojniejsza. */
@@ -144,16 +143,16 @@ export class RaceSound {
     if (isWaiting) revs = 0.22 + 0.3 * Math.max(0, Math.sin(this.context.currentTime * 5 + engine.pitch * 40)) ** 2;
     else if (car.flying) revs += 0.18;
     else if (car.skidding) revs += 0.07;
-    // Turbo wkręca silnik wyżej.
-    if (car.boost > 0) revs += 0.12;
-    revs = Math.min(1.25, revs);
+    // Turbo to nic innego jak silnik, który wkręca się dużo wyżej i głośniej pracuje.
+    const isBoosted = car.boost > 0;
+    revs = Math.min(isBoosted ? 1.6 : 1.25, revs + (isBoosted ? 0.4 : 0));
     const now = this.context.currentTime;
     const firing = (IDLE + (REDLINE - IDLE) * revs) * engine.pitch;
-    engine.source.playbackRate.setTargetAtTime(firing / FIRING, now, 0.035);
-    engine.filter.frequency.setTargetAtTime(700 + 2600 * revs + (car.boost > 0 ? 1500 : 0), now, 0.05);
+    engine.source.playbackRate.setTargetAtTime(firing / FIRING, now, isBoosted ? 0.16 : 0.035);
+    engine.filter.frequency.setTargetAtTime(700 + 2600 * revs + (isBoosted ? 900 : 0), now, isBoosted ? 0.16 : 0.05);
     const [dx, dy] = [car.x - player.x, car.y - player.y];
     const near = car === player ? 1 : 0.55 * Math.max(0, 1 - Math.hypot(dx, dy) / EARSHOT) ** 1.5;
-    this.fade(engine.gain.gain, near * (0.2 + 0.16 * Math.min(1, revs)), 0.06);
+    this.fade(engine.gain.gain, near * (0.2 + 0.16 * Math.min(1.5, revs)), 0.06);
     engine.pan.pan.setTargetAtTime(Phaser.Math.Clamp(dx / 130, -0.8, 0.8), now, 0.08);
   }
 
@@ -209,10 +208,10 @@ export class RaceSound {
     source.stop(now + time * 8);
   }
 
-  /** Chlupnięcie w kałuży: za każdym razem trochę inne, a im szybciej jedzie auto, tym głośniejsze. */
+  /** Przejazd przez kałużę: cichy szum wody spod kół, za każdym razem trochę inny. */
   private splash(speed: number): void {
-    const { splashes } = samples!;
-    this.play(splashes[Math.floor(Math.random() * splashes.length)]!, 0.45 + 0.5 * Math.min(1, speed / 160), 0.88 + Math.random() * 0.24);
+    const { puddles } = samples!;
+    this.play(puddles[Math.floor(Math.random() * puddles.length)]!, 0.1 + 0.12 * Math.min(1, speed / 160), 0.9 + Math.random() * 0.2);
   }
 
   private play(buffer: AudioBuffer, volume: number, playbackRate = 1): void {
@@ -254,7 +253,7 @@ function recordNoise(context: AudioContext): AudioBuffer {
   return buffer;
 }
 
-function record(context: AudioContext, synthesize: typeof synthesizeNitro): AudioBuffer {
+function record(context: AudioContext, synthesize: typeof synthesizePuddle): AudioBuffer {
   const wave = synthesize(context.sampleRate);
   const buffer = context.createBuffer(1, wave.length, context.sampleRate);
   buffer.copyToChannel(wave, 0);

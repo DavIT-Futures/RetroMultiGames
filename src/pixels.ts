@@ -114,6 +114,21 @@ export class Picture {
     data[i + 3] = 255;
   }
 
+  /** Przyciemnia jeden rząd: `light` od 0 do 1 mówi, ile dociera tu ciepłego światła lamp. Barwy z `glowing` zostają bez zmian. */
+  darken(row: number, shade: Rgb, light: (x: number) => number, glowing: ReadonlySet<number>): void {
+    const { data } = this.image;
+    for (let x = 0, i = row * this.width * 4; x < this.width; x++, i += 4) {
+      const [r, g, b] = [data[i]!, data[i + 1]!, data[i + 2]!];
+      // Świecące barwy są jasne, więc ciemnych nie trzeba szukać w zbiorze.
+      if ((r > 200 || g > 200 || b > 200) && glowing.has((r << 16) | (g << 8) | b)) continue;
+      const lamp = light(x);
+      const rest = 1 - lamp;
+      data[i] = r * (shade[0] * rest + 1.04 * lamp);
+      data[i + 1] = g * (shade[1] * rest + 0.94 * lamp);
+      data[i + 2] = b * (shade[2] * rest + 0.72 * lamp);
+    }
+  }
+
   clear(): void {
     this.image.data.fill(0);
   }

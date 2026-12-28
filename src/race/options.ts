@@ -1,5 +1,7 @@
 import type { Words } from '../language';
+import type { ScreenMode } from '../screen';
 import type { Skill } from './rules';
+import type { Weather } from './weather';
 
 const KEY = 'retromultigames.raceOptions';
 
@@ -25,9 +27,12 @@ export interface RaceOptions {
   brakeArrows: 'on' | 'off';
   map: 'on' | 'off';
   units: 'kmh' | 'mph';
+  screen: ScreenMode;
+  /** Warunki jazdy w zwykłych wyścigach. */
+  weather: Weather;
 }
 
-const DEFAULTS: RaceOptions = { sound: 'loud', difficulty: 'normal', arrows: 'medium', brakeArrows: 'on', map: 'on', units: 'kmh' };
+const DEFAULTS: RaceOptions = { sound: 'loud', difficulty: 'normal', arrows: 'medium', brakeArrows: 'on', map: 'on', units: 'kmh', screen: 'auto', weather: 'clear' };
 
 export function loadOptions(): RaceOptions {
   try {

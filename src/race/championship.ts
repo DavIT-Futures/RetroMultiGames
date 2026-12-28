@@ -141,7 +141,7 @@ export function rivalsFor(track: Track, player: CarModel, isCup: boolean): Rival
   const level = isCup ? track.level : player.level;
   const { pace, skill, mercy } = AI_LEVELS[isCup ? season.difficulty : loadOptions().difficulty];
   return {
-    models: rivalModels(player, level, TRACKS.indexOf(track)),
+    models: rivalModels(player, level, TRACKS.findIndex(({ id }) => id === track.id)),
     pace: CLASS_PACE[level] * pace,
     skill,
     mercy,

@@ -1,8 +1,9 @@
 import type * as Phaser from 'phaser';
 import { dither, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ramp } from '../pixels';
-import { drawFan, drawLitter, type Prop } from './props';
-import { bakeTexture, groveAt, growProps, patchAt, RAMP_COLORS, SCENERY, TILE, type Scenery } from './scenery';
-import { ARROW, DECK_END, FENCE, heightAt, isAtCrossing, LIP, OBSTACLES, rampAt, ROAD, sampleAt, TURBO, type Course, type Obstacle, type Surface } from './tracks';
+import { drawFan, drawLitter, LIT, streetLamp, type Prop } from './props';
+import { bakeTexture, groveAt, growProps, patchAt, LAVA, RAMP_COLORS, TILE, type Scenery } from './scenery';
+import { ARROW, DECK_END, FENCE, heightAt, isAtCrossing, LIP, OBSTACLES, rampAt, ROAD, sampleAt, TURBO, type Course, type Obstacle, type Surface, type Track } from './tracks';
+import { lookOf, type Look } from './weather';
 import { DETAIL, flatY, imageSize, screenY, VIEW, viewHeight } from './view';
 
 export const GROUND_IMAGE = 'race-ground';
@@ -15,7 +16,10 @@ const BLACK = toRgb(0x0b0814);
 
 let painted: string | null = null;
 
-export const isGroundReady = (scene: Phaser.Scene, id: string): boolean => painted === id && scene.textures.exists(GROUND_IMAGE);
+/** Trasa w każdej pogodzie to osobny obrazek. */
+export const groundKey = ({ id, weather = 'clear' }: Track): string => `${id} ${weather}`;
+
+export const isGroundReady = (scene: Phaser.Scene, track: Track): boolean => painted === groundKey(track) && scene.textures.exists(GROUND_IMAGE);
 
 /**
  * Maluje całą trasę na jednym obrazku. Robi to po kawałku i oddaje postęp od 0 do 1, żeby ekran ładowania żył.
@@ -24,7 +28,7 @@ export const isGroundReady = (scene: Phaser.Scene, id: string): boolean => paint
 export function* paintGround(scene: Phaser.Scene, course: Course): Generator<number> {
   const { track, samples, length } = course;
   const { width, height, wider = 0 } = track;
-  const scenery = SCENERY[track.theme];
+  const scenery = lookOf(track);
   const picture = new Picture(imageSize(width), imageSize(viewHeight(height)));
 
   const nearest = findNearest(course);
@@ -132,15 +136,74 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
   const isHidden = (x: number, y: number): boolean => [6, 12, 18, 24, 30, 36].some((ahead) => landAt(x, y + ahead) > ahead - 5);
   const canStand = (x: number, y: number, room: number): boolean => clearance(x, y) >= room && !isHidden(x, y);
   const things = [...fenceStrips(course, scenery, clearance), ...fans(course, (x, y) => (poolAt(x, y) > -0.08 ? -1 : clearance(x, y))), ...scatter(scenery, course, poolAt, clearance, canStand), ...strewLitter(scenery, course, poolAt, canStand)];
+  const lamps = scenery.isLit ? placeLamps(course) : [];
+  things.push(...lamps.map(({ thing }) => thing));
   // Od najdalszych do najbliższych, żeby bliższe zasłaniały dalsze.
   things.sort((a, b) => a.y - b.y);
   for (let i = 0; i < things.length; i++) {
     things[i]!.draw(picture);
     if (i % 4000 === 3999) yield 0.85 + 0.15 * (i / things.length);
   }
+  if (scenery.shade) {
+    const light = shineLamps(lamps, width, viewHeight(height));
+    for (let row = 0; row < picture.height; row++) {
+      const from = Math.floor(row / DETAIL) * width;
+      picture.darken(row, scenery.shade, (x) => light[from + Math.floor(x / DETAIL)] ?? 0, GLOWING);
+      if (row % 200 === 199) yield 0.99;
+    }
+  }
   picture.addTo(scene, GROUND_IMAGE);
-  painted = track.id;
+  painted = groundKey(track);
   yield 1;
+}
+
+interface Lamp {
+  /** Środek plamy światła na obrazku, w jednostkach trasy. */
+  x: number;
+  row: number;
+  thing: Thing;
+}
+
+/** Co ile jednostek stoi latarnia i jak daleko świeci. */
+const LAMP_GAP = 118;
+const LAMP_REACH = 66;
+
+/** Latarnie tuż za płotem, na przemian po obu stronach drogi. Nie stoją na rampach ani na drugiej z przecinających się dróg. */
+function placeLamps(course: Course): Lamp[] {
+  const { length, track } = course;
+  const { wider = 0 } = track;
+  const lamps: Lamp[] = [];
+  const count = Math.floor(length / LAMP_GAP);
+  for (let i = 0; i < count; i++) {
+    const along = ((i + 0.5) * length) / count;
+    const { x, y, dx, dy } = sampleAt(course, along);
+    const wanted = i % 2 ? 1 : -1;
+    const side = [wanted, -wanted].find((sign) => {
+      const away = sign * (FENCE + wider + 3);
+      return rampAt(course, along) * sign < 0.05 && !isOnOtherRoad(course, x - dy * away, y + dx * away, along, FENCE + wider);
+    });
+    if (!side) continue;
+    const at = (away: number) => ({ x: x - dy * away * side, y: y + dx * away * side, z: heightAt(course, { along, side: away * side }) });
+    const [foot, pool] = [at(FENCE + wider + 3), at(ROAD + wider - 14)];
+    const lamp = streetLamp(foot.x < pool.x ? 1 : -1);
+    const [left, top] = [Math.round(foot.x * DETAIL) - lamp.baseX, Math.round(screenY(foot.y, foot.z) * DETAIL) - lamp.baseY];
+    lamps.push({ x: pool.x, row: screenY(pool.y, pool.z), thing: { y: foot.y, draw: (picture) => picture.paste(lamp.picture, left, top) } });
+  }
+  return lamps;
+}
+
+/** Ile światła lamp dociera do każdej jednostki obrazka, od 0 do 1. */
+function shineLamps(lamps: Lamp[], width: number, height: number): Float32Array {
+  const light = new Float32Array(width * height);
+  for (const { x, row } of lamps) {
+    for (let j = Math.max(0, Math.ceil(row - LAMP_REACH * VIEW)); j < Math.min(height, row + LAMP_REACH * VIEW); j++) {
+      for (let i = Math.max(0, Math.ceil(x - LAMP_REACH)); i < Math.min(width, x + LAMP_REACH); i++) {
+        const near = 1 - Math.hypot(i - x, (j - row) / VIEW) / LAMP_REACH;
+        if (near > 0) light[j * width + i] = Math.min(0.92, light[j * width + i]! + near ** 1.5 * 0.95);
+      }
+    }
+  }
+  return light;
 }
 
 /** Pole turbo: ciemna płyta w świecącej ramce, a na niej jasne strzałki w stronę jazdy. */
@@ -155,6 +218,8 @@ function paintTurbo(picture: Picture, column: number, row: number, ahead: number
 }
 
 const TURBO_COLORS = ramp(0x140c3c, 0x3c2c9c, 0x1c9cd8, 0x5cf4e8, 0xf4ffff);
+/** Barwy, które świecą w nocy: okna, lampy, lawa i pola turbo. */
+const GLOWING: ReadonlySet<number> = new Set([...LIT, ...LAVA, ...TURBO_COLORS.slice(9)].map(([red, green, blue]) => (Math.round(red) << 16) | (Math.round(green) << 8) | Math.round(blue)));
 
 interface RoadLook {
   colors: Ramp;
@@ -201,7 +266,7 @@ function paintRamp(picture: Picture, { curbs }: Scenery, colors: Ramp, column: n
   }
 }
 
-function paintRoad(picture: Picture, { line, lanes, rain }: Scenery, { colors, tile, hasLines, ruts }: RoadLook, column: number, row: number, along: number, side: number, course: Course, slope: number): void {
+function paintRoad(picture: Picture, { line, lanes, rain, isSoaked }: Scenery, { colors, tile, hasLines, ruts }: RoadLook, column: number, row: number, along: number, side: number, course: Course, slope: number): void {
   const { length, track } = course;
   const bank = rampAt(course, along) * 17;
   const away = Math.abs(side);
@@ -226,7 +291,7 @@ function paintRoad(picture: Picture, { line, lanes, rain }: Scenery, { colors, t
     picture.set(column, row, shade(WHITE_PAINT, (isWhite ? 0.92 : 0.06) + (texture - 0.5) * 0.3 + slope, column, row));
     return;
   }
-  picture.set(column, row, shade(colors, light + (rain ? sheen(column, row, away / road) : 0), column, row));
+  picture.set(column, row, shade(colors, light + (rain ? sheen(column, row, away / road) - (isSoaked ? 0.13 : 0) : 0), column, row));
   // Strzałki na podjeździe pod garb zapowiadają skok.
   const isArrow = away < 13 && track.humps.some((hump) => {
     const before = hump.at * length - along;
@@ -627,9 +692,9 @@ function clearanceIn(nearest: Int16Array, { samples, track }: Course): Clearance
 }
 
 /** Ozdoby w wolnych miejscach. Nie zasłaniają drogi za sobą i nie stoją w wodzie, chyba że po niej pływają. */
-function scatter(scenery: Scenery, course: Course, poolAt: Clearance, clearance: Clearance, canStand: CanStand): Thing[] {
+function scatter(scenery: Look, course: Course, poolAt: Clearance, clearance: Clearance, canStand: CanStand): Thing[] {
   const { width, height } = course.track;
-  const { landmarks, grove, open, floating } = growProps(scenery);
+  const { landmarks, grove, open, floating } = growProps(scenery, scenery.isLit);
   const { grove: { overlap = 0.42 } } = scenery;
   const drifting = scenery.pool?.drifting ?? 0.1;
   const taken: { x: number; y: number; half: number; deep: number }[] = [];

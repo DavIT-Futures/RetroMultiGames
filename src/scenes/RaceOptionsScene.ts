@@ -3,10 +3,11 @@ import { t, type Words } from '../language';
 import { loadSeason, newSeason, startSeason } from '../race/championship';
 import { addPanel } from '../race/hud';
 import { AI_LEVELS, DIFFICULTIES, loadOptions, saveOptions, type RaceOptions } from '../race/options';
+import { canLockScreen, fitScreen, lockScreen } from '../screen';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
 
-const ROW = { width: 980, height: 160, gap: 24 };
+const ROW = { width: 900, height: 136, gap: 20 };
 
 interface Option {
   key: keyof RaceOptions;
@@ -30,6 +31,11 @@ const OPTIONS: Option[] = [
   { key: 'brakeArrows', label: { en: 'Red brake arrows', pl: 'Czerwone strzałki' }, values: SWITCH },
   { key: 'map', label: { en: 'Track map', pl: 'Mapa trasy' }, values: SWITCH },
   { key: 'units', label: { en: 'Speed', pl: 'Prędkość' }, values: { kmh: { en: 'km/h', pl: 'km/h' }, mph: { en: 'mph', pl: 'mph' } } },
+  {
+    key: 'screen',
+    label: { en: 'Screen', pl: 'Ekran' },
+    values: { auto: { en: 'Auto', pl: 'Auto' }, wide: { en: 'Landscape', pl: 'Poziomo' }, tall: { en: 'Portrait', pl: 'Pionowo' } },
+  },
 ];
 
 /** Opcje wyścigów. Dotknięcie wiersza przełącza go na następną wartość. */
@@ -39,8 +45,9 @@ export class RaceOptionsScene extends Phaser.Scene {
   }
 
   create(): void {
+    const isWide = fitScreen(this, true);
     const { width, height } = this.scale;
-    const top = 60 + (height - 1920) * 0.2;
+    const top = isWide ? 40 : 60 + (height - 1920) * 0.2;
     addPanel(this);
     this.add
       .text(width / 2, top, t({ en: 'Options', pl: 'Opcje' }), { fontFamily: TITLE_FONT, fontSize: 80, color: COLORS.title })
@@ -48,16 +55,21 @@ export class RaceOptionsScene extends Phaser.Scene {
       .setShadow(5, 5, COLORS.titleShadow, 0);
 
     const options = loadOptions();
-    const first = top + 220 + ROW.height / 2;
-    OPTIONS.forEach(({ key, label, values }, i) => {
+    const rows = OPTIONS.filter(({ key }) => key !== 'screen' || canLockScreen());
+    const columns = isWide ? 2 : 1;
+    const inColumn = Math.ceil(rows.length / columns);
+    const first = top + (isWide ? 130 : 200) + ROW.height / 2;
+    rows.forEach(({ key, label, values }, i) => {
       const names = Object.keys(values);
-      this.addRow(first + i * (ROW.height + ROW.gap), t(label), t(values[options[key]] ?? values[names[0]!]!), () => {
+      const x = width / 2 + (Math.floor(i / inColumn) - (columns - 1) / 2) * (ROW.width + ROW.gap);
+      this.addRow(x, first + (i % inColumn) * (ROW.height + ROW.gap), t(label), t(values[options[key]] ?? values[names[0]!]!), () => {
         const next = names[(names.indexOf(options[key]) + 1) % names.length]!;
         saveOptions({ [key]: next });
+        if (key === 'screen') lockScreen(loadOptions().screen);
         this.scene.restart();
       });
     });
-    const last = first + OPTIONS.length * (ROW.height + ROW.gap);
+    const last = first + inColumn * (ROW.height + ROW.gap);
     this.add
       .text(width / 2, last - ROW.height / 2 + 4, t({ en: 'A championship keeps the AI level it began with', pl: 'Trwające mistrzostwa zachowują swój poziom AI' }), {
         fontFamily: TEXT_FONT,
@@ -65,7 +77,7 @@ export class RaceOptionsScene extends Phaser.Scene {
         color: COLORS.accent,
       })
       .setOrigin(0.5, 0);
-    if (loadSeason().round) this.addRestart(last + 110);
+    if (loadSeason().round) this.addRestart(last + 76);
 
     addButton(this, { x: width / 2, y: height - 110, width: 460, label: t({ en: 'Back', pl: 'Wróć' }), onPress: () => this.scene.start('raceMode') });
     onResize(this, () => this.scene.restart());
@@ -83,8 +95,8 @@ export class RaceOptionsScene extends Phaser.Scene {
     });
   }
 
-  private addRow(y: number, label: string, value: string, onPress: () => void): void {
-    const button = addButton(this, { x: this.scale.width / 2, y, width: ROW.width, height: ROW.height, label: '', onPress });
+  private addRow(x: number, y: number, label: string, value: string, onPress: () => void): void {
+    const button = addButton(this, { x, y, width: ROW.width, height: ROW.height, label: '', onPress });
     const style = { fontFamily: TEXT_FONT, fontSize: 68 };
     button.add([
       this.add.text(-ROW.width / 2 + 44, 0, label, { ...style, color: COLORS.text }).setOrigin(0, 0.5),

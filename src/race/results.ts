@@ -1,6 +1,7 @@
 import { t } from '../language';
 import { MODELS, type CarModel } from './garage';
 import type { Track } from './tracks';
+import type { Weather } from './weather';
 
 const KEY = 'retromultigames.race';
 const CAR_KEY = 'retromultigames.raceCar';
@@ -41,18 +42,26 @@ export interface TrackResult {
 
 interface SavedResult extends TrackResult {
   layout?: number;
+  /** Najlepsze czasy w nocy, w deszczu i w burzy. Czas w zwykłych warunkach jest w `best`. */
+  bests?: Partial<Record<Weather, number>>;
 }
 
-export function loadResult(id: Track['id']): TrackResult {
-  const { wins = 0, best = null, layout } = loadAll()[id] ?? {};
-  return { wins, best: layout === layoutOf(id) ? best : null };
+/** Wygrane liczą się razem, a rekord czasu jest osobny dla każdych warunków. */
+export function loadResult(id: Track['id'], weather: Weather = 'clear'): TrackResult {
+  const { wins = 0, best = null, bests, layout } = loadAll()[id] ?? {};
+  if (layout !== layoutOf(id)) return { wins, best: null };
+  return { wins, best: weather === 'clear' ? best : (bests?.[weather] ?? null) };
 }
 
 /** Zapisuje ukończony wyścig i mówi, czy padł rekord trasy. */
-export function saveFinish(id: Track['id'], time: number, won: boolean): boolean {
-  const { wins, best } = loadResult(id);
+export function saveFinish({ id, weather = 'clear' }: Track, time: number, won: boolean): boolean {
+  const { wins, best } = loadResult(id, weather);
   const newRecord = best === null || time < best;
-  const result: SavedResult = { wins: wins + (won ? 1 : 0), best: newRecord ? time : best, layout: layoutOf(id) };
+  const saved = loadAll()[id];
+  const bests = saved?.layout === layoutOf(id) ? saved.bests : undefined;
+  const result: SavedResult = { wins: wins + (won ? 1 : 0), best: loadResult(id).best, layout: layoutOf(id), bests };
+  if (newRecord && weather === 'clear') result.best = time;
+  else if (newRecord) result.bests = { ...bests, [weather]: time };
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...loadAll(), [id]: result }));
   } catch (error) {

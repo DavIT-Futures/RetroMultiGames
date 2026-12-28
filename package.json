@@ -1,7 +1,7 @@
 {
   "name": "retromultigames",
   "private": true,
-  "version": "1.23.0",
+  "version": "1.24.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -15,6 +15,7 @@
   "dependencies": {
     "@capacitor/android": "^9.2.1",
     "@capacitor/core": "^9.2.1",
+    "@capacitor/screen-orientation": "^9.0.3",
     "@capawesome/capacitor-live-update": "^9.1.0",
     "@fontsource/press-start-2p": "^6.0.0",
     "@fontsource/vt323": "^6.0.0",
@@ -25,5 +26,5 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
   },
-  "nativeVersion": 1
+  "nativeVersion": 2
 }

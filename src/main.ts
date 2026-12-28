@@ -16,11 +16,14 @@ import { SnakeScene } from './scenes/SnakeScene';
 import { TicTacToeScene } from './scenes/TicTacToeScene';
 import { TitleScene } from './scenes/TitleScene';
 import { TrackScene } from './scenes/TrackScene';
+import { loadOptions } from './race/options';
+import { lockScreen } from './screen';
 import { TEXT_FONT, TITLE_FONT } from './theme';
 import { watchForUpdates } from './updates';
 
 function start(): void {
   markPage();
+  lockScreen(loadOptions().screen);
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game',

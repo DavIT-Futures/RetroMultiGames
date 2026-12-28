@@ -59,10 +59,14 @@ export interface Scenery {
   dust: number;
   /** Ciemna trasa: auta świecą reflektorami. */
   night?: boolean;
+  /** Na co dzień jest tu tylko półmrok, więc noc i burza jeszcze go przyciemniają. */
+  isDim?: boolean;
   /** Szeroka droga podzielona na pasy ruchu. */
   lanes?: boolean;
   /** Mokra, lśniąca droga, na którą pada deszcz. W burzy jeszcze się błyska. */
   rain?: 'shower' | 'storm';
+  /** Droga zmokła tylko w tym wyścigu, więc ma ciemniejsze barwy niż na co dzień. */
+  isSoaked?: boolean;
 }
 
 /** Szum, który powtarza się co podany okres, żeby kafelek nie miał szwów. */
@@ -136,7 +140,7 @@ const PINE = ramp(0x081c18, 0x1c4c30, 0x3c8048, 0x94c070);
 const GRAY_STONE = ramp(0x24242c, 0x5c5c68, 0x9c9ca4, 0xecece8);
 const RED_ROCK = ramp(0x3c1810, 0x8a4428, 0xc87c4c, 0xf8c090);
 const YELLOW_ROCK = ramp(0x4a2018, 0xa05830, 0xe09858, 0xffd8a0);
-const LAVA = ramp(0x8c1404, 0xe84408, 0xff9c1c, 0xfff48c);
+export const LAVA = ramp(0x8c1404, 0xe84408, 0xff9c1c, 0xfff48c);
 const PLANKS = ramp(0x34180c, 0x6c3c1c, 0xa86c3c, 0xe0a870);
 const THATCH = ramp(0x4c3010, 0x9c7028, 0xd8ac50, 0xf8e09c);
 const SLATE = ramp(0x1c2034, 0x3c4860, 0x6c7c94, 0xb0c0d0);
@@ -378,6 +382,7 @@ export const SCENERY: Record<Theme, Scenery> = {
     relief: 1.6,
     dust: 0x8c7468,
     night: true,
+    isDim: true,
   },
   swamp: {
     ground: ramp(0x101c14, 0x243820, 0x445c2c, 0x748444, 0xb8bc78),
@@ -435,6 +440,7 @@ export const SCENERY: Record<Theme, Scenery> = {
     relief: 1.5,
     dust: 0xc4c4d0,
     night: true,
+    isDim: true,
   },
   mars: {
     ground: RED_DUST,
@@ -586,8 +592,8 @@ export function bakeTexture(texture: Texture): Float32Array {
 }
 
 /** Maluje po kilka odmian każdej ozdoby, żeby las nie wyglądał jak z pieczątki. */
-export function growProps({ landmarks, grove, props, pool }: Scenery): { landmarks: Prop[]; grove: Prop[]; open: Prop[]; floating: Prop[] } {
-  resetProps();
+export function growProps({ landmarks, grove, props, pool }: Scenery, isLit = false): { landmarks: Prop[]; grove: Prop[]; open: Prop[]; floating: Prop[] } {
+  resetProps(isLit);
   const vary = (list: (() => Prop)[], count: number) => list.flatMap((draw) => Array.from({ length: count }, draw));
   return { landmarks: vary(landmarks, 1), grove: vary(grove.props, 3), open: vary(props, 2), floating: vary(pool?.floating ?? [], 5) };
 }

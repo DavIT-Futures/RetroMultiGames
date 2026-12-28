@@ -9,6 +9,7 @@ import { loadResult } from '../race/results';
 import { TRACKS } from '../race/tracks';
 import { loadRecord } from '../records';
 import { loadScore, type LevelGame } from '../scores';
+import { fitScreen } from '../screen';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { paintPoster, POSTER_WIDTH, type PosterName } from '../title/posters';
 import { addButton, onResize } from '../ui';
@@ -95,6 +96,7 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create(): void {
+    fitScreen(this, false);
     this.cards = [];
     this.dots = [];
     this.arrows = [];

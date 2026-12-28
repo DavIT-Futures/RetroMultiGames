@@ -59,9 +59,17 @@ export const next = () => random(++seed, 4711);
 export const between = (from: number, to: number) => from + next() * (to - from);
 export const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)]!;
 
+let isLit = false;
+/** Czy malowane są ozdoby na noc, z zapalonymi oknami. */
+export const areWindowsLit = (): boolean => isLit;
+
+/** Barwy lamp i okien. Noc ich nie przyciemnia, więc muszą trafiać na obrazek bez mieszania. */
+export const LIT = [0xffe08a, 0xffd060, 0xfff0b8, 0x9ae8ff].map(toRgb);
+
 /** Zaczyna losowanie od nowa, żeby każda trasa wyglądała zawsze tak samo. */
-export function resetProps(): void {
+export function resetProps(lit = false): void {
   seed = 0;
+  isLit = lit;
 }
 
 /** Drzewo liściaste: korona z wielu kęp, każda oświetlona osobno, a między nimi prześwity cienia. */
@@ -344,7 +352,7 @@ export function house({ walls, roof, trim = WHITE, snowy, lit, barn, ...size }: 
     }
     const pane = (x: number, y: number, pw: number, ph: number) => {
       body.fill(cx + x - 2, y - 2, pw + 4, ph + 4, trim[15]!);
-      for (let j = 0; j < ph; j++) for (let i = 0; i < pw; i++) body.set(cx + x + i, y + j, lit ? toRgb(j < ph / 3 ? 0xfff0a8 : 0xffc860) : shade(BLUE, 0.2 + (i - j + ph) * 0.045, i, j));
+      for (let j = 0; j < ph; j++) for (let i = 0; i < pw; i++) body.set(cx + x + i, y + j, lit || isLit ? LIT[j < ph / 3 ? 2 : 1]! : shade(BLUE, 0.2 + (i - j + ph) * 0.045, i, j));
       body.fill(cx + x + (pw >> 1), y, 1, ph, trim[13]!);
       body.fill(cx + x, y + (ph >> 1), pw, 1, trim[13]!);
     };
@@ -511,6 +519,20 @@ export function lamp(): Prop {
   for (let y = 8; y < 37; y++) for (let x = 0; x < 2; x++) picture.set(19 + x, y, shade(STEEL, 0.6 - x * 0.35, x, y));
   drawBalls(picture, [{ x: 20, y: 7, rx: 4, ry: 3.6, colors: ramp(0xffa030, 0xffe08a, 0xffffff) }], 0, 0);
   return { picture, baseX: 20, baseY: 36 };
+}
+
+/** Wysoka latarnia przy drodze, z oprawą na wysięgniku. `side` mówi, w którą stronę ekranu ona sięga. */
+export function streetLamp(side: 1 | -1): Prop {
+  const [w, h, x] = [52, 84, 25];
+  const picture = new Picture(w, h);
+  castShadow(picture, x + 9, 78, 10, 3);
+  const body = new Picture(w, h);
+  for (let y = 10; y < 79; y++) for (let i = 0; i < 3; i++) body.set(x + i, y, shade(STEEL, 0.72 - i * 0.2 - (y > 74 ? 0.2 : 0), i, y));
+  for (let i = 0; i < 17; i++) for (let j = 0; j < 3; j++) body.set(x + 1 + side * i, 10 - Math.round(Math.sin(i / 8) * 3) + j, shade(STEEL, 0.8 - j * 0.25, i + 20, j));
+  for (let i = 0; i < 12; i++) for (let j = 0; j < 5; j++) body.set(x + 1 + side * (12 + i), 7 + j, j > 1 ? LIT[2]! : shade(STEEL, 0.6 - j * 0.2, i, j));
+  body.finish(INK, { x: 0, y: 0, alpha: 0 });
+  picture.paste(body, 0, 0);
+  return { picture, baseX: x + 1, baseY: 78 };
 }
 
 /** Beczka siana zwinięta w rulon, z widocznymi słojami. */

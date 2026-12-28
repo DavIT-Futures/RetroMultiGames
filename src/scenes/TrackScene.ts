@@ -9,15 +9,19 @@ import { formatTime, isUnlocked, loadResult } from '../race/results';
 import { SCENERY } from '../race/scenery';
 import { TERRAINS, tracksIn, type Terrain } from '../race/terrains';
 import type { Track } from '../race/tracks';
+import { WEATHER_NAMES, WEATHERS, type Weather } from '../race/weather';
 import { PIXEL } from '../pixels';
+import { fitScreen } from '../screen';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
 
 const ROW_WIDTH = 996;
 const GAP = 12;
-/** Zakładki terenów stoją w dwóch rzędach. */
-const TABS_IN_ROW = 5;
-const TAB_HEIGHT = 112;
+/** Układ ekranu: w pionie wszystko stoi jedno pod drugim, a w poziomie wybór jest z lewej, a trasy z prawej. */
+const TALL = { tabsInRow: 5, tab: 108, weathersInRow: 4, weather: 84, menu: ROW_WIDTH };
+const WIDE = { tabsInRow: 3, tab: 96, weathersInRow: 2, weather: 84, menu: 660 };
+/** Odcień kafelków tras w wybranych warunkach. */
+const TINTS: Record<Weather, number> = { clear: 0xffffff, night: 0x6070b4, rain: 0xa8bcd4, storm: 0x6a7ca4 };
 /** Trasy stoją w dwóch kolumnach, od lewej do prawej coraz trudniejsze. */
 const CARDS_IN_ROW = 2;
 const CARD_ROWS = 5;
@@ -34,67 +38,80 @@ export class TrackScene extends Phaser.Scene {
   }
 
   create(): void {
+    const isWide = fitScreen(this, true);
     const { width, height } = this.scale;
-    const top = 50 + (height - 1920) * 0.2;
+    const layout = isWide ? WIDE : TALL;
+    const { weather, difficulty } = loadOptions();
+    const top = isWide ? 30 : 40 + (height - 1920) * 0.2;
+    const left = isWide ? 40 : (width - ROW_WIDTH) / 2;
+    const middle = left + layout.menu / 2;
     addPanel(this);
     this.add
-      .text(width / 2, top, t(GAME_NAMES.race), { fontFamily: TITLE_FONT, fontSize: 80, color: COLORS.title })
+      .text(middle, top, t(GAME_NAMES.race), { fontFamily: TITLE_FONT, fontSize: 72, color: COLORS.title })
       .setOrigin(0.5, 0)
       .setShadow(5, 5, COLORS.titleShadow, 0);
     const unlocked = MODELS.filter(isUnlocked).length;
-    this.add
-      .text(width / 2, top + 100, t({
-        en: `Win tracks to get cars. You have ${unlocked} of ${MODELS.length}`,
-        pl: `Wygrywaj trasy i auta. Masz ${unlocked} z ${MODELS.length} aut`,
-      }), {
-        fontFamily: TEXT_FONT,
-        fontSize: 52,
-        color: COLORS.accent,
-      })
-      .setOrigin(0.5, 0);
+    const advice = t({ en: 'Win tracks to get cars.', pl: 'Wygrywaj trasy i auta.' });
+    const count = t({ en: `You have ${unlocked} of ${MODELS.length}`, pl: `Masz ${unlocked} z ${MODELS.length} aut` });
+    this.add.text(middle, top + 88, isWide ? count : `${advice} ${count}`, { fontFamily: TEXT_FONT, fontSize: 50, color: COLORS.accent }).setOrigin(0.5, 0);
 
-    const left = (width - ROW_WIDTH) / 2;
-    const tabsTop = top + 180;
-    TERRAINS.forEach((terrain, i) => {
-      const row = Math.floor(i / TABS_IN_ROW);
-      const inRow = Math.min(TABS_IN_ROW, TERRAINS.length - row * TABS_IN_ROW);
-      const tabWidth = (ROW_WIDTH + GAP) / inRow - GAP;
-      this.addTab(terrain, left + (i % TABS_IN_ROW) * (tabWidth + GAP) + tabWidth / 2, tabsTop + row * (TAB_HEIGHT + GAP) + TAB_HEIGHT / 2, tabWidth);
-    });
+    /** Rozkłada przyciski w równych rzędach i oddaje dolny brzeg ostatniego. */
+    const spread = <T>(items: readonly T[], from: number, inRow: number, rowHeight: number, add: (item: T, x: number, y: number, width: number) => void): number => {
+      items.forEach((item, i) => {
+        const row = Math.floor(i / inRow);
+        const itemWidth = (layout.menu + GAP) / Math.min(inRow, items.length - row * inRow) - GAP;
+        add(item, left + (i % inRow) * (itemWidth + GAP) + itemWidth / 2, from + row * (rowHeight + GAP) + rowHeight / 2, itemWidth);
+      });
+      return from + Math.ceil(items.length / inRow) * (rowHeight + GAP);
+    };
+    const tabsEnd = spread(TERRAINS, top + (isWide ? 150 : 158), layout.tabsInRow, layout.tab, (terrain, x, y, tabWidth) => this.addTab(terrain, x, y, tabWidth, layout.tab));
+    const menuEnd = spread(WEATHERS, tabsEnd + (isWide ? 12 : 6), layout.weathersInRow, layout.weather, (id, x, y, buttonWidth) =>
+      addButton(this, {
+        x,
+        y,
+        width: buttonWidth,
+        height: layout.weather,
+        fontSize: 54,
+        label: t(WEATHER_NAMES[id]),
+        highlighted: id === weather,
+        onPress: () => {
+          saveOptions({ weather: id });
+          this.scene.restart();
+        },
+      }),
+    );
 
-    const from = tabsTop + 2 * (TAB_HEIGHT + GAP) + 12;
-    const rowHeight = Math.min(320, (height - 190 - from) / CARD_ROWS);
-    const cardWidth = (ROW_WIDTH + GAP) / CARDS_IN_ROW - GAP;
+    const from = isWide ? 30 : menuEnd + 8;
+    const cardsLeft = isWide ? left + layout.menu + 30 : left;
+    const cardsWidth = isWide ? width - cardsLeft - 40 : ROW_WIDTH;
+    const rowHeight = Math.min(320, (height - (isWide ? 18 : 184) - from) / CARD_ROWS);
+    const cardWidth = 2 * PIXEL * Math.floor(((cardsWidth + GAP) / CARDS_IN_ROW - GAP) / (2 * PIXEL));
     const cardHeight = 2 * PIXEL * Math.floor((rowHeight - GAP) / (2 * PIXEL));
     tracksIn(chosenTerrain).forEach((track, i) => {
       const [row, column] = [Math.floor(i / CARDS_IN_ROW), i % CARDS_IN_ROW];
-      this.addCard(track, left + column * (cardWidth + GAP) + cardWidth / 2, from + row * rowHeight + cardHeight / 2, cardWidth, cardHeight);
+      this.addCard(track, weather, cardsLeft + column * (cardWidth + GAP) + cardWidth / 2, from + row * rowHeight + cardHeight / 2, cardWidth, cardHeight);
     });
 
-    const y = height - 110;
-    addButton(this, { x: width / 2 - 313, y, width: 370, label: t({ en: 'Back', pl: 'Wróć' }), onPress: () => this.scene.start('raceMode') });
     // Dotknięcie przełącza poziom AI na następny.
-    const { difficulty } = loadOptions();
-    addButton(this, {
-      x: width / 2 + 191,
-      y,
-      width: 614,
-      label: `${t({ en: 'AI level', pl: 'Poziom AI' })}: ${t(AI_LEVELS[difficulty].name)}`,
-      onPress: () => {
-        saveOptions({ difficulty: DIFFICULTIES[(DIFFICULTIES.indexOf(difficulty) + 1) % DIFFICULTIES.length] });
-        this.scene.restart();
-      },
-    });
+    const back = () => this.scene.start('raceMode');
+    const nextLevel = () => {
+      saveOptions({ difficulty: DIFFICULTIES[(DIFFICULTIES.indexOf(difficulty) + 1) % DIFFICULTIES.length] });
+      this.scene.restart();
+    };
+    const level = t(AI_LEVELS[difficulty].name);
+    const y = height - (isWide ? 90 : 104);
+    addButton(this, isWide ? { x: middle - 215, y, width: 230, height: 112, label: t({ en: 'Back', pl: 'Wróć' }), onPress: back } : { x: middle - 313, y, width: 370, label: t({ en: 'Back', pl: 'Wróć' }), onPress: back });
+    addButton(this, isWide ? { x: middle + 121, y, width: 418, height: 112, label: `AI: ${level}`, onPress: nextLevel } : { x: middle + 191, y, width: 614, label: `${t({ en: 'AI level', pl: 'Poziom AI' })}: ${level}`, onPress: nextLevel });
     onResize(this, () => this.scene.restart());
   }
 
   /** Zakładka terenu z liczbą wygranych tras. Kolorowy pas u dołu ma barwę ziemi. */
-  private addTab(terrain: Terrain, x: number, y: number, width: number): void {
+  private addTab(terrain: Terrain, x: number, y: number, width: number, height: number): void {
     const isChosen = terrain === chosenTerrain;
     const tracks = tracksIn(terrain);
     const won = tracks.filter(({ id }) => loadResult(id).wins > 0).length;
     const [r, g, b] = SCENERY[terrain.themes[0]!].ground[12]!;
-    const [w, h] = [width, TAB_HEIGHT];
+    const [w, h] = [width, height];
     const frame = this.add
       .graphics()
       .fillStyle(isChosen ? COLORS.stripes[4]! : COLORS.buttonBorder)
@@ -118,8 +135,8 @@ export class TrackScene extends Phaser.Scene {
     });
   }
 
-  private addCard(track: Track, x: number, y: number, width: number, height: number): void {
-    const { wins, best } = loadResult(track.id);
+  private addCard(track: Track, weather: Weather, x: number, y: number, width: number, height: number): void {
+    const { wins, best } = loadResult(track.id, weather);
     const [left, right, top, bottom] = [-width / 2, width / 2, -height / 2, height / 2];
     const strip = bottom - 36;
     const details = left + width * DETAILS;
@@ -129,7 +146,7 @@ export class TrackScene extends Phaser.Scene {
     // Poziom trudności: im więcej pełnych kratek, tym trudniej.
     for (const level of LEVELS) box.fillStyle(level <= track.level ? color : COLORS.boardLine).fillRect(details + 14 + (level - 1) * 36, top + 58, 28, 18);
     const card = this.add.container(x, y, [
-      this.add.image(0, 0, cardImage(this, track, width, height)).setScale(PIXEL),
+      this.add.image(0, 0, cardImage(this, track, width, height)).setScale(PIXEL).setTint(TINTS[weather]),
       box,
       this.add.text(left + 14, strip, t(track.name), { fontFamily: TEXT_FONT, fontSize: 48, color: COLORS.title }).setOrigin(0, 0.5),
       this.add.text(details + 14, top + 32, t(name), { fontFamily: TEXT_FONT, fontSize: 44, color: colorText }).setOrigin(0, 0.5),

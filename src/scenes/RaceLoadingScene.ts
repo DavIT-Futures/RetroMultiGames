@@ -7,6 +7,8 @@ import { MODELS } from '../race/garage';
 import { paintGround } from '../race/ground';
 import { addPanel, paintBeam, paintFlame, paintPuffs, paintRain } from '../race/hud';
 import { buildCourse, TRACKS, type Track } from '../race/tracks';
+import { trackToRace } from '../race/weather';
+import { fitScreen } from '../screen';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 
 const BAR_WIDTH = 800;
@@ -31,8 +33,9 @@ export class RaceLoadingScene extends Phaser.Scene {
   }
 
   create(): void {
+    fitScreen(this, true);
     const { width, height } = this.scale;
-    const track = TRACKS.find(({ id }) => id === this.trackId)!;
+    const track = trackToRace(this.trackId, this.isCup);
     const name = t(track.name);
     // Długa nazwa jest mniejsza, żeby mieściła się na ekranie.
     const fontSize = Math.min(96, Math.floor(1000 / name.length / 8) * 8);

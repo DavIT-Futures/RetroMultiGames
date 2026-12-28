@@ -4,7 +4,7 @@ import { PIXEL } from '../pixels';
 import { carFrame, carImage, carPose, directionFrame, paintPortrait, portraitImage, SHADOW_IMAGE } from '../race/carArt';
 import { chosenCar, finishRound, isAvailable, POINTS, rivalsFor } from '../race/championship';
 import { MODELS, type CarModel } from '../race/garage';
-import { GROUND_IMAGE, isGroundReady } from '../race/ground';
+import { GROUND_IMAGE, groundKey, isGroundReady } from '../race/ground';
 import { BEAM_IMAGE, DROP_FRAMES, DROP_IMAGE, FLAME_FRAMES, FLAME_IMAGE, PUFF_FRAMES, PUFF_IMAGE, RAIN_IMAGE, roundButton } from '../race/hud';
 import { loadOptions, VOLUMES, type RaceOptions } from '../race/options';
 import { formatTime, loadResult, saveFinish } from '../race/results';
@@ -21,9 +21,10 @@ import {
   type Race,
 } from '../race/rules';
 import { RaceSound } from '../race/sound';
-import { SCENERY } from '../race/scenery';
-import { heightAt, isOffRoad, obstacleNames, sampleAt, SURFACES, TRACKS, type Track } from '../race/tracks';
+import { heightAt, isOffRoad, obstacleNames, sampleAt, SURFACES, type Track } from '../race/tracks';
 import { DETAIL, imageSize, screenY, VIEW, viewHeight } from '../race/view';
+import { lookOf, trackToRace, WEATHER_NAMES } from '../race/weather';
+import { fitScreen } from '../screen';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
 
@@ -118,7 +119,8 @@ interface Puff {
 /** Nawierzchnia i przeszkody trasy, na przykład „Asfalt. 3 okrążenia”. */
 function describe(track: Track): string {
   const name = t(SURFACES[track.surface].name);
-  const road = `${name[0]!.toUpperCase()}${name.slice(1)}. ${t({ en: `${LAPS} laps`, pl: `${LAPS} okrążenia` })}`;
+  const weather = track.weather ? `${t(WEATHER_NAMES[track.weather])}. ` : '';
+  const road = `${weather}${name[0]!.toUpperCase()}${name.slice(1)}. ${t({ en: `${LAPS} laps`, pl: `${LAPS} okrążenia` })}`;
   const obstacles = obstacleNames(track);
   return obstacles ? `${road}\n${t({ en: 'Watch out for', pl: 'Uwaga na' })}: ${obstacles}` : road;
 }
@@ -191,8 +193,8 @@ export class RaceScene extends Phaser.Scene {
       this.round = data as Round;
       return;
     }
-    const track = TRACKS.find(({ id }) => id === data.trackId) ?? TRACKS[0]!;
     const isCup = data.isCup ?? false;
+    const track = trackToRace(data.trackId, isCup);
     const model = chosenCar(isCup);
     this.round = {
       race: newRace(track, model, rivalsFor(track, model, isCup)),
@@ -204,14 +206,15 @@ export class RaceScene extends Phaser.Scene {
       isCup,
       isFanfareDue: false,
     };
-    if (skiddedTrack !== track.id && this.textures.exists(SKIDS)) this.textures.remove(SKIDS);
-    skiddedTrack = track.id;
+    if (skiddedTrack !== groundKey(track) && this.textures.exists(SKIDS)) this.textures.remove(SKIDS);
+    skiddedTrack = groundKey(track);
     this.isFresh = true;
   }
 
   create(): void {
+    fitScreen(this, true);
     const { cars, course } = this.round.race;
-    if (!isGroundReady(this, course.track.id) || cars.some(({ model }) => !this.textures.exists(carImage(model)))) {
+    if (!isGroundReady(this, course.track) || cars.some(({ model }) => !this.textures.exists(carImage(model)))) {
       this.isLoading = true;
       this.scene.start('raceLoading', { trackId: course.track.id, isCup: this.round.isCup });
       return;
@@ -265,7 +268,7 @@ export class RaceScene extends Phaser.Scene {
         const won = round.position === 1;
         // Nagrodą jest auto, ale tylko za pierwszą wygraną na trasie.
         round.prize = (won && MODELS.find((model) => model.prize === id && !isAvailable(model, round.isCup))) || null;
-        round.newRecord = saveFinish(id, race.time, won);
+        round.newRecord = saveFinish(race.course.track, race.time, won);
         if (round.isCup) finishRound(finishOrder(race));
         round.isFanfareDue = true;
         this.show('finished');
@@ -287,7 +290,7 @@ export class RaceScene extends Phaser.Scene {
     const volume = VOLUMES[this.options.sound];
     if (!volume || phase === 'ready' || phase === 'paused') return;
     // Pod wynikami auta jadą dalej, ale ciszej.
-    const sounds = RaceSound.create(this, race.cars, phase === 'finished' ? volume * 0.45 : volume, !!SCENERY[race.course.track.theme].rain);
+    const sounds = RaceSound.create(this, race.cars, phase === 'finished' ? volume * 0.45 : volume, !!lookOf(race.course.track).rain);
     this.sounds = sounds;
     if (phase === 'finished' && isFanfareDue) sounds?.finish(position === 1);
     this.round.isFanfareDue = false;
@@ -351,7 +354,7 @@ export class RaceScene extends Phaser.Scene {
   private addWorld(): void {
     const { race } = this.round;
     const { track } = race.course;
-    const { night } = SCENERY[track.theme];
+    const { night, rain } = lookOf(track);
     // Ślady opon są na osobnym obrazku, który przetrwa pauzę i obrót telefonu.
     this.skids = this.textures.exists(SKIDS)
       ? (this.textures.get(SKIDS) as Phaser.Textures.DynamicTexture)
@@ -368,7 +371,7 @@ export class RaceScene extends Phaser.Scene {
     this.cars = race.cars.map(({ model }) => picture(carImage(model)));
     this.flames = race.cars.flatMap(() => [-3.2, 3.2].map(() => picture(FLAME_IMAGE).setOrigin(1, 0.5).setBlendMode(Phaser.BlendModes.ADD).setVisible(false)));
     this.puffs = Array.from({ length: PUFFS }, () => ({ image: picture(PUFF_IMAGE).setVisible(false), age: 1, driftX: 0, driftY: 0 }));
-    this.drops = SCENERY[track.theme].rain ? Array.from({ length: DROPS }, (_, i) => ({ image: picture(DROP_IMAGE).setVisible(false), age: i / DROPS })) : [];
+    this.drops = rain ? Array.from({ length: DROPS }, (_, i) => ({ image: picture(DROP_IMAGE).setVisible(false), age: i / DROPS })) : [];
     // Strzałka nad autem gracza.
     this.marker = this.add
       .graphics()
@@ -394,7 +397,7 @@ export class RaceScene extends Phaser.Scene {
   /** Deszcz pada nad całym ekranem, ale pod licznikami i przyciskami. */
   private addRain(): void {
     const { width, height } = this.scale;
-    const { rain } = SCENERY[this.round.race.course.track.theme];
+    const { rain } = lookOf(this.round.race.course.track);
     this.rain = [];
     this.flash = undefined;
     if (!rain) return;
@@ -632,7 +635,7 @@ export class RaceScene extends Phaser.Scene {
       this.add.text(x, top + 195, `${t({ en: `+${points} points`, pl: `+${points} pkt` })}  ${time}`, style).setOrigin(0.5);
       return;
     }
-    const best = loadResult(race.course.track.id).best ?? race.time;
+    const best = loadResult(race.course.track.id, race.course.track.weather).best ?? race.time;
     this.add.text(x, top + 195, `${time}  ${newRecord ? t({ en: 'New record!', pl: 'Nowy rekord!' }) : `${t(COMMON.record)} ${formatTime(best)}`}`, style).setOrigin(0.5);
   }
 
@@ -789,8 +792,8 @@ export class RaceScene extends Phaser.Scene {
   private movePuffs(seconds: number): void {
     const { race, phase } = this.round;
     if (phase !== 'racing' && phase !== 'finished') return;
-    const { dust } = SCENERY[race.course.track.theme];
-    const isWet = race.course.track.surface === 'wet';
+    const { dust, rain } = lookOf(race.course.track);
+    const isWet = !!rain;
     race.cars.forEach((car, i) => {
       const isOff = isOffRoad(race.course, car.place);
       const speed = Math.hypot(car.vx, car.vy);
@@ -839,9 +842,12 @@ export class RaceScene extends Phaser.Scene {
     const height = this.scale.height / UNIT;
     const keepInside = (value: number, size: number, limit: number) =>
       size >= limit ? (limit - size) / 2 : Phaser.Math.Clamp(value - size / 2, 0, limit - size);
-    const left = keepInside(player.x + player.vx * 0.32, width, course.track.width);
+    // Na poziomym ekranie po bokach widać więcej, a w pionie mniej, więc widok inaczej wyprzedza auto.
+    const isWide = width > height;
+    const lead = Phaser.Math.Clamp(player.vy * VIEW * 0.5 + 12, -height * 0.28, height * 0.28);
+    const left = keepInside(player.x + player.vx * (isWide ? 0.5 : 0.32), width, course.track.width);
     const top = keepInside(
-      screenY(player.y, 0) + player.vy * VIEW * 0.5 + 12,
+      screenY(player.y, 0) + lead,
       height,
       viewHeight(course.track.height),
     );
