@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
+import { synthesizeNitro, synthesizeSplash } from './effects';
 import type { CarModel } from './garage';
 import type { Car } from './rules';
-import { synthesizeTurbo } from './turboSound';
 
 /** Dźwięki wyścigu. Wszystkie powstają w kodzie, więc gra nie wczytuje żadnych nagrań. */
 
@@ -32,7 +32,7 @@ interface Hiss {
 }
 
 /** Nagrania powstają raz na całą grę. */
-let samples: { engine: AudioBuffer; noise: AudioBuffer; turbo: AudioBuffer } | null = null;
+let samples: { engine: AudioBuffer; noise: AudioBuffer; nitro: AudioBuffer; splashes: AudioBuffer[] } | null = null;
 
 export class RaceSound {
   private readonly context: AudioContext;
@@ -53,7 +53,7 @@ export class RaceSound {
     this.context = context;
     // Przeglądarka usypia dźwięk do pierwszego dotknięcia, a tu gracz już czegoś dotknął.
     if (context.state === 'suspended') void context.resume();
-    samples ??= { engine: recordEngine(context), noise: recordNoise(context), turbo: recordTurbo(context) };
+    samples ??= { engine: recordEngine(context), noise: recordNoise(context), nitro: record(context, synthesizeNitro), splashes: [1, 2, 3].map(() => record(context, synthesizeSplash)) };
     this.output = context.createGain();
     this.output.gain.setValueAtTime(0, context.currentTime);
     this.output.gain.setTargetAtTime(volume, context.currentTime, 0.05);
@@ -85,7 +85,7 @@ export class RaceSound {
     const change = Math.hypot(player.vx - last.vx, player.vy - last.vy) - 950 * seconds;
     if (change > HIT) this.thump(Math.min(1, change / 90), true);
     else if (last.flying && !player.flying) this.thump(0.45, false);
-    if (player.boost > last.boost && last.boost <= 0) this.turbo();
+    if (player.boost > last.boost && last.boost <= 0) this.play(samples!.nitro, 0.85);
     if (player.stain === 'puddle' && !last.wet) this.splash(speed);
     this.last = { vx: player.vx, vy: player.vy, flying: player.flying, boost: player.boost, wet: !!player.stain };
   }
@@ -190,16 +190,15 @@ export class RaceSound {
     source.stop(now + time * 8);
   }
 
-  /** Plusk w kałuży: najpierw jasny bryzg, a po nim cichszy szum spadających kropel. */
+  /** Chlupnięcie w kałuży: za każdym razem trochę inne, a im szybciej jedzie auto, tym głośniejsze. */
   private splash(speed: number): void {
-    const strength = Math.min(1, speed / 160);
-    this.burst(3200, 0.5 * strength, 0.09);
-    this.burst(900, 0.4 * strength, 0.16);
+    const { splashes } = samples!;
+    this.play(splashes[Math.floor(Math.random() * splashes.length)]!, 0.45 + 0.5 * Math.min(1, speed / 160), 0.88 + Math.random() * 0.24);
   }
 
-  private turbo(): void {
-    const source = new AudioBufferSourceNode(this.context, { buffer: samples!.turbo });
-    source.connect(new GainNode(this.context, { gain: 0.62 })).connect(this.output);
+  private play(buffer: AudioBuffer, volume: number, playbackRate = 1): void {
+    const source = new AudioBufferSourceNode(this.context, { buffer, playbackRate });
+    source.connect(new GainNode(this.context, { gain: volume })).connect(this.output);
     source.start();
   }
 }
@@ -236,8 +235,8 @@ function recordNoise(context: AudioContext): AudioBuffer {
   return buffer;
 }
 
-function recordTurbo(context: AudioContext): AudioBuffer {
-  const wave = synthesizeTurbo(context.sampleRate);
+function record(context: AudioContext, synthesize: typeof synthesizeNitro): AudioBuffer {
+  const wave = synthesize(context.sampleRate);
   const buffer = context.createBuffer(1, wave.length, context.sampleRate);
   buffer.copyToChannel(wave, 0);
   return buffer;

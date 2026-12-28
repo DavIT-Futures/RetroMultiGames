@@ -1315,6 +1315,8 @@ const RAMP_RADIUS = 75;
 const MIN_BEND = 0.24;
 /** Połowa długości i szerokości pola turbo. */
 export const TURBO = { length: 17, width: 12 };
+/** Połowa długości strzałki przy przecięciu. */
+export const ARROW = 16;
 /** Tak daleko od środka przecięcia sięga druga droga razem z poboczem. */
 const CROSSING = 95;
 const SPACING = 4;
@@ -1341,6 +1343,8 @@ export interface Course {
   length: number;
   /** Miejsca, w których trasa przecina samą siebie. Każde przecięcie jest tu dwa razy, po razie dla każdej z dróg. */
   crossings: number[];
+  /** Środki strzałek, które przed każdym przecięciem i za nim pokazują kierunek jazdy. */
+  arrows: number[];
 }
 
 export function buildCourse(track: Track): Course {
@@ -1372,7 +1376,8 @@ export function buildCourse(track: Track): Course {
     const size = Math.hypot(bx - ax, by - ay);
     return { x, y, dx: (bx - ax) / size, dy: (by - ay) / size };
   });
-  return { track, samples, ramps: findRamps(samples), length, crossings: findCrossings(samples, length) };
+  const crossings = findCrossings(samples, length);
+  return { track, samples, ramps: findRamps(samples), length, crossings, arrows: placeArrows(crossings, samples, length, track) };
 }
 
 /** Szuka par odcinków, które się przecinają. */
@@ -1393,6 +1398,20 @@ function findCrossings(samples: Sample[], length: number): number[] {
     }
   }
   return crossings;
+}
+
+/**
+ * Strzałki stoją tuż za brzegiem drugiej drogi, a im ostrzej drogi się przecinają, tym dalej od środka przecięcia.
+ * Tam, gdzie leży pole turbo, kierunek i tak widać.
+ */
+function placeArrows(crossings: number[], samples: Sample[], length: number, { turbos, wider = 0 }: Track): number[] {
+  const at = (along: number) => samples[Math.round((along / length) * samples.length) % samples.length]!;
+  return crossings.flatMap((along, i) => {
+    const [a, b] = [at(along), at(crossings[i ^ 1]!)];
+    const sin = Math.max(0.5, Math.abs(a.dx * b.dy - a.dy * b.dx));
+    const away = (ROAD + wider) / sin + ARROW + 5;
+    return [(along - away + length) % length, (along + away) % length].filter((spot) => turbos.every((turbo) => Math.abs(turbo.at * length - spot) > TURBO.length + ARROW + 3));
+  });
 }
 
 /** Czy w tym miejscu okrążenia w poprzek biegnie druga droga. */

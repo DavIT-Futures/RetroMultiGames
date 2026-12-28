@@ -5,7 +5,7 @@ import { forgetOtherCars, paintCar, paintPortrait, paintShadow, portraitImage } 
 import { chosenCar, rivalsFor } from '../race/championship';
 import { MODELS } from '../race/garage';
 import { paintGround } from '../race/ground';
-import { addPanel, paintBeam, paintPuffs } from '../race/hud';
+import { addPanel, paintBeam, paintFlame, paintPuffs } from '../race/hud';
 import { buildCourse, TRACKS, type Track } from '../race/tracks';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 
@@ -69,6 +69,7 @@ export class RaceLoadingScene extends Phaser.Scene {
     paintShadow(this);
     paintPuffs(this);
     paintBeam(this);
+    paintFlame(this);
     const player = chosenCar(this.isCup);
     const models = [player, ...rivalsFor(track, player, this.isCup).models];
     forgetOtherCars(this, models, MODELS);

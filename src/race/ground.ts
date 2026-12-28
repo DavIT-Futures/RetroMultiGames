@@ -2,7 +2,7 @@ import type * as Phaser from 'phaser';
 import { dither, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ramp } from '../pixels';
 import { drawFan, drawLitter, type Prop } from './props';
 import { bakeTexture, groveAt, growProps, patchAt, RAMP_COLORS, SCENERY, TILE, type Scenery } from './scenery';
-import { DECK_END, FENCE, heightAt, isAtCrossing, LIP, OBSTACLES, rampAt, ROAD, sampleAt, TURBO, type Course, type Obstacle, type Surface } from './tracks';
+import { ARROW, DECK_END, FENCE, heightAt, isAtCrossing, LIP, OBSTACLES, rampAt, ROAD, sampleAt, TURBO, type Course, type Obstacle, type Surface } from './tracks';
 import { DETAIL, flatY, imageSize, screenY, VIEW, viewHeight } from './view';
 
 export const GROUND_IMAGE = 'race-ground';
@@ -233,6 +233,7 @@ function paintRoad(picture: Picture, { line }: Scenery, { colors, tile, hasLines
     return before > 3 && before < hump.length / 2 - 4 && (before - away * 0.8 + 15) % 15 < 4.5;
   });
   if (isArrow && texture > 0.3) picture.set(column, row, shade(line, 0.66 + slope, column, row), 0.85);
+  if (paintArrow(picture, column, row, course, along, side, slope + (texture - 0.5) * 0.3)) return;
   const isEdgeLine = away > road - 3 && away < road - 1.8;
   const isMiddle = away < 0.7 && along % 30 < 13;
   // Pola startowe przed linią.
@@ -247,6 +248,21 @@ function paintRoad(picture: Picture, { line }: Scenery, { colors, tile, hasLines
   }
   if (track.obstacles?.some((obstacle) => paintObstacle(picture, column, row, course, obstacle, along, side, colors, light))) return;
   if (!isArrow && (isBox || (hasLines && (isEdgeLine || isMiddle))) && texture + random(column, row) * 0.3 > 0.5) picture.set(column, row, shade(line, 0.62 + slope, column, row), 0.8);
+}
+
+/** Duża strzałka w stronę jazdy przy przecięciu: biała z ciemną obwódką, więc widać ją na każdej nawierzchni. */
+function paintArrow(picture: Picture, column: number, row: number, { arrows, length }: Course, along: number, side: number, light: number): boolean {
+  const away = Math.abs(side);
+  if (away > ARROW) return false;
+  const isIn = (ahead: number, margin: number) =>
+    (ahead > -margin && ahead < ARROW + margin * 1.6 && away < (ARROW + margin * 1.6 - ahead) * 0.86) || (ahead <= 0 && ahead > -ARROW - margin && away < 4.6 + margin);
+  for (const at of arrows) {
+    const ahead = ((along - at + 1.5 * length) % length) - length / 2;
+    if (Math.abs(ahead) > ARROW + 4 || !isIn(ahead, 1.8)) continue;
+    picture.set(column, row, shade(WHITE_PAINT, (isIn(ahead, 0) ? 0.9 : 0.08) + light, column, row));
+    return true;
+  }
+  return false;
 }
 
 const OIL_COLORS = ramp(0x050407, 0x100e14, 0x2c2a34, 0x5c5a68);

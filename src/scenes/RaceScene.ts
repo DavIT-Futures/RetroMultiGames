@@ -5,7 +5,7 @@ import { carFrame, carImage, carPose, directionFrame, paintPortrait, portraitIma
 import { chosenCar, finishRound, isAvailable, POINTS, rivalsFor } from '../race/championship';
 import { MODELS, type CarModel } from '../race/garage';
 import { GROUND_IMAGE, isGroundReady } from '../race/ground';
-import { BEAM_IMAGE, PUFF_FRAMES, PUFF_IMAGE, roundButton } from '../race/hud';
+import { BEAM_IMAGE, FLAME_FRAMES, FLAME_IMAGE, PUFF_FRAMES, PUFF_IMAGE, roundButton } from '../race/hud';
 import { loadOptions, VOLUMES, type RaceOptions } from '../race/options';
 import { formatTime, loadResult, saveFinish } from '../race/results';
 import {
@@ -135,6 +135,8 @@ export class RaceScene extends Phaser.Scene {
   private lastSkids: ({ x: number; y: number }[] | null)[] = [];
   private smears: (Smear | null)[] = [];
   private beams: Phaser.GameObjects.Image[] = [];
+  /** Po dwa płomienie nitro na auto. */
+  private flames: Phaser.GameObjects.Image[] = [];
   private marker!: Phaser.GameObjects.Graphics;
   private puffs: Puff[] = [];
   private sincePuff: number[] = [];
@@ -346,6 +348,7 @@ export class RaceScene extends Phaser.Scene {
       : [];
     this.shadows = race.cars.map(() => picture(SHADOW_IMAGE));
     this.cars = race.cars.map(({ model }) => picture(carImage(model)));
+    this.flames = race.cars.flatMap(() => [-3.2, 3.2].map(() => picture(FLAME_IMAGE).setOrigin(1, 0.5).setBlendMode(Phaser.BlendModes.ADD).setVisible(false)));
     this.puffs = Array.from({ length: PUFFS }, () => ({ image: picture(PUFF_IMAGE).setVisible(false), age: 1, driftX: 0, driftY: 0 }));
     // Strzałka nad autem gracza.
     this.marker = this.add
@@ -360,6 +363,7 @@ export class RaceScene extends Phaser.Scene {
         picture(SKIDS).setOrigin(0).setAlpha(0.62),
         ...this.beams,
         ...this.shadows,
+        ...this.flames,
         ...this.cars,
         ...this.puffs.map(({ image }) => image),
         this.marker,
@@ -596,6 +600,7 @@ export class RaceScene extends Phaser.Scene {
         .setScale((1 + Math.min(0.35, lift * 0.009)) / DETAIL);
       this.beams[i]?.setPosition(car.x + Math.cos(car.angle) * 9, screenY(car.y + Math.sin(car.angle) * 9, ground));
       this.beams[i]?.setRotation(Math.atan2(Math.sin(car.angle) * VIEW, Math.cos(car.angle)));
+      this.drawFlames(car, i);
       this.drawSmear(car, i, ground);
       this.drawSkids(car, i, ground);
     });
@@ -622,6 +627,21 @@ export class RaceScene extends Phaser.Scene {
         .fillStyle(cars[i]!.model.color)
         .fillRect(cars[i]!.x * scale - size / 2, cars[i]!.y * scale - size / 2, size, size);
     }
+  }
+
+  /** Podczas turbo z obu rur wydechowych strzelają płomienie, które migoczą i na koniec gasną. */
+  private drawFlames(car: Car, index: number): void {
+    const [cos, sin] = [Math.cos(car.angle), Math.sin(car.angle)];
+    [-3.2, 3.2].forEach((side, i) => {
+      const flame = this.flames[index * 2 + i]!.setVisible(car.boost > 0);
+      if (!flame.visible) return;
+      const size = Math.min(1.6, 0.5 + car.boost * 1.8) * (0.85 + Math.random() * 0.3);
+      flame
+        .setPosition(car.x - cos * 6 - sin * side, screenY(car.y - sin * 6 + cos * side, car.z))
+        .setRotation(Math.atan2(sin * VIEW, cos))
+        .setScale((size * Math.hypot(cos, sin * VIEW)) / DETAIL, 1 / DETAIL)
+        .setFrame(Math.floor(this.time.now / 45 + i * 2 + index) % FLAME_FRAMES);
+    });
   }
 
   /** Pozycja zmienia się dopiero, gdy nowa utrzyma się przez chwilę, bo inaczej auto by migało. */

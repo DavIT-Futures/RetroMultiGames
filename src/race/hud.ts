@@ -15,6 +15,8 @@ const CREAM = toRgb(0xf1e3c2);
 export const PUFF_IMAGE = 'race-puff';
 export const PUFF_FRAMES = 6;
 export const BEAM_IMAGE = 'race-beam';
+export const FLAME_IMAGE = 'race-flame';
+export const FLAME_FRAMES = 4;
 
 /** Rozmiar, w którym tło jest już namalowane. */
 let panelSize = '';
@@ -90,6 +92,30 @@ export function paintPuffs(scene: Phaser.Scene): void {
     }
   }
   sheet.addFramesTo(scene, PUFF_IMAGE, SIZE);
+}
+
+/** Płomień nitro z rury wydechowej, skierowany w lewo: biały u nasady, dalej błękitny, a na końcu fioletowy. */
+export function paintFlame(scene: Phaser.Scene): void {
+  if (scene.textures.exists(FLAME_IMAGE)) return;
+  const [w, h] = [46, 18];
+  const fire = ramp(0x3c1ca0, 0x2c5cf0, 0x40c8ff, 0xc8f8ff, 0xffffff);
+  const sheet = new Picture(w * FLAME_FRAMES, h);
+  for (let frame = 0; frame < FLAME_FRAMES; frame++) {
+    const reach = w * (0.72 + random(frame, 5) * 0.28);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const along = (w - x) / reach;
+        const half = (h / 2 - 1) * Math.sin(Math.min(1, along * 1.1 + 0.16) * Math.PI) ** 0.7 * (0.8 + noise(x / 6 + frame * 9, frame) * 0.4);
+        const across = Math.abs(y + 0.5 - h / 2) / Math.max(0.5, half);
+        if (along > 1 || across > 1) continue;
+        // Jasne romby w środku płomienia, jak za silnikiem odrzutowym.
+        const knots = Math.abs(((along * 4 + frame * 0.25) % 1) - 0.5) < 0.2 && across < 0.5 ? 0.22 : 0;
+        const heat = 1.12 - along * 0.75 - across * 0.5 + knots;
+        sheet.set(frame * w + x, y, shade(fire, heat, x, y), clamp(1.7 - along * 1.1 - across * 0.4));
+      }
+    }
+  }
+  sheet.addFramesTo(scene, FLAME_IMAGE, w);
 }
 
 /** Snop światła reflektorów, skierowany w prawo. */
