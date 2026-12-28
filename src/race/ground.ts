@@ -33,10 +33,10 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
   const look: RoadLook = {
     colors: scenery.road,
     tile: bakeTexture(scenery.roadTexture),
-    hasLines: track.surface === 'asphalt' || track.surface === 'dust',
+    hasLines: track.surface === 'asphalt' || track.surface === 'wet' || track.surface === 'dust',
     ruts: RUTS[track.surface] ?? 0,
   };
-  const rampColors = track.surface === 'asphalt' || track.surface === 'dust' ? RAMP_COLORS.concrete : RAMP_COLORS.wood;
+  const rampColors = track.surface === 'asphalt' || track.surface === 'wet' || track.surface === 'dust' ? RAMP_COLORS.concrete : RAMP_COLORS.wood;
   yield 0.15;
 
   /** Najbliższe miejsce trasy albo null z dala od niej. */
@@ -201,7 +201,7 @@ function paintRamp(picture: Picture, { curbs }: Scenery, colors: Ramp, column: n
   }
 }
 
-function paintRoad(picture: Picture, { line }: Scenery, { colors, tile, hasLines, ruts }: RoadLook, column: number, row: number, along: number, side: number, course: Course, slope: number): void {
+function paintRoad(picture: Picture, { line, lanes, rain }: Scenery, { colors, tile, hasLines, ruts }: RoadLook, column: number, row: number, along: number, side: number, course: Course, slope: number): void {
   const { length, track } = course;
   const bank = rampAt(course, along) * 17;
   const away = Math.abs(side);
@@ -226,7 +226,7 @@ function paintRoad(picture: Picture, { line }: Scenery, { colors, tile, hasLines
     picture.set(column, row, shade(WHITE_PAINT, (isWhite ? 0.92 : 0.06) + (texture - 0.5) * 0.3 + slope, column, row));
     return;
   }
-  picture.set(column, row, shade(colors, light, column, row));
+  picture.set(column, row, shade(colors, light + (rain ? sheen(column, row, away / road) : 0), column, row));
   // Strzałki na podjeździe pod garb zapowiadają skok.
   const isArrow = away < 13 && track.humps.some((hump) => {
     const before = hump.at * length - along;
@@ -235,7 +235,10 @@ function paintRoad(picture: Picture, { line }: Scenery, { colors, tile, hasLines
   if (isArrow && texture > 0.3) picture.set(column, row, shade(line, 0.66 + slope, column, row), 0.85);
   if (paintArrow(picture, column, row, course, along, side, slope + (texture - 0.5) * 0.3)) return;
   const isEdgeLine = away > road - 3 && away < road - 1.8;
-  const isMiddle = away < 0.7 && along % 30 < 13;
+  // Na autostradzie przerywane linie dzielą całą szerokość na równe pasy, a na zwykłej drodze jest jedna.
+  const span = 2 * road - 5;
+  const lane = lanes ? ((side + span / 2) / span) * Math.round(span / LANE) : 0;
+  const isMiddle = (lanes ? away < span / 2 - 4 && (Math.abs(lane - Math.round(lane)) * span) / Math.round(span / LANE) < 0.8 : away < 0.7) && along % 30 < 13;
   // Pola startowe przed linią.
   const gridRow = Math.floor((-start - 10) / 26);
   const inBox = gridRow >= 0 && gridRow < 4 && Math.abs(side - (gridRow % 2 ? 13 : -13)) < 8;
@@ -248,6 +251,17 @@ function paintRoad(picture: Picture, { line }: Scenery, { colors, tile, hasLines
   }
   if (track.obstacles?.some((obstacle) => paintObstacle(picture, column, row, course, obstacle, along, side, colors, light))) return;
   if (!isArrow && (isBox || (hasLines && (isEdgeLine || isMiddle))) && texture + random(column, row) * 0.3 > 0.5) picture.set(column, row, shade(line, 0.62 + slope, column, row), 0.8);
+}
+
+/** Szerokość pasa ruchu na autostradzie. */
+const LANE = 21;
+
+/** Połysk mokrej drogi: pionowe smugi odbitego nieba i płytkie, jasne rozlewiska. */
+function sheen(column: number, row: number, edge: number): number {
+  const streak = noise(column / 7, row / 46) - 0.5;
+  const film = noise(column / 58 + 40, row / 30);
+  const isRim = Math.abs(film - 0.63) < 0.012;
+  return streak * 0.24 + (film > 0.63 ? 0.13 + (noise(column / 5, row / 24 + 90) - 0.5) * 0.24 : -0.05) + (isRim ? 0.16 : 0) + edge * 0.03;
 }
 
 /** Duża strzałka w stronę jazdy przy przecięciu: biała z ciemną obwódką, więc widać ją na każdej nawierzchni. */
@@ -659,20 +673,22 @@ function scatter(scenery: Scenery, course: Course, poolAt: Clearance, clearance:
       turn++;
     }
   }
-  // Potem gęste zagajniki, a na końcu pojedyncze rzeczy na otwartym terenie i to, co pływa.
+  // Potem duże domy i wzgórza, gęste zagajniki, a na końcu drobnica i to, co pływa.
   const STEP = 15;
-  for (const isGrove of [true, false]) {
+  const large = open.filter(({ picture }) => picture.width * picture.height > 9000);
+  for (const [pass, kinds] of [large, grove, open].entries()) {
+    const isGrove = kinds === grove;
+    if (!kinds.length) continue;
     for (let row = -5; row * STEP < height + 8; row++) {
       for (let column = 0; column * STEP < width; column++) {
-        const id = row * 97 + column + (isGrove ? 0 : 50000);
+        const id = row * 97 + column + pass * 50000;
         const x = (column + random(id, 311)) * STEP;
         const y = (row + random(id, 313)) * STEP;
         const luck = random(id, 301);
-        const kinds = isGrove ? grove : open;
         const prop = kinds[Math.floor(random(id, 307) * kinds.length)]!;
         if (isGrove) {
           if (groveAt(x, y) > 0.4) place(prop, x, y, overlap);
-        } else if (floating.length && luck < drifting) place(floating[Math.floor(random(id, 317) * floating.length)]!, x, y, 1.5, true);
+        } else if (kinds === open && floating.length && luck < drifting) place(floating[Math.floor(random(id, 317) * floating.length)]!, x, y, 1.5, true);
         else if (luck < 0.1 + scenery.density * 0.7) place(prop, x, y, 0.85);
       }
     }

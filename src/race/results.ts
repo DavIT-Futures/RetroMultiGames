@@ -6,7 +6,7 @@ const KEY = 'retromultigames.race';
 const CAR_KEY = 'retromultigames.raceCar';
 /** Numer kształtu trasy. Po jego podniesieniu stare rekordy czasu przestają się liczyć, a wygrane zostają. */
 const LAYOUT = 2;
-const NEWER_LAYOUTS: Partial<Record<Track['id'], number>> = {
+const NEWER_LAYOUTS: Record<string, number> = {
   eight: 3,
   meadow: 4,
   beach: 4,
@@ -92,7 +92,7 @@ export function formatTime(seconds: number): string {
   return `${Math.floor(tenths / 600)}:${rest}${t({ en: '.', pl: ',' })}${tenths % 10}`;
 }
 
-function loadAll(): Partial<Record<Track['id'], Partial<SavedResult>>> {
+function loadAll(): Record<string, Partial<SavedResult>> {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? '{}');
   } catch {

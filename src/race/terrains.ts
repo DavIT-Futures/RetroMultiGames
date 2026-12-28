@@ -8,13 +8,16 @@ export interface Terrain {
 }
 
 export const TERRAINS: Terrain[] = [
-  { name: { en: 'Country', pl: 'Łąki i las' }, themes: ['meadow', 'eight', 'autumn'] },
+  { name: { en: 'Country', pl: 'Wieś' }, themes: ['meadow', 'eight', 'autumn'] },
   { name: { en: 'Sand', pl: 'Piaski' }, themes: ['desert', 'beach'] },
   { name: { en: 'Snow', pl: 'Śnieg' }, themes: ['winter', 'glacier'] },
   { name: { en: 'Peaks', pl: 'Góry' }, themes: ['mountain', 'volcano'] },
-  { name: { en: 'City', pl: 'Miasto' }, themes: ['city', 'circuit'] },
+  { name: { en: 'City', pl: 'Miasto' }, themes: ['town', 'city', 'circuit'] },
   { name: { en: 'Swamp', pl: 'Bagna' }, themes: ['swamp'] },
-  { name: { en: 'Space', pl: 'Kosmos' }, themes: ['moon'] },
+  { name: { en: 'Space', pl: 'Kosmos' }, themes: ['moon', 'mars'] },
+  { name: { en: 'Gravel', pl: 'Szuter' }, themes: ['rally', 'quarry'] },
+  { name: { en: 'Highway', pl: 'Autostrada' }, themes: ['highway', 'nightway'] },
+  { name: { en: 'Rain', pl: 'Deszcz' }, themes: ['rain', 'storm'] },
 ];
 
 /** Trasy w tym terenie, od najłatwiejszej. */

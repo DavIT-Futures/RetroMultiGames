@@ -2,6 +2,7 @@ import type * as Phaser from 'phaser';
 import { clamp, drawBalls, noise, Picture, PIXEL, ramp, random, shade, smoothstep, toRgb } from '../pixels';
 import { SCENERY } from './scenery';
 import { buildCourse, ROAD, type Track } from './tracks';
+import { VIEW } from './view';
 
 /** Przyciski na trasie, dym i ekrany wyboru. */
 
@@ -154,7 +155,7 @@ export function cardImage(scene: Phaser.Scene, track: Track, width: number, heig
   const { samples } = buildCourse(track);
   const roadHeight = h - 40;
   const scale = Math.min((w * 0.56) / track.width, roadHeight / track.height);
-  const left = 8;
+  const left = 8 + (w * 0.56 - track.width * scale) / 2;
   const top = 6 + (roadHeight - track.height * scale) / 2;
   const stroke = (radius: number, paint: (index: number, x: number, y: number) => void) =>
     samples.forEach((sample, i) => {
@@ -237,4 +238,36 @@ export function cupImage(scene: Phaser.Scene): string {
   picture.finish(INK, { x: 1, y: 2, alpha: 0.4 });
   picture.addTo(scene, name);
   return name;
+}
+
+export const RAIN_IMAGE = 'race-rain';
+export const DROP_IMAGE = 'race-drop';
+export const DROP_FRAMES = 4;
+const RAIN_TILE = 160;
+
+/** Kafelek ukośnych smug deszczu, który da się powtarzać bez szwów, i klatki rozprysku kropli na ziemi. */
+export function paintRain(scene: Phaser.Scene): void {
+  if (scene.textures.exists(RAIN_IMAGE)) return;
+  const rain = new Picture(RAIN_TILE, RAIN_TILE);
+  for (let i = 0; i < 38; i++) {
+    const [x, y] = [Math.floor(random(i, 11) * RAIN_TILE), Math.floor(random(i, 17) * RAIN_TILE)];
+    const length = 12 + Math.floor(random(i, 23) * 16);
+    for (let j = 0; j < length; j++) rain.set((x - Math.floor(j / 4) + RAIN_TILE) % RAIN_TILE, (y + j) % RAIN_TILE, [206, 232, 250], 0.12 + (j / length) * 0.5);
+  }
+  rain.addTo(scene, RAIN_IMAGE);
+
+  const size = 14;
+  const drops = new Picture(size * DROP_FRAMES, size);
+  for (let frame = 0; frame < DROP_FRAMES; frame++) {
+    const radius = 1 + frame * 1.7;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const away = Math.hypot(x - 7, (y - 8) / VIEW);
+        if (Math.abs(away - radius) < 0.7) drops.set(frame * size + x, y, [214, 240, 255], 0.75 - frame * 0.16);
+      }
+    }
+    // Kropla odbija się w górę i opada.
+    if (frame && frame < 3) for (const side of [-1, 1]) drops.set(frame * size + 7 + side * (frame + 1), 5 - frame, [240, 250, 255], 0.8);
+  }
+  drops.addFramesTo(scene, DROP_IMAGE, size);
 }

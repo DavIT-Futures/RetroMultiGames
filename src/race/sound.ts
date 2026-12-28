@@ -40,16 +40,18 @@ export class RaceSound {
   private readonly engines: Engine[];
   private readonly squeal: Hiss;
   private readonly gravel: Hiss;
+  /** Szum deszczu: wysoki szelest kropli i niski pomruk ulewy. */
+  private readonly rain: Hiss[];
   private last = { vx: 0, vy: 0, flying: false, boost: 0, wet: false };
   private count = 0;
 
   /** Daje null, gdy przeglądarka nie umie grać dźwięków. */
-  static create(scene: Phaser.Scene, cars: Car[], volume: number): RaceSound | null {
+  static create(scene: Phaser.Scene, cars: Car[], volume: number, isRaining: boolean): RaceSound | null {
     const { sound } = scene;
-    return sound instanceof Phaser.Sound.WebAudioSoundManager ? new RaceSound(sound, cars, volume) : null;
+    return sound instanceof Phaser.Sound.WebAudioSoundManager ? new RaceSound(sound, cars, volume, isRaining) : null;
   }
 
-  private constructor({ context, destination }: Phaser.Sound.WebAudioSoundManager, cars: Car[], volume: number) {
+  private constructor({ context, destination }: Phaser.Sound.WebAudioSoundManager, cars: Car[], volume: number, isRaining: boolean) {
     this.context = context;
     // Przeglądarka usypia dźwięk do pierwszego dotknięcia, a tu gracz już czegoś dotknął.
     if (context.state === 'suspended') void context.resume();
@@ -63,6 +65,8 @@ export class RaceSound {
     this.engines = cars.map(({ model }) => this.addEngine(model));
     this.squeal = this.addHiss('bandpass', 1500, 3);
     this.gravel = this.addHiss('lowpass', 620, 0.6);
+    this.rain = isRaining ? [this.addHiss('highpass', 3200, 0.5), this.addHiss('bandpass', 520, 0.4)] : [];
+    this.rain.forEach(({ gain }, i) => this.fade(gain.gain, i ? 0.05 : 0.035, 0.4));
     const [player] = cars;
     this.last = { vx: player!.vx, vy: player!.vy, flying: player!.flying, boost: player!.boost, wet: !!player!.stain };
   }
@@ -96,11 +100,26 @@ export class RaceSound {
     notes.forEach((note, i) => this.beep(note, i === notes.length - 1 ? 0.6 : 0.16, i * 0.13));
   }
 
+  /** Grzmot, który przetacza się i cichnie przez kilka sekund. */
+  thunder(): void {
+    const now = this.context.currentTime + 0.5 + Math.random() * 0.8;
+    const source = new AudioBufferSourceNode(this.context, { buffer: samples!.noise, loop: true, playbackRate: 0.5 });
+    const filter = new BiquadFilterNode(this.context, { type: 'lowpass', frequency: 420, Q: 0.7 });
+    filter.frequency.setTargetAtTime(90, now, 0.7);
+    const gain = new GainNode(this.context, { gain: 0 });
+    gain.gain.setTargetAtTime(0.75, now, 0.03);
+    for (let i = 1; i < 6; i++) gain.gain.setTargetAtTime((0.2 + Math.random() * 0.5) / i, now + i * 0.32, 0.12);
+    gain.gain.setTargetAtTime(0, now + 2, 0.5);
+    source.connect(filter).connect(gain).connect(this.output);
+    source.start(now, Math.random());
+    source.stop(now + 5);
+  }
+
   stop(): void {
     const { currentTime } = this.context;
     this.output.gain.cancelScheduledValues(currentTime);
     this.output.gain.setTargetAtTime(0, currentTime, 0.03);
-    for (const { source } of [...this.engines, this.squeal, this.gravel]) source.stop(currentTime + 0.25);
+    for (const { source } of [...this.engines, this.squeal, this.gravel, ...this.rain]) source.stop(currentTime + 0.25);
     this.engines[0]!.source.onended = () => this.output.disconnect();
   }
 

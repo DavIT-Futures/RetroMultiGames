@@ -5,7 +5,7 @@ import { carFrame, carImage, carPose, directionFrame, paintPortrait, portraitIma
 import { chosenCar, finishRound, isAvailable, POINTS, rivalsFor } from '../race/championship';
 import { MODELS, type CarModel } from '../race/garage';
 import { GROUND_IMAGE, isGroundReady } from '../race/ground';
-import { BEAM_IMAGE, FLAME_FRAMES, FLAME_IMAGE, PUFF_FRAMES, PUFF_IMAGE, roundButton } from '../race/hud';
+import { BEAM_IMAGE, DROP_FRAMES, DROP_IMAGE, FLAME_FRAMES, FLAME_IMAGE, PUFF_FRAMES, PUFF_IMAGE, RAIN_IMAGE, roundButton } from '../race/hud';
 import { loadOptions, VOLUMES, type RaceOptions } from '../race/options';
 import { formatTime, loadResult, saveFinish } from '../race/results';
 import {
@@ -67,6 +67,17 @@ const STREAKS = 13;
 const WASHED = 190;
 /** Tyle milisekund musi się utrzymać nowa pozycja auta. */
 const POSE_HOLD = 60;
+
+/** Ile rozprysków kropli widać naraz i jak długo trwa jeden. */
+const DROPS = 26;
+const DROP_LIFE = 0.32;
+/** Dwie warstwy deszczu: dalsza jest drobna i wolniejsza. Prędkość to piksele ekranu na sekundę. */
+const RAIN = [
+  { scale: 2, speed: 1500, alpha: 0.6 },
+  { scale: 3.4, speed: 2500, alpha: 0.75 },
+];
+/** Najwyżej tak jasny jest błysk, żeby nie raził w oczy. */
+const FLASH = 0.3;
 
 type Phase = 'ready' | 'countdown' | 'racing' | 'paused' | 'finished';
 
@@ -139,6 +150,11 @@ export class RaceScene extends Phaser.Scene {
   private flames: Phaser.GameObjects.Image[] = [];
   private marker!: Phaser.GameObjects.Graphics;
   private puffs: Puff[] = [];
+  private rain: Phaser.GameObjects.TileSprite[] = [];
+  private drops: { image: Phaser.GameObjects.Image; age: number }[] = [];
+  private flash?: Phaser.GameObjects.Rectangle;
+  /** Ile sekund do następnej błyskawicy. */
+  private untilFlash = 0;
   private sincePuff: number[] = [];
   private wasFlying: boolean[] = [];
   private poses: { shown: number; wanted: number; since: number }[] = [];
@@ -204,6 +220,7 @@ export class RaceScene extends Phaser.Scene {
     if (this.input.manager.pointersTotal < 3) this.input.addPointer(3 - this.input.manager.pointersTotal);
 
     this.addWorld();
+    this.addRain();
     this.addHeader();
     this.dots = undefined;
     this.addMap();
@@ -236,6 +253,7 @@ export class RaceScene extends Phaser.Scene {
     const { race } = round;
     const seconds = Math.min(delta, MAX_FRAME) / 1000;
     this.movePuffs(seconds);
+    this.moveRain(seconds);
     if (round.phase === 'countdown') {
       round.countdown -= seconds;
       if (round.countdown <= 0) round.phase = 'racing';
@@ -269,7 +287,7 @@ export class RaceScene extends Phaser.Scene {
     const volume = VOLUMES[this.options.sound];
     if (!volume || phase === 'ready' || phase === 'paused') return;
     // Pod wynikami auta jadą dalej, ale ciszej.
-    const sounds = RaceSound.create(this, race.cars, phase === 'finished' ? volume * 0.45 : volume);
+    const sounds = RaceSound.create(this, race.cars, phase === 'finished' ? volume * 0.45 : volume, !!SCENERY[race.course.track.theme].rain);
     this.sounds = sounds;
     if (phase === 'finished' && isFanfareDue) sounds?.finish(position === 1);
     this.round.isFanfareDue = false;
@@ -280,7 +298,7 @@ export class RaceScene extends Phaser.Scene {
     const { race, phase, countdown } = this.round;
     const { place } = race.cars[0]!;
     const { surface } = race.course.track;
-    const isRough = isOffRoad(race.course, place) || (surface !== 'asphalt' && surface !== 'ice');
+    const isRough = isOffRoad(race.course, place) || (surface !== 'asphalt' && surface !== 'wet' && surface !== 'ice');
     this.sounds?.update(race.cars, isRough, phase === 'countdown' ? Math.ceil(countdown) : 0, seconds);
   }
 
@@ -350,6 +368,7 @@ export class RaceScene extends Phaser.Scene {
     this.cars = race.cars.map(({ model }) => picture(carImage(model)));
     this.flames = race.cars.flatMap(() => [-3.2, 3.2].map(() => picture(FLAME_IMAGE).setOrigin(1, 0.5).setBlendMode(Phaser.BlendModes.ADD).setVisible(false)));
     this.puffs = Array.from({ length: PUFFS }, () => ({ image: picture(PUFF_IMAGE).setVisible(false), age: 1, driftX: 0, driftY: 0 }));
+    this.drops = SCENERY[track.theme].rain ? Array.from({ length: DROPS }, (_, i) => ({ image: picture(DROP_IMAGE).setVisible(false), age: i / DROPS })) : [];
     // Strzałka nad autem gracza.
     this.marker = this.add
       .graphics()
@@ -361,6 +380,7 @@ export class RaceScene extends Phaser.Scene {
       .container(0, 0, [
         picture(GROUND_IMAGE).setOrigin(0),
         picture(SKIDS).setOrigin(0).setAlpha(0.62),
+        ...this.drops.map(({ image }) => image),
         ...this.beams,
         ...this.shadows,
         ...this.flames,
@@ -369,6 +389,46 @@ export class RaceScene extends Phaser.Scene {
         this.marker,
       ])
       .setScale(UNIT);
+  }
+
+  /** Deszcz pada nad całym ekranem, ale pod licznikami i przyciskami. */
+  private addRain(): void {
+    const { width, height } = this.scale;
+    const { rain } = SCENERY[this.round.race.course.track.theme];
+    this.rain = [];
+    this.flash = undefined;
+    if (!rain) return;
+    this.rain = RAIN.map(({ scale, alpha }) => this.add.tileSprite(0, 0, width, height, RAIN_IMAGE).setOrigin(0).setTileScale(scale).setAlpha(alpha));
+    if (rain !== 'storm') return;
+    this.flash = this.add.rectangle(0, 0, width, height, 0xd8e8ff).setOrigin(0).setAlpha(0);
+    this.untilFlash = 3 + Math.random() * 6;
+  }
+
+  private moveRain(seconds: number): void {
+    const { phase } = this.round;
+    if (!this.rain.length || phase === 'paused') return;
+    // Smugi lecą ukośnie w lewo, tak jak są namalowane.
+    this.rain.forEach((layer, i) => {
+      const { speed, scale } = RAIN[i]!;
+      layer.tilePositionY -= (speed * seconds) / scale;
+      layer.tilePositionX += (speed * seconds) / scale / 4;
+    });
+    const [left, top] = [-this.world.x / UNIT, -this.world.y / UNIT];
+    for (const drop of this.drops) {
+      drop.age += seconds / DROP_LIFE;
+      if (drop.age >= 1) {
+        drop.age %= 1;
+        drop.image.setPosition(left + (Math.random() * this.scale.width) / UNIT, top + (Math.random() * this.scale.height) / UNIT).setVisible(true);
+      }
+      drop.image.setFrame(Math.floor(drop.age * DROP_FRAMES));
+    }
+    if (!this.flash) return;
+    this.untilFlash -= seconds;
+    this.flash.setAlpha(Math.max(0, this.flash.alpha - seconds * 0.7));
+    if (this.untilFlash > 0) return;
+    this.untilFlash = 9 + Math.random() * 10;
+    this.flash.setAlpha(FLASH);
+    this.sounds?.thunder();
   }
 
   /** Miejsce, okrążenie i czas prosto na trasie, na przyciemnionym pasku u góry. */
@@ -730,16 +790,21 @@ export class RaceScene extends Phaser.Scene {
     const { race, phase } = this.round;
     if (phase !== 'racing' && phase !== 'finished') return;
     const { dust } = SCENERY[race.course.track.theme];
+    const isWet = race.course.track.surface === 'wet';
     race.cars.forEach((car, i) => {
       const isOff = isOffRoad(race.course, car.place);
       const speed = Math.hypot(car.vx, car.vy);
       const hasLanded = this.wasFlying[i] && !car.flying;
       this.wasFlying[i] = car.flying;
       this.sincePuff[i] = (this.sincePuff[i] ?? 0) + seconds;
-      const tint = car.stain === 'puddle' ? SPLASH_TINT : car.boost > 0 ? BOOST_TINT : isOff ? dust : 0xffffff;
+      const tint = car.stain === 'puddle' ? SPLASH_TINT : car.boost > 0 ? BOOST_TINT : isOff ? dust : isWet ? SPLASH_TINT : 0xffffff;
       if (hasLanded && speed > 60) for (let n = 0; n < 4; n++) this.addPuff(car, tint);
       if (car.flying || this.sincePuff[i]! < PUFF_EVERY) return;
       if (car.skidding || car.boost > 0 || car.stain === 'puddle' || (isOff && speed > 40)) {
+        this.addPuff(car, tint);
+        this.sincePuff[i] = 0;
+      } else if (isWet && speed > 70 && this.sincePuff[i]! > 3 * PUFF_EVERY) {
+        // Na mokrej drodze spod kół cały czas pryska woda.
         this.addPuff(car, tint);
         this.sincePuff[i] = 0;
       }

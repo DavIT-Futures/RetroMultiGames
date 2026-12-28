@@ -8,7 +8,7 @@ import { AI_LEVELS, DIFFICULTIES, loadOptions, saveOptions } from '../race/optio
 import { formatTime, isUnlocked, loadResult } from '../race/results';
 import { SCENERY } from '../race/scenery';
 import { TERRAINS, tracksIn, type Terrain } from '../race/terrains';
-import { obstacleNames, type Track } from '../race/tracks';
+import type { Track } from '../race/tracks';
 import { PIXEL } from '../pixels';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
@@ -16,9 +16,11 @@ import { addButton, onResize } from '../ui';
 const ROW_WIDTH = 996;
 const GAP = 12;
 /** Zakładki terenów stoją w dwóch rzędach. */
-const TABS_IN_ROW = 4;
-const TAB_HEIGHT = 124;
-const CARDS = 4;
+const TABS_IN_ROW = 5;
+const TAB_HEIGHT = 112;
+/** Trasy stoją w dwóch kolumnach, od lewej do prawej coraz trudniejsze. */
+const CARDS_IN_ROW = 2;
+const CARD_ROWS = 5;
 /** Ciemne pole z opisem trasy zaczyna się za mapą. */
 const DETAILS = 0.58;
 
@@ -60,10 +62,14 @@ export class TrackScene extends Phaser.Scene {
       this.addTab(terrain, left + (i % TABS_IN_ROW) * (tabWidth + GAP) + tabWidth / 2, tabsTop + row * (TAB_HEIGHT + GAP) + TAB_HEIGHT / 2, tabWidth);
     });
 
-    const from = tabsTop + 2 * (TAB_HEIGHT + GAP) + 24;
-    const rowHeight = Math.min(340, (height - 200 - from) / CARDS);
+    const from = tabsTop + 2 * (TAB_HEIGHT + GAP) + 12;
+    const rowHeight = Math.min(320, (height - 190 - from) / CARD_ROWS);
+    const cardWidth = (ROW_WIDTH + GAP) / CARDS_IN_ROW - GAP;
     const cardHeight = 2 * PIXEL * Math.floor((rowHeight - GAP) / (2 * PIXEL));
-    tracksIn(chosenTerrain).forEach((track, i) => this.addCard(track, width / 2, from + i * rowHeight + cardHeight / 2, ROW_WIDTH, cardHeight));
+    tracksIn(chosenTerrain).forEach((track, i) => {
+      const [row, column] = [Math.floor(i / CARDS_IN_ROW), i % CARDS_IN_ROW];
+      this.addCard(track, left + column * (cardWidth + GAP) + cardWidth / 2, from + row * rowHeight + cardHeight / 2, cardWidth, cardHeight);
+    });
 
     const y = height - 110;
     addButton(this, { x: width / 2 - 313, y, width: 370, label: t({ en: 'Back', pl: 'Wróć' }), onPress: () => this.scene.start('raceMode') });
@@ -97,12 +103,12 @@ export class TrackScene extends Phaser.Scene {
       .fillStyle(isChosen ? COLORS.buttonBorder : COLORS.button)
       .fillRect(-w / 2 + 6, -h / 2 + 6, w - 12, h - 12)
       .fillStyle(Phaser.Display.Color.GetColor(r, g, b))
-      .fillRect(-w / 2 + 6, h / 2 - 20, w - 12, 14);
+      .fillRect(-w / 2 + 6, h / 2 - 18, w - 12, 12);
     const color = isChosen ? COLORS.textOnAccent : COLORS.text;
     const tab = this.add.container(x, y, [
       frame,
-      this.add.text(0, -30, t(terrain.name), { fontFamily: TEXT_FONT, fontSize: 52, color }).setOrigin(0.5),
-      this.add.text(0, 14, `${won}/${tracks.length}`, { fontFamily: TEXT_FONT, fontSize: 44, color: isChosen ? color : COLORS.accent }).setOrigin(0.5),
+      this.add.text(0, -27, t(terrain.name), { fontFamily: TEXT_FONT, fontSize: 42, color }).setOrigin(0.5),
+      this.add.text(0, 11, `${won}/${tracks.length}`, { fontFamily: TEXT_FONT, fontSize: 40, color: isChosen ? color : COLORS.accent }).setOrigin(0.5),
     ]);
     tab.setSize(w, h).setInteractive();
     tab.on('pointerup', () => {
@@ -115,31 +121,26 @@ export class TrackScene extends Phaser.Scene {
   private addCard(track: Track, x: number, y: number, width: number, height: number): void {
     const { wins, best } = loadResult(track.id);
     const [left, right, top, bottom] = [-width / 2, width / 2, -height / 2, height / 2];
-    const strip = bottom - 38;
+    const strip = bottom - 36;
     const details = left + width * DETAILS;
     const { name, color } = CLASSES[track.level];
     const colorText = Phaser.Display.Color.IntegerToColor(color).rgba;
     const box = this.add.graphics().fillStyle(COLORS.floor, 0.72).fillRect(details, top + 4, right - details - 4, height - 72);
     // Poziom trudności: im więcej pełnych kratek, tym trudniej.
-    for (const level of LEVELS) box.fillStyle(level <= track.level ? color : COLORS.boardLine).fillRect(details + 24 + (level - 1) * 36, top + 76, 28, 22);
+    for (const level of LEVELS) box.fillStyle(level <= track.level ? color : COLORS.boardLine).fillRect(details + 14 + (level - 1) * 36, top + 58, 28, 18);
     const card = this.add.container(x, y, [
       this.add.image(0, 0, cardImage(this, track, width, height)).setScale(PIXEL),
       box,
-      this.add.text(left + 16, strip, t(track.name), { fontFamily: TEXT_FONT, fontSize: 60, color: COLORS.title }).setOrigin(0, 0.5),
-      this.add.text(details + 24, top + 42, t(name), { fontFamily: TEXT_FONT, fontSize: 52, color: colorText }).setOrigin(0, 0.5),
+      this.add.text(left + 14, strip, t(track.name), { fontFamily: TEXT_FONT, fontSize: 48, color: COLORS.title }).setOrigin(0, 0.5),
+      this.add.text(details + 14, top + 32, t(name), { fontFamily: TEXT_FONT, fontSize: 44, color: colorText }).setOrigin(0, 0.5),
     ]);
-    const obstacles = obstacleNames(track);
-    if (obstacles) {
-      card.add(
-        this.add.text(details + 24, top + 108, obstacles.replace(/, (?=[^,]*$)/, ',\n'), { fontFamily: TEXT_FONT, fontSize: 44, color: COLORS.text, lineSpacing: -6 }),
-      );
-    }
     if (best !== null) {
-      card.add(this.add.text(right - 16, strip, formatTime(best), { fontFamily: TEXT_FONT, fontSize: 52, color: COLORS.accent }).setOrigin(1, 0.5));
+      card.add(this.add.text(right - 14, strip, formatTime(best), { fontFamily: TEXT_FONT, fontSize: 42, color: COLORS.accent }).setOrigin(1, 0.5));
     }
-    const middle = top + 86;
-    if (wins) card.add(this.add.image(right - 74, middle, cupImage(this)).setScale(PIXEL * 1.5));
-    else this.addPrize(card, track, right - 90, middle);
+    // Puchar za wygraną albo zarys auta do zdobycia.
+    const [center, middle] = [(details + right) / 2, (top + 84 + bottom - 70) / 2];
+    if (wins) card.add(this.add.image(center, middle, cupImage(this)).setScale(PIXEL));
+    else this.addPrize(card, track, center, middle);
 
     card.setSize(width, height).setInteractive();
     card.on('pointerdown', () => card.setScale(0.96));
@@ -157,7 +158,7 @@ export class TrackScene extends Phaser.Scene {
     if (!model) return;
     const show = () => {
       paintPortrait(this, model);
-      const image = this.add.image(x, y, portraitImage(model)).setScale(PIXEL * 0.75).setTint(0x1a1440);
+      const image = this.add.image(x, y, portraitImage(model)).setScale(PIXEL * 0.6).setTint(0x1a1440);
       const mark = this.add
         .text(x, y, '?', { fontFamily: TITLE_FONT, fontSize: 48, color: COLORS.accent })
         .setOrigin(0.5)

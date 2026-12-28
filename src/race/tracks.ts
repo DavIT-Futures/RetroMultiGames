@@ -1,7 +1,8 @@
 import { t, type Words } from '../language';
 import type { Level } from './classes';
+import { MORE_TRACKS } from './moreTracks';
 
-/** Trasy wyścigów i ich geometria. Jednostka to jeden duży piksel obrazu. */
+/** Trasy wyścigów i ich geometria. Jednostka to jeden duży piksel obrazu. Theme to wygląd trasy. */
 export type Theme =
   | 'eight'
   | 'meadow'
@@ -15,24 +16,17 @@ export type Theme =
   | 'volcano'
   | 'swamp'
   | 'glacier'
-  | 'moon';
+  | 'moon'
+  | 'mars'
+  | 'town'
+  | 'rally'
+  | 'quarry'
+  | 'highway'
+  | 'nightway'
+  | 'rain'
+  | 'storm';
 
-/** Trasy o tym samym wyglądzie co pierwsza trasa w tym terenie mają własne nazwy. */
-export type TrackId =
-  | Theme
-  | 'sleigh'
-  | 'boulevard'
-  | 'valley'
-  | 'wetland'
-  | 'oasis'
-  | 'base'
-  | 'forest'
-  | 'blizzard'
-  | 'canyon'
-  | 'crater'
-  | 'maze';
-
-export type Surface = 'asphalt' | 'dirt' | 'sand' | 'mud' | 'snow' | 'ice' | 'dust' | 'grass';
+export type Surface = 'asphalt' | 'dirt' | 'sand' | 'mud' | 'snow' | 'ice' | 'dust' | 'grass' | 'wet';
 
 /** Nawierzchnie: jak mocno trzymają opony i jaką część prędkości zostawiają. */
 export const SURFACES: Record<Surface, { name: Words; grip: number; speed: number }> = {
@@ -43,6 +37,7 @@ export const SURFACES: Record<Surface, { name: Words; grip: number; speed: numbe
   snow: { name: { en: 'snow', pl: 'śnieg' }, grip: 180, speed: 0.97 },
   ice: { name: { en: 'ice', pl: 'lód' }, grip: 120, speed: 1 },
   dust: { name: { en: 'dust', pl: 'pył' }, grip: 205, speed: 1 },
+  wet: { name: { en: 'wet road', pl: 'mokra droga' }, grip: 200, speed: 1 },
   grass: { name: { en: 'grass', pl: 'trawa' }, grip: 200, speed: 1 },
 };
 
@@ -71,7 +66,7 @@ export const OBSTACLES: Record<ObstacleKind, { name: Words; length: number; widt
 
 export interface Track {
   /** Od tej nazwy zależy zapis rekordu w telefonie, więc nie wolno jej zmieniać. */
-  id: TrackId;
+  id: string;
   /** Wygląd trasy. */
   theme: Theme;
   name: Words;
@@ -96,8 +91,7 @@ export interface Track {
   obstacles?: Obstacle[];
 }
 
-/** Wszystkie trasy. Na ekranie wyboru układają się według terenu, a w mistrzostwach według własnej listy. */
-export const TRACKS: Track[] = [
+const FIRST_TRACKS: Track[] = [
   {
     id: 'eight',
     theme: 'eight',
@@ -888,7 +882,7 @@ export const TRACKS: Track[] = [
   },
   {
     id: 'boulevard',
-    theme: 'city',
+    theme: 'town',
     name: { en: 'Boulevard', pl: 'Bulwar' },
     level: 1,
     wider: 12,
@@ -1292,6 +1286,9 @@ export const TRACKS: Track[] = [
     ],
   },
 ];
+
+/** Wszystkie trasy. Na ekranie wyboru układają się według terenu, a w mistrzostwach według własnej listy. */
+export const TRACKS: Track[] = [...FIRST_TRACKS, ...MORE_TRACKS];
 
 /** Od środka do krawędzi asfaltu na wąskiej trasie. Na szerszych wszystkie te odległości rosną o `wider`. */
 export const ROAD = 30;

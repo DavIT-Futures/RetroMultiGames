@@ -22,7 +22,7 @@ const STONE = ramp(0x2c2a30, 0x5c5a60, 0x94928e, 0xd4d0c4);
 const COAL = ramp(0x07070c, 0x20202c, 0x606070);
 
 /** Bryła z kul, która stoi na ziemi w podanym punkcie. Skala powiększa ją razem z cieniem. */
-function fromBalls(width: number, height: number, baseY: number, balls: Ball[], shadow: { x: number; y: number }, scale = 1): Prop {
+export function fromBalls(width: number, height: number, baseY: number, balls: Ball[], shadow: { x: number; y: number }, scale = 1): Prop {
   const [w, h, base] = [Math.ceil(width * scale), Math.ceil(height * scale), Math.round(baseY * scale)];
   const picture = new Picture(w, h);
   const scaled = balls.map((ball): Ball => ({
@@ -44,7 +44,7 @@ function fromBalls(width: number, height: number, baseY: number, balls: Ball[], 
 }
 
 /** Miękki cień na ziemi. */
-function castShadow(picture: Picture, centerX: number, centerY: number, rx: number, ry: number): void {
+export function castShadow(picture: Picture, centerX: number, centerY: number, rx: number, ry: number): void {
   for (let y = Math.floor(centerY - ry); y <= centerY + ry; y++) {
     for (let x = Math.floor(centerX - rx); x <= centerX + rx; x++) {
       const distance = Math.hypot((x - centerX) / rx, (y - centerY) / ry);
@@ -55,9 +55,9 @@ function castShadow(picture: Picture, centerX: number, centerY: number, rx: numb
 
 let seed = 0;
 /** Kolejna stała liczba losowa: każda ozdoba wychodzi inna, ale zawsze taka sama. */
-const next = () => random(++seed, 4711);
-const between = (from: number, to: number) => from + next() * (to - from);
-const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)]!;
+export const next = () => random(++seed, 4711);
+export const between = (from: number, to: number) => from + next() * (to - from);
+export const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)]!;
 
 /** Zaczyna losowanie od nowa, żeby każda trasa wyglądała zawsze tak samo. */
 export function resetProps(): void {
@@ -443,8 +443,8 @@ export function windmill(): Prop {
   return { picture, baseX: cx, baseY: base + 6 };
 }
 
-const beast = (balls: Ball[], scale: number): Prop => fromBalls(40, 30, 26, next() > 0.5 ? balls : balls.map((ball) => ({ ...ball, x: -ball.x })), { x: 11, y: 4 }, scale);
-const legs = (places: number[], length: number, colors: Ramp): Ball[] => places.flatMap((x) => Array.from({ length }, (_, i): Ball => ({ x, y: -i, z: -4, rx: 1, ry: 1, colors })));
+export const beast = (balls: Ball[], scale: number): Prop => fromBalls(40, 30, 26, next() > 0.5 ? balls : balls.map((ball) => ({ ...ball, x: -ball.x })), { x: 11, y: 4 }, scale);
+export const legs = (places: number[], length: number, colors: Ramp): Ball[] => places.flatMap((x) => Array.from({ length }, (_, i): Ball => ({ x, y: -i, z: -4, rx: 1, ry: 1, colors })));
 
 export function sheep(): Prop {
   const wool = Array.from({ length: 16 }, (): Ball => ({ x: between(-6, 6), y: -between(6, 12), z: next() * 4, rx: between(2.2, 3.4), ry: between(2, 3), colors: WHITE, fur: 0.4 }));
@@ -474,59 +474,6 @@ export function penguin(): Prop {
     { x: x + 1.6, y: y - 13.4, z: 4.5, rx: 1.8, ry: 0.8, colors: ramp(0xb05808, 0xffb030, 0xffe8a0) },
   ];
   return fromBalls(44, 28, 23, [...one(-8, -3), ...one(8, -2), ...one(0, 2)], { x: 10, y: 4 }, 1.25);
-}
-
-/** Wieżowiec z oświetlonymi oknami i neonem. */
-export function building(): Prop {
-  const walls = pick([ramp(0x0c0a28, 0x2a2260, 0x5846a0, 0x9080d8), ramp(0x07141f, 0x183c5a, 0x347898, 0x80c8dc), ramp(0x180a24, 0x4c2458, 0x8c4488, 0xd890c8)]);
-  const neon = toRgb(pick([0xff3cb4, 0x38f0f0, 0xffd23c, 0x7cff5c]));
-  const width = 58 + Math.floor(next() * 5) * 8;
-  const wall = 62 + Math.floor(next() * 7) * 12;
-  const roof = 34;
-  const picture = new Picture(width + 34, wall + roof + 8);
-  const top = roof + 2;
-  for (let y = 14; y < wall + roof; y++) for (let x = 0; x < 30; x++) picture.set(width + x, y + 4, INK, 0.5 * smoothstep(30, 20, x));
-  const body = new Picture(width + 34, wall + roof + 8);
-  for (let y = 0; y < roof; y++) {
-    for (let x = 0; x < width; x++) {
-      const isEdge = x < 3 || x >= width - 3 || y < 3 || y >= roof - 3;
-      body.set(x, y + 2, shade(walls, isEdge ? 0.95 : 0.46 + (random(x, y) - 0.5) * 0.12 - (x < 6 || y < 6 ? 0.16 : 0), x, y));
-    }
-  }
-  // Na dachu klimatyzatory, a czasem zbiornik albo lądowisko.
-  const extra = Math.floor(next() * 3);
-  if (extra === 0) {
-    for (let y = -9; y <= 9; y++) for (let x = -13; x <= 13; x++) if (Math.abs(Math.hypot(x, y * 1.4) - 11) < 1.4 || ((Math.abs(x) === 4 || Math.abs(x) === 5) && Math.abs(y) < 5) || (y === 0 && Math.abs(x) < 5)) body.set((width >> 1) + x, 18 + y, [255, 214, 90]);
-  } else {
-    for (let i = 0; i < 3; i++) {
-      const x = 9 + i * ((width - 24) / 3);
-      body.fill(Math.round(x), 12, 13, 12, shade(STEEL, 0.3, 0, 0));
-      body.fill(Math.round(x), 9, 13, 8, shade(STEEL, 0.62, 0, 0));
-      body.fill(Math.round(x) + 3, 11, 7, 4, walls[2]!);
-    }
-    if (extra === 1) drawBalls(body, [{ x: width - 16, y: 11, rx: 8, ry: 7, colors: STEEL, shine: 0.5 }], 0, 0);
-  }
-  for (let y = 0; y < wall; y++) for (let x = 0; x < width; x++) body.set(x, top + y, shade(walls, 0.42 - (x / width) * 0.22 - (y < 4 ? 0.14 : 0) + (x % 10 === 0 ? 0.08 : 0), x, y));
-  for (let y = 22; y < wall - 14; y += 11) {
-    for (let x = 5; x < width - 7; x += 10) {
-      const isLit = next() > 0.4;
-      const glass = isLit ? toRgb(next() > 0.25 ? 0xffe08a : 0x9ae8ff) : walls[3]!;
-      body.fill(x, top + y, 6, 7, glass);
-      body.fill(x, top + y, 6, 1, INK, 0.4);
-      if (isLit) body.fill(x, top + y + 7, 6, 2, glass, 0.3);
-      else body.fill(x + 1, top + y + 1, 1, 5, walls[10]!);
-    }
-  }
-  // Sklep na parterze i neon nad oknami z odblaskiem na ścianie.
-  body.fill(4, top + wall - 13, width - 8, 11, toRgb(0xffd890));
-  for (let x = 4; x < width - 4; x += 9) body.fill(x, top + wall - 13, 1, 11, walls[2]!);
-  for (let x = 2; x < width - 2; x++) for (let y = 0; y < 4; y++) body.set(x, top + wall - 17 + y, x % 10 < 5 ? neon : [240, 240, 250], 1 - y * 0.12);
-  body.fill(4, top + 4, width - 8, 14, neon, 0.2);
-  for (let x = 8; x < width - 8; x++) if (x % 11 < 8) body.fill(x, top + 7, 1, x % 11 < 2 || x % 11 > 5 ? 8 : 2 + (x % 3), neon);
-  body.fill(6, top + 17, width - 12, 1, neon);
-  body.finish(INK, { x: 0, y: 0, alpha: 0 });
-  picture.paste(body, 0, 0);
-  return { picture, baseX: width / 2, baseY: top + wall };
 }
 
 /** Rząd zaparkowanych aut. */
