@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { COMMON, t } from '../language';
 import { PIXEL } from '../pixels';
-import { paintPortrait, portraitImage, Showroom } from '../race/carArt';
+import { paintPortrait, PORTRAIT, portraitImage, Showroom } from '../race/carArt';
 import { chooseCar, chosenCar, giftLevel, isAvailable, loadSeason } from '../race/championship';
 import { CLASSES, LEVELS } from '../race/classes';
 import { MODELS, type CarModel } from '../race/garage';
@@ -11,9 +11,12 @@ import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
 
 const CELL_WIDTH = 200;
-/** Obrót auta na podeście: radiany na sekundę i czas jednej klatki. */
+/** Obrót auta na podeście w radianach na sekundę. */
 const SPIN = 0.7;
-const SPIN_STEP = 70;
+/** Przygotowanie i malowanie auta zajmują najwyżej taką część czasu, żeby ekran się nie zacinał. */
+const PAINT_SHARE = 0.4;
+/** Najwięcej milisekund przygotowań w jednej klatce. */
+const PREPARE_TIME = 40;
 
 /** Wybór auta przed wyścigiem. Zablokowane można obejrzeć, ale nie da się nimi jechać. */
 export class GarageScene extends Phaser.Scene {
@@ -22,19 +25,24 @@ export class GarageScene extends Phaser.Scene {
   private isCup = false;
   private model!: CarModel;
   private showroom!: Showroom;
-  private angle = 0.6;
-  private sinceSpin = 0;
+  /** Duży obrazek auta, a do czasu jego przygotowania mały portret. */
+  private car!: Phaser.GameObjects.Image;
+  private carY = 0;
+  private angle = 0;
+  private isSpinning = false;
+  private lastPaint = 0;
+  private paintTime = 0;
 
   constructor() {
     super('raceGarage');
   }
 
-  init(data: { trackId?: Track['id']; isCup?: boolean; model?: CarModel; angle?: number }): void {
+  init(data: { trackId?: Track['id']; isCup?: boolean; model?: CarModel }): void {
     this.trackId = data.trackId ?? TRACKS[0]!.id;
     this.isCup = data.isCup ?? false;
     this.model = data.model ?? chosenCar(this.isCup);
-    this.angle = data.angle ?? 0.6;
-    this.sinceSpin = 0;
+    this.angle = PORTRAIT.angle;
+    this.isSpinning = false;
   }
 
   create(): void {
@@ -52,9 +60,17 @@ export class GarageScene extends Phaser.Scene {
     const stage = top + 385 + spare * 0.12;
     this.add.image(width / 2, stage + 60, paintPodium(this)).setScale(PIXEL);
     this.showroom = new Showroom(model);
-    this.showroom.draw(this, this.angle);
-    const car = this.add.image(width / 2, stage - 50, Showroom.IMAGE).setScale(PIXEL * 1.5);
-    if (!isOpen) car.setTint(0x1a1440);
+    this.carY = stage - 50;
+    this.car = this.add.image(width / 2, this.carY, '');
+    if (!isOpen) this.car.setTint(0x1a1440);
+    this.lastPaint = performance.now();
+    // Auto, które gracz już oglądał, jest gotowe od razu.
+    if (this.showroom.prepare(0)) this.startSpinning();
+    else {
+      paintPortrait(this, model);
+      const place = Showroom.portraitPlace(this.carY, PIXEL * 1.5);
+      this.car.setTexture(portraitImage(model)).setY(place.y).setScale(place.scale);
+    }
 
     const info = stage + 270 + spare * 0.06;
     this.add
@@ -89,16 +105,32 @@ export class GarageScene extends Phaser.Scene {
     onResize(this, () => this.show(this.model));
   }
 
-  override update(_time: number, delta: number): void {
-    this.sinceSpin += delta;
-    if (this.sinceSpin < SPIN_STEP) return;
-    this.angle += (SPIN * Math.min(this.sinceSpin, 200)) / 1000;
-    this.sinceSpin = 0;
+  override update(): void {
+    // Czas prosto z zegara, bo Phaser wygładza długość klatki i przy małej płynności auto prawie by stało.
+    const now = performance.now();
+    const passed = now - this.lastPaint;
+    if (!this.isSpinning) {
+      this.lastPaint = now;
+      if (this.showroom.prepare(Math.min(PREPARE_TIME, passed * PAINT_SHARE))) this.startSpinning();
+      return;
+    }
+    if (passed < this.paintTime / PAINT_SHARE) return;
+    this.angle += (SPIN * Math.min(passed, 250)) / 1000;
+    this.lastPaint = now;
     this.showroom.draw(this, this.angle);
+    this.paintTime = performance.now() - now;
+  }
+
+  private startSpinning(): void {
+    this.isSpinning = true;
+    this.lastPaint = performance.now();
+    this.paintTime = 0;
+    this.showroom.draw(this, this.angle);
+    this.car.setTexture(Showroom.IMAGE).setY(this.carY).setScale(PIXEL * 1.5);
   }
 
   private show(model: CarModel): void {
-    this.scene.restart({ trackId: this.trackId, isCup: this.isCup, model, angle: this.angle });
+    this.scene.restart({ trackId: this.trackId, isCup: this.isCup, model });
   }
 
   /** Jak zdobyć zablokowane auto. */

@@ -326,13 +326,20 @@ function* carveSurface(body: Body, step: number): Generator<void, Surface> {
   const design = DESIGNS[body];
   const [columns, rows, layers] = [27, 16, 15].map((size) => Math.ceil(size / step) + 4) as [number, number, number];
   const grid: (Part | null)[] = new Array(columns * rows * layers).fill(null);
+  /** To samo co grid, tylko szybsze do liczenia sąsiadów: 1 to puste miejsce. */
+  const empty = new Uint8Array(grid.length).fill(1);
   const position = (i: number, j: number, k: number) => [(i + 0.5) * step - 13.5, (j + 0.5) * step - 8, (k - 1.5) * step] as const;
   const index = (i: number, j: number, k: number) => (k * rows + j) * columns + i;
   for (let i = 2; i < columns - 2; i++) {
     const cut = cutAt(design, position(i, 0, 0)[0]);
     for (let j = 2; j < rows - 2; j++) {
       const [, y] = position(i, j, 0);
-      for (let k = 2; k < layers - 2; k++) grid[index(i, j, k)] = cut(y, (k - 1.5) * step);
+      for (let k = 2; k < layers - 2; k++) {
+        const part = cut(y, (k - 1.5) * step);
+        if (!part) continue;
+        grid[index(i, j, k)] = part;
+        empty[index(i, j, k)] = 0;
+      }
     }
     yield;
   }
@@ -345,13 +352,14 @@ function* carveSurface(body: Body, step: number): Generator<void, Surface> {
         const at = index(i, j, k);
         const part = grid[at];
         if (!part) continue;
-        if (grid[at - 1] && grid[at + 1] && grid[at - ROW] && grid[at + ROW] && grid[at + LAYER] && grid[at - LAYER]) continue;
+        if (!(empty[at - 1]! | empty[at + 1]! | empty[at - ROW]! | empty[at + ROW]! | empty[at + LAYER]! | empty[at - LAYER]!)) continue;
         // Kierunek od pełnych sąsiadów do pustych.
         let [nx, ny, nz] = [0, 0, 0];
         for (let c = -2; c <= 2; c++) {
           for (let b = -2; b <= 2; b++) {
+            const row = at + b * ROW + c * LAYER;
             for (let a = -2; a <= 2; a++) {
-              if (grid[at + a + b * ROW + c * LAYER]) continue;
+              if (!empty[row + a]) continue;
               nx += a;
               ny += b;
               nz += c;
@@ -406,13 +414,20 @@ interface Pose {
   dot?: number;
 }
 
+/** Bufory są wspólne dla wszystkich rysunków, bo tworzenie ich w każdej klatce zacinało animację. */
+let depthBuffer = new Float32Array(0);
+let foundBuffer = new Int32Array(0);
+
 /** Rysuje powierzchnię z bufora głębi: w każdym pikselu zostaje punkt najbliżej patrzącego. */
 function draw(picture: Picture, surface: Surface, colors: Record<Part, Ramp>, { angle, pitch, roll = 0, scale, centerX, centerY, dot = 1 }: Pose): void {
   const [cos, sin, cosPitch, sinPitch] = [Math.cos(angle), Math.sin(angle), Math.cos(pitch), Math.sin(pitch)];
   const [cosRoll, sinRoll] = [Math.cos(roll), Math.sin(roll)];
   const { width, height } = picture;
-  const depths = new Float32Array(width * height).fill(-Infinity);
-  const found = new Int32Array(width * height).fill(-1);
+  const size = width * height;
+  if (depthBuffer.length < size) [depthBuffer, foundBuffer] = [new Float32Array(size), new Int32Array(size)];
+  const [depths, found] = [depthBuffer, foundBuffer];
+  depths.fill(-Infinity, 0, size);
+  found.fill(-1, 0, size);
   const { x, y, z, nx, ny, nz, parts } = surface;
   for (let i = 0; i < parts.length; i++) {
     const right = y[i]! * cosRoll - z[i]! * sinRoll;
@@ -449,7 +464,7 @@ function draw(picture: Picture, surface: Surface, colors: Record<Part, Ramp>, { 
       // Niebo odbija się w górnych powierzchniach, a błysk jest tylko tam, gdzie pada światło.
       const glint = isShiny ? smoothstep(0.9, 1, light) * 0.24 : 0;
       const glow = part === 'lamp' ? 0.3 : 0;
-      picture.set(px, py, shade(colors[part], clamp(0.13 + light * 0.62 + glint + glow), px, py));
+      picture.put(px, py, shade(colors[part], clamp(0.13 + light * 0.62 + glint + glow), px, py));
     }
   }
 }
@@ -527,13 +542,20 @@ export function forgetOtherCars(scene: Phaser.Scene, models: CarModel[], all: Ca
 }
 
 /** Małe portrety do wyboru auta. */
-export const PORTRAIT = { width: 82, height: 64 };
+export const PORTRAIT = { width: 82, height: 64, scale: 2.9, middle: 0.66, angle: 0.55 };
 
 export function paintPortrait(scene: Phaser.Scene, model: CarModel): void {
   const name = portraitImage(model);
   if (scene.textures.exists(name)) return;
   const picture = new Picture(PORTRAIT.width, PORTRAIT.height);
-  draw(picture, surfaceOf(model.body, 0.28), colorsOf(model), { angle: 0.55, pitch: 0, scale: 2.9, centerX: PORTRAIT.width / 2, centerY: PORTRAIT.height * 0.66, dot: 2 });
+  draw(picture, surfaceOf(model.body, 0.28), colorsOf(model), {
+    angle: PORTRAIT.angle,
+    pitch: 0,
+    scale: PORTRAIT.scale,
+    centerX: PORTRAIT.width / 2,
+    centerY: PORTRAIT.height * PORTRAIT.middle,
+    dot: 2,
+  });
   picture.finish(INK, { x: 1, y: 2, alpha: 0.4 });
   picture.addTo(scene, name);
 }
@@ -549,25 +571,49 @@ export function* carPicture(model: CarModel, angle: number, scale: number): Gene
   return picture;
 }
 
+/** Powierzchnie dużych aut, które gracz już oglądał. */
+const showroomSurfaces = new Map<Body, Surface>();
+
 /** Duże auto, które kręci się na podeście. */
 export class Showroom {
   static readonly IMAGE = 'race-showroom';
   static readonly WIDTH = 250;
   static readonly HEIGHT = 200;
-  private readonly surface: Surface;
+  private static readonly SCALE = 8.4;
   private readonly colors: Record<Part, Ramp>;
+  private readonly picture = new Picture(Showroom.WIDTH, Showroom.HEIGHT);
+  private readonly steps: Generator<void, Surface>;
 
-  constructor(model: CarModel) {
-    this.surface = surfaceOf(model.body, 0.19);
+  constructor(private readonly model: CarModel) {
     this.colors = colorsOf(model);
+    this.steps = carveSurface(model.body, 0.19);
+  }
+
+  /** Przygotowuje auto najwyżej przez tyle milisekund i mówi, czy jest już gotowe. */
+  prepare(time: number): boolean {
+    const { body } = this.model;
+    const end = performance.now() + time;
+    while (!showroomSurfaces.has(body)) {
+      const { done, value } = this.steps.next();
+      if (done) showroomSurfaces.set(body, value);
+      else if (performance.now() > end) return false;
+    }
+    return true;
   }
 
   draw(scene: Phaser.Scene, angle: number): void {
-    const { WIDTH, HEIGHT, IMAGE } = Showroom;
-    const picture = new Picture(WIDTH, HEIGHT);
-    draw(picture, this.surface, this.colors, { angle, pitch: 0, scale: 8.4, centerX: WIDTH / 2, centerY: HEIGHT * 0.62, dot: 3 });
+    const { WIDTH, HEIGHT, IMAGE, SCALE } = Showroom;
+    const { picture } = this;
+    picture.clear();
+    draw(picture, showroomSurfaces.get(this.model.body)!, this.colors, { angle, pitch: 0, scale: SCALE, centerX: WIDTH / 2, centerY: HEIGHT * 0.62, dot: 3 });
     picture.finish(INK, { x: 0, y: 0, alpha: 0 });
     if (scene.textures.exists(IMAGE)) picture.replace(scene, IMAGE);
     else picture.addTo(scene, IMAGE);
+  }
+
+  /** Mały portret w tym samym miejscu i rozmiarze co duże auto, na czas przygotowań. */
+  static portraitPlace(y: number, scale: number): { y: number; scale: number } {
+    const enlarged = (scale * Showroom.SCALE) / PORTRAIT.scale;
+    return { y: y + 0.12 * Showroom.HEIGHT * scale - (PORTRAIT.middle - 0.5) * PORTRAIT.height * enlarged, scale: enlarged };
   }
 }

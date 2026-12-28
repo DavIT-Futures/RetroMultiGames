@@ -76,7 +76,8 @@ export function noise(x: number, y: number): number {
 
 /** Jasność powierzchni zwróconej w danym kierunku. */
 export function lightOn(x: number, y: number, z: number): number {
-  const length = Math.hypot(x, y, z) || 1;
+  // Math.hypot jest tu za wolny, bo ta funkcja działa dla każdego piksela auta.
+  const length = Math.sqrt(x * x + y * y + z * z) || 1;
   return clamp((x * LIGHT[0] + y * LIGHT[1] + z * LIGHT[2]) / length);
 }
 
@@ -103,6 +104,20 @@ export class Picture {
     data[i + 3] = total * 255;
   }
 
+  /** Kładzie kryjący kolor bez sprawdzania brzegów i mieszania, czyli dużo szybciej niż set. */
+  put(x: number, y: number, color: Rgb): void {
+    const { data } = this.image;
+    const i = (y * this.width + x) * 4;
+    data[i] = color[0];
+    data[i + 1] = color[1];
+    data[i + 2] = color[2];
+    data[i + 3] = 255;
+  }
+
+  clear(): void {
+    this.image.data.fill(0);
+  }
+
   get(x: number, y: number): Rgb {
     const i = (y * this.width + x) * 4;
     const { data } = this.image;
@@ -124,14 +139,16 @@ export class Picture {
 
   /** Ciemny kontur, a pod nim cień rzucony w prawo i w dół. */
   finish(outline: Rgb, shadow: { x: number; y: number; alpha: number }): void {
-    const solid = Array.from({ length: this.width * this.height }, (_, i) => this.image.data[i * 4 + 3]! > 0);
+    const { data } = this.image;
+    const solid = new Uint8Array(this.width * this.height);
+    for (let i = 0; i < solid.length; i++) solid[i] = data[i * 4 + 3]! > 0 ? 1 : 0;
     const isSolid = (x: number, y: number) =>
-      x >= 0 && y >= 0 && x < this.width && y < this.height && solid[y * this.width + x]!;
+      x >= 0 && y >= 0 && x < this.width && y < this.height && solid[y * this.width + x] === 1;
     for (let y = 0; y < this.height; y++) {
       for (let x = 0; x < this.width; x++) {
         if (isSolid(x, y)) continue;
         if (isSolid(x - 1, y) || isSolid(x + 1, y) || isSolid(x, y - 1) || isSolid(x, y + 1)) this.set(x, y, outline);
-        else if (isSolid(x - shadow.x, y - shadow.y)) this.set(x, y, [0, 0, 0], shadow.alpha);
+        else if (shadow.alpha && isSolid(x - shadow.x, y - shadow.y)) this.set(x, y, [0, 0, 0], shadow.alpha);
       }
     }
   }
