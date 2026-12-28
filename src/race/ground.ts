@@ -234,18 +234,15 @@ function paintRoad(picture: Picture, { line }: Scenery, { colors, tile, hasLines
     paintTurbo(picture, column, row, along - turbo.at * length, side - turbo.side, texture);
     return;
   }
-  if (track.obstacles?.some((obstacle) => paintObstacle(picture, column, row, course, obstacle, along, side))) return;
+  if (track.obstacles?.some((obstacle) => paintObstacle(picture, column, row, course, obstacle, along, side, colors, light))) return;
   if (hasLines && !isArrow && (isEdgeLine || isMiddle || isBox) && texture + random(column, row) * 0.3 > 0.5) picture.set(column, row, shade(line, 0.62 + slope, column, row), 0.8);
 }
 
-const OIL_COLORS = ramp(0x07050e, 0x17122a, 0x2c2448, 0x8478b0, 0xf4f0ff);
-/** Tęcza na oleju. */
-const SHEEN = [ramp(0x2a0c44, 0x8c34b8, 0xe884f0), ramp(0x083c50, 0x18a0b4, 0x84f4e4), ramp(0x4c3808, 0xc49c28, 0xfff09c)];
+const OIL_COLORS = ramp(0x050407, 0x100e14, 0x2c2a34, 0x5c5a68);
 const PUDDLE_COLORS = ramp(0x123c70, 0x2470b0, 0x58b4e4, 0xb8ecfc, 0xffffff);
-const HOLE_COLORS = ramp(0x07050a, 0x241812, 0x4c3626, 0x8c6c50, 0xd4b48c);
 
 /** Maluje kawałek przeszkody i mówi, czy ona tu jest. Brzeg ma nierówny, ale trzyma się miejsca, które działa na auta. */
-function paintObstacle(picture: Picture, column: number, row: number, course: Course, { kind, at, side }: Obstacle, along: number, across: number): boolean {
+function paintObstacle(picture: Picture, column: number, row: number, course: Course, { kind, at, side }: Obstacle, along: number, across: number, road: Ramp, light: number): boolean {
   const { length: long, width } = OBSTACLES[kind];
   const u = (along - at * course.length) / long;
   const v = (across - side) / width;
@@ -260,27 +257,26 @@ function paintObstacle(picture: Picture, column: number, row: number, course: Co
     // Pęknięcia wokół dziury.
     const crack = Math.abs(((angle * 1.1 + noise(away * 4, seed) * 1.6 + 7) % 1) - 0.5) < 0.05 / Math.max(0.4, away);
     if (depth > 1.12) {
-      if (crack && depth < 1.75) picture.set(column, row, BLACK, 0.7);
-      return crack && depth < 1.75;
+      if (!crack || depth > 1.75) return false;
+      picture.set(column, row, shade(road, light - 0.3, column, row));
+      return true;
     }
-    // W głąb ekranu ściana dziury jest w cieniu, a bliższa łapie światło.
+    // Dziura jest z tego samego materiału co droga. W głębi ekranu jej ściana jest w cieniu, a bliższa łapie światło.
     const { dx, dy } = sampleAt(course, at * course.length);
     const near = v * dx + u * dy;
-    const light = depth > 0.92 ? 0.86 : depth > 0.6 ? 0.34 + near * 0.42 : 0.08 + near * 0.08;
-    picture.set(column, row, shade(HOLE_COLORS, light + grain, column, row));
+    const wall = smoothstep(0.45, 0.85, depth);
+    const rubble = noise(column / 5, row / 4 + seed) > 0.7 ? 0.1 : 0;
+    const inside = light - 0.24 + rubble * (1 - wall) + wall * near * 0.5;
+    picture.set(column, row, shade(road, depth > 0.96 ? light + 0.36 : inside, column, row));
     return true;
   }
   // Kilka kropel obok plamy.
   const isDrop = depth > 1.12 && depth < 1.5 && noise(column / 5 + seed, row / 4) > 0.8;
   if (depth > 1 && !isDrop) return false;
   if (kind === 'oil') {
-    const swirl = Math.sin(depth * 9 + noise(column / 11, row / 8) * 7);
-    const shine = noise(column / 13 + seed, row / 5 + 40);
-    if (shine > 0.74) picture.set(column, row, shade(OIL_COLORS, 0.9 + grain, column, row));
-    else if (!isDrop && swirl > 0.35) {
-      const colors = SHEEN[Math.floor(noise(column / 20 + 5, row / 15 + seed) * 5) % 3]!;
-      picture.set(column, row, shade(colors, 0.2 + (swirl - 0.35) * 0.75 + grain, column, row));
-    } else picture.set(column, row, shade(OIL_COLORS, (depth > 0.92 ? 0.62 : 0.2) + grain, column, row));
+    // Czarna plama z cieńszym brzegiem i jednym miękkim odblaskiem.
+    const shine = Math.exp(-(((u + 0.3) / 0.45) ** 2 + ((v + 0.35) / 0.22) ** 2)) * 0.45;
+    picture.set(column, row, shade(OIL_COLORS, 0.08 + (depth > 0.93 ? 0.55 : shine) + grain, column, row));
     return true;
   }
   const waves = noise(column / 9 + noise(row / 12, column / 26) * 3, row / 3.2 + seed);

@@ -63,7 +63,7 @@ export class RaceSound {
     this.squeal = this.addHiss('bandpass', 1500, 3);
     this.gravel = this.addHiss('lowpass', 620, 0.6);
     const [player] = cars;
-    this.last = { vx: player!.vx, vy: player!.vy, flying: player!.flying, boost: player!.boost, wet: player!.wet };
+    this.last = { vx: player!.vx, vy: player!.vy, flying: player!.flying, boost: player!.boost, wet: !!player!.stain };
   }
 
   /** Dopasowuje dźwięki do tego, co robią auta. Odliczanie to liczba na ekranie, a po starcie 0. */
@@ -85,8 +85,8 @@ export class RaceSound {
     if (change > HIT) this.thump(Math.min(1, change / 90), true);
     else if (last.flying && !player.flying) this.thump(0.45, false);
     if (player.boost > last.boost && last.boost <= 0) this.whoosh();
-    if (player.wet && !last.wet) this.splash(speed);
-    this.last = { vx: player.vx, vy: player.vy, flying: player.flying, boost: player.boost, wet: player.wet };
+    if (player.stain === 'puddle' && !last.wet) this.splash(speed);
+    this.last = { vx: player.vx, vy: player.vy, flying: player.flying, boost: player.boost, wet: !!player.stain };
   }
 
   /** Krótka melodia na mecie: w górę za wygraną, a za resztę spokojniejsza. */

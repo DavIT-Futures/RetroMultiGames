@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { t, type Words } from '../language';
 import { loadSeason, newSeason, startSeason } from '../race/championship';
 import { addPanel } from '../race/hud';
-import { DIFFICULTIES, loadOptions, RIVAL_PACE, saveOptions, type RaceOptions } from '../race/options';
+import { AI_LEVELS, DIFFICULTIES, loadOptions, saveOptions, type RaceOptions } from '../race/options';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
 
@@ -18,8 +18,8 @@ const SWITCH = { on: { en: 'On', pl: 'Tak' }, off: { en: 'Off', pl: 'Nie' } };
 const OPTIONS: Option[] = [
   {
     key: 'difficulty',
-    label: { en: 'Difficulty', pl: 'Trudność' },
-    values: Object.fromEntries(DIFFICULTIES.map((id) => [id, RIVAL_PACE[id].name])),
+    label: { en: 'AI level', pl: 'Poziom AI' },
+    values: Object.fromEntries(DIFFICULTIES.map((id) => [id, AI_LEVELS[id].name])),
   },
   { key: 'sound', label: { en: 'Sound', pl: 'Dźwięk' }, values: { loud: { en: 'Loud', pl: 'Głośny' }, quiet: { en: 'Quiet', pl: 'Cichy' }, off: { en: 'Off', pl: 'Nie' } } },
   {
@@ -59,7 +59,7 @@ export class RaceOptionsScene extends Phaser.Scene {
     });
     const last = first + OPTIONS.length * (ROW.height + ROW.gap);
     this.add
-      .text(width / 2, last - ROW.height / 2 + 4, t({ en: 'A championship keeps the difficulty it began with', pl: 'Trwające mistrzostwa zachowują swoją trudność' }), {
+      .text(width / 2, last - ROW.height / 2 + 4, t({ en: 'A championship keeps the AI level it began with', pl: 'Trwające mistrzostwa zachowują swój poziom AI' }), {
         fontFamily: TEXT_FONT,
         fontSize: 48,
         color: COLORS.accent,

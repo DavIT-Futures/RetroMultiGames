@@ -1,15 +1,16 @@
 import type { Words } from '../language';
+import type { Skill } from './rules';
 
 const KEY = 'retromultigames.raceOptions';
 
 export const DIFFICULTIES = ['easy', 'normal', 'hard'] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
 
-/** Poziomy trudności: prędkość rywali jako część zwykłej. */
-export const RIVAL_PACE: Record<Difficulty, { name: Words; pace: number }> = {
-  easy: { name: { en: 'Easy', pl: 'Łatwy' }, pace: 0.95 },
-  normal: { name: { en: 'Normal', pl: 'Średni' }, pace: 1.03 },
-  hard: { name: { en: 'Hard', pl: 'Trudny' }, pace: 1.08 },
+/** Poziomy AI: jak szybko i jak dobrze jeżdżą rywale. */
+export const AI_LEVELS: Record<Difficulty, Skill & { name: Words }> = {
+  easy: { name: { en: 'Low', pl: 'Niski' }, pace: 0.98, skill: 0.4, mercy: 0.1 },
+  normal: { name: { en: 'Medium', pl: 'Średni' }, pace: 1.02, skill: 0.8, mercy: 0.05 },
+  hard: { name: { en: 'High', pl: 'Duży' }, pace: 1.05, skill: 1, mercy: 0 },
 };
 
 /** Głośność dźwięków wyścigu. */
@@ -17,7 +18,7 @@ export const VOLUMES = { loud: 1, quiet: 0.35, off: 0 };
 
 export interface RaceOptions {
   sound: keyof typeof VOLUMES;
-  /** Trudność zwykłych wyścigów i następnych mistrzostw. */
+  /** Poziom AI zwykłych wyścigów i następnych mistrzostw. */
   difficulty: Difficulty;
   arrows: 'small' | 'medium' | 'large';
   /** Czy są czerwone strzałki do skrętu z dohamowaniem. */

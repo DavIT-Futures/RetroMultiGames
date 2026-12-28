@@ -5,7 +5,7 @@ import { paintPortrait, portraitImage } from '../race/carArt';
 import { chosenCar, CUP_TRACKS, DRIVERS, isOver, loadSeason, newGift, newSeason, POINTS, rivalsFor, seasonLevel, standings, startSeason, type Season } from '../race/championship';
 import { CLASSES } from '../race/classes';
 import { addPanel, cardImage, cupImage } from '../race/hud';
-import { DIFFICULTIES, RIVAL_PACE } from '../race/options';
+import { AI_LEVELS, DIFFICULTIES } from '../race/options';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
 
@@ -29,7 +29,7 @@ export class ChampionshipScene extends Phaser.Scene {
       .setOrigin(0.5, 0)
       .setShadow(5, 5, COLORS.titleShadow, 0);
     const level = t(CLASSES[seasonLevel(season)].name);
-    const difficulty = season.round ? `, ${t(RIVAL_PACE[season.difficulty].name).toLowerCase()}` : '';
+    const difficulty = season.round ? `, AI: ${t(AI_LEVELS[season.difficulty].name).toLowerCase()}` : '';
     const race = t({
       en: `Race ${season.round + 1} of ${CUP_TRACKS.length}. ${level} class${difficulty}`,
       pl: `Wyścig ${season.round + 1} z ${CUP_TRACKS.length}. Klasa ${level}${difficulty}`,
@@ -126,8 +126,8 @@ export class ChampionshipScene extends Phaser.Scene {
         y,
         width: 316,
         height: 116,
-        fontSize: 64,
-        label: t(RIVAL_PACE[difficulty].name),
+        fontSize: 60,
+        label: `AI: ${t(AI_LEVELS[difficulty].name)}`,
         highlighted: difficulty === season.difficulty,
         onPress: () => {
           startSeason({ ...season, difficulty });

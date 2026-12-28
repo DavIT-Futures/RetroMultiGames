@@ -4,6 +4,7 @@ import { paintPortrait, portraitImage } from '../race/carArt';
 import { CLASSES, LEVELS } from '../race/classes';
 import { MODELS } from '../race/garage';
 import { addPanel, cardImage, cupImage } from '../race/hud';
+import { AI_LEVELS, DIFFICULTIES, loadOptions, saveOptions } from '../race/options';
 import { formatTime, isUnlocked, loadResult } from '../race/results';
 import { SCENERY } from '../race/scenery';
 import { TERRAINS, tracksIn, type Terrain } from '../race/terrains';
@@ -64,7 +65,20 @@ export class TrackScene extends Phaser.Scene {
     const cardHeight = 2 * PIXEL * Math.floor((rowHeight - GAP) / (2 * PIXEL));
     tracksIn(chosenTerrain).forEach((track, i) => this.addCard(track, width / 2, from + i * rowHeight + cardHeight / 2, ROW_WIDTH, cardHeight));
 
-    addButton(this, { x: width / 2, y: height - 110, width: 460, label: t({ en: 'Back', pl: 'Wróć' }), onPress: () => this.scene.start('raceMode') });
+    const y = height - 110;
+    addButton(this, { x: width / 2 - 313, y, width: 370, label: t({ en: 'Back', pl: 'Wróć' }), onPress: () => this.scene.start('raceMode') });
+    // Dotknięcie przełącza poziom AI na następny.
+    const { difficulty } = loadOptions();
+    addButton(this, {
+      x: width / 2 + 191,
+      y,
+      width: 614,
+      label: `${t({ en: 'AI level', pl: 'Poziom AI' })}: ${t(AI_LEVELS[difficulty].name)}`,
+      onPress: () => {
+        saveOptions({ difficulty: DIFFICULTIES[(DIFFICULTIES.indexOf(difficulty) + 1) % DIFFICULTIES.length] });
+        this.scene.restart();
+      },
+    });
     onResize(this, () => this.scene.restart());
   }
 

@@ -1,6 +1,6 @@
 import { LEVELS, type Level } from './classes';
 import { MODELS, rivalModels, type CarModel } from './garage';
-import { loadOptions, RIVAL_PACE, type Difficulty } from './options';
+import { AI_LEVELS, loadOptions, type Difficulty } from './options';
 import { isUnlocked, loadCar, saveCar } from './results';
 import type { Rivals } from './rules';
 import { TRACKS, type Track } from './tracks';
@@ -139,10 +139,12 @@ export function chooseCar(model: CarModel, isCup: boolean): void {
 export function rivalsFor(track: Track, player: CarModel, isCup: boolean): Rivals {
   const season = loadSeason();
   const level = isCup ? track.level : player.level;
-  const { pace } = RIVAL_PACE[isCup ? season.difficulty : loadOptions().difficulty];
+  const { pace, skill, mercy } = AI_LEVELS[isCup ? season.difficulty : loadOptions().difficulty];
   return {
     models: rivalModels(player, level, TRACKS.indexOf(track)),
     pace: CLASS_PACE[level] * pace,
+    skill,
+    mercy,
     round: isCup ? season.round : 0,
   };
 }

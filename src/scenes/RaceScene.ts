@@ -22,7 +22,7 @@ import {
 } from '../race/rules';
 import { RaceSound } from '../race/sound';
 import { SCENERY } from '../race/scenery';
-import { heightAt, isOffRoad, obstacleNames, surfaceAt, SURFACES, TRACKS, type Track } from '../race/tracks';
+import { heightAt, isOffRoad, obstacleNames, sampleAt, surfaceAt, SURFACES, TRACKS, type Track } from '../race/tracks';
 import { DETAIL, imageSize, screenY, VIEW, viewHeight } from '../race/view';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
@@ -59,6 +59,12 @@ const PUFF_EVERY = 0.045;
 const BOOST_TINT = 0x5cf0f0;
 /** Barwa wody pryskającej z kałuży. */
 const SPLASH_TINT = 0x8cd8ff;
+/** Rozjeżdżanie plam: barwa smug, barwa kolein w samej plamie i jak daleko auto ciągnie smugi. */
+const SMEARS = { oil: { color: 0x060508, rut: 0x4c4858, reach: 190 }, puddle: { color: 0x4aa8dc, rut: 0x174a78, reach: 130 } };
+/** Smuga ma szerokość auta i składa się z wąskich pasów, z których każdy kończy się gdzie indziej. */
+const STREAKS = 13;
+/** Tak daleko od przeszkody nowy wyścig zmywa stare smugi. */
+const WASHED = 190;
 /** Tyle milisekund musi się utrzymać nowa pozycja auta. */
 const POSE_HOLD = 60;
 
@@ -77,6 +83,17 @@ interface Round {
   isCup: boolean;
   /** Czy melodia na mecie jeszcze nie zagrała. */
   isFanfareDue: boolean;
+}
+
+/** Olej albo woda, którą auto rozciąga za sobą. */
+interface Smear {
+  kind: keyof typeof SMEARS;
+  /** Jaka droga dzieli auto od plamy. */
+  distance: number;
+  x: number;
+  y: number;
+  /** Jak daleko sięga każdy pas smugi, od 0 do 1. */
+  streaks: number[];
 }
 
 interface Puff {
@@ -109,12 +126,15 @@ export class RaceScene extends Phaser.Scene {
   private sounds: RaceSound | null = null;
   /** Trasa jeszcze się maluje na osobnym ekranie, więc tu nie ma czego rysować. */
   private isLoading = false;
+  /** Nowy wyścig zaczyna się z nierozjechanymi plamami. */
+  private isFresh = false;
   private world!: Phaser.GameObjects.Container;
   private skids!: Phaser.Textures.DynamicTexture;
   private cars: Phaser.GameObjects.Image[] = [];
   private shadows: Phaser.GameObjects.Image[] = [];
   /** Ostatnie ślady tylnych kół każdego auta albo null, gdy opony nie piszczą. */
   private lastSkids: ({ x: number; y: number }[] | null)[] = [];
+  private smears: (Smear | null)[] = [];
   private beams: Phaser.GameObjects.Image[] = [];
   private marker!: Phaser.GameObjects.Graphics;
   private puffs: Puff[] = [];
@@ -143,6 +163,7 @@ export class RaceScene extends Phaser.Scene {
   /** Z nazwą trasy zaczyna nowy wyścig, a z resztą danych rysuje od nowa ten, który trwa. */
   init(data: Partial<Round> & { trackId?: Track['id']; isCup?: boolean }): void {
     this.lastSkids = [];
+    this.smears = [];
     this.sincePuff = [];
     this.wasFlying = [];
     this.poses = [];
@@ -168,6 +189,7 @@ export class RaceScene extends Phaser.Scene {
     };
     if (skiddedTrack !== track.id && this.textures.exists(SKIDS)) this.textures.remove(SKIDS);
     skiddedTrack = track.id;
+    this.isFresh = true;
   }
 
   create(): void {
@@ -315,6 +337,8 @@ export class RaceScene extends Phaser.Scene {
     this.skids = this.textures.exists(SKIDS)
       ? (this.textures.get(SKIDS) as Phaser.Textures.DynamicTexture)
       : this.textures.addDynamicTexture(SKIDS, imageSize(track.width), imageSize(viewHeight(track.height)))!;
+    if (this.isFresh) this.washRoad();
+    this.isFresh = false;
     this.skids.setFilter(Phaser.Textures.FilterMode.NEAREST);
 
     const picture = (name: string) => this.add.image(0, 0, name, 0).setScale(1 / DETAIL);
@@ -573,6 +597,7 @@ export class RaceScene extends Phaser.Scene {
         .setScale((1 + Math.min(0.35, lift * 0.009)) / DETAIL);
       this.beams[i]?.setPosition(car.x + Math.cos(car.angle) * 9, screenY(car.y + Math.sin(car.angle) * 9, ground));
       this.beams[i]?.setRotation(Math.atan2(Math.sin(car.angle) * VIEW, Math.cos(car.angle)));
+      this.drawSmear(car, i, ground);
       this.drawSkids(car, i, ground);
     });
     this.skids.render();
@@ -608,6 +633,51 @@ export class RaceScene extends Phaser.Scene {
     if (pose.wanted !== wanted) Object.assign(pose, { wanted, since: now });
     if (now - pose.since >= POSE_HOLD) pose.shown = wanted;
     return pose.shown;
+  }
+
+  /** Zmywa smugi wokół plam. Reszta śladów zostaje z poprzedniego wyścigu. */
+  private washRoad(): void {
+    const { course } = this.round.race;
+    for (const { at } of course.track.obstacles ?? []) {
+      const { x, y } = sampleAt(course, at * course.length);
+      const size = 2 * WASHED * DETAIL;
+      this.skids.clear(Math.round((x - WASHED) * DETAIL), Math.round(screenY(y - WASHED, 0) * DETAIL), size, Math.round(size * VIEW));
+    }
+  }
+
+  /** Auto, które przejechało po plamie, rozciąga ją za sobą. Smuga blednie i rwie się na pasy. */
+  private drawSmear(car: Car, index: number, ground: number): void {
+    const { stain } = car;
+    if (stain) this.smears[index] ??= { kind: stain, distance: 0, x: car.x, y: car.y, streaks: Array.from({ length: STREAKS }, () => 0.35 + Math.random() * 0.65) };
+    const smear = this.smears[index];
+    if (!smear) return;
+    if (stain) Object.assign(smear, { kind: stain, distance: 0 });
+    const [dx, dy] = [car.x - smear.x, car.y - smear.y];
+    const moved = Math.hypot(dx, dy);
+    if (moved < 0.7) return;
+    const { color, rut, reach } = SMEARS[smear.kind];
+    const steps = Math.ceil((moved * DETAIL) / 2);
+    if (!car.flying) {
+      // Smuga leży w poprzek ruchu auta, także gdy sunie ono bokiem.
+      const [acrossX, acrossY] = [-dy / moved, dx / moved];
+      smear.streaks.forEach((length, streak) => {
+        const side = (streak - (STREAKS - 1) / 2) * 0.95;
+        // Pod kołami zostaje więcej niż pod środkiem auta.
+        const isWheel = Math.abs(side) > 2.8;
+        const left = 1 - smear.distance / (reach * length);
+        if (left <= 0) return;
+        for (let step = 0; step < steps; step++) {
+          if (Math.random() > (stain ? 0.55 : 0.35 + left)) continue;
+          const x = smear.x + (dx * step) / steps + acrossX * side;
+          const y = smear.y + (dy * step) / steps + acrossY * side;
+          const strength = stain ? 0.8 : (isWheel ? 0.9 : 0.6) * Math.min(1, left * 1.3);
+          this.skids.fill(stain && isWheel ? rut : color, strength, Math.round(x * DETAIL) - 1, Math.round(screenY(y, ground) * DETAIL) - 1, 3, 2);
+        }
+      });
+    }
+    smear.distance += moved;
+    [smear.x, smear.y] = [car.x, car.y];
+    if (smear.distance > reach) this.smears[index] = null;
   }
 
   /** Dwa ciemne pasy za tylnymi kołami. Zostają na torze do końca wyścigu. */
@@ -647,10 +717,10 @@ export class RaceScene extends Phaser.Scene {
       const hasLanded = this.wasFlying[i] && !car.flying;
       this.wasFlying[i] = car.flying;
       this.sincePuff[i] = (this.sincePuff[i] ?? 0) + seconds;
-      const tint = car.wet ? SPLASH_TINT : car.boost > 0 ? BOOST_TINT : isOff ? dust : 0xffffff;
+      const tint = car.stain === 'puddle' ? SPLASH_TINT : car.boost > 0 ? BOOST_TINT : isOff ? dust : 0xffffff;
       if (hasLanded && speed > 60) for (let n = 0; n < 4; n++) this.addPuff(car, tint);
       if (car.flying || this.sincePuff[i]! < PUFF_EVERY) return;
-      if (car.skidding || car.boost > 0 || car.wet || (isOff && speed > 40)) {
+      if (car.skidding || car.boost > 0 || car.stain === 'puddle' || (isOff && speed > 40)) {
         this.addPuff(car, tint);
         this.sincePuff[i] = 0;
       }
