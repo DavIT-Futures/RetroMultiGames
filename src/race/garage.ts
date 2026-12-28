@@ -16,7 +16,20 @@ export type Body =
   | 'muscle'
   | 'monster'
   | 'formula'
-  | 'rover';
+  | 'rover'
+  | 'taxi'
+  | 'police'
+  | 'tractor'
+  | 'pickup'
+  | 'hotrod'
+  | 'ambulance'
+  | 'safari'
+  | 'fire'
+  | 'prototype'
+  | 'roadster'
+  | 'dragster'
+  | 'phantom'
+  | 'truck';
 
 export interface CarModel {
   /** Od tej nazwy zależy zapis wybranego auta w telefonie, więc nie wolno jej zmieniać. */
@@ -81,6 +94,34 @@ export const MODELS: CarModel[] = [
     prize: 'beach',
   },
   {
+    id: 'taxi',
+    name: { en: 'Taxi', pl: 'Taksówka' },
+    description: { en: 'Knows every shortcut', pl: 'Zna każdy skrót' },
+    level: 1,
+    body: 'taxi',
+    color: 0xffd400,
+    accent: 0x17121f,
+    speed: 5,
+    acceleration: 5,
+    grip: 4,
+    prize: 'boulevard',
+  },
+  {
+    id: 'tractor',
+    name: { en: 'Tractor', pl: 'Traktor' },
+    description: { en: 'Slow, but no field can stop it', pl: 'Powolny, ale pole mu niestraszne' },
+    level: 1,
+    body: 'tractor',
+    color: 0x3fa83c,
+    accent: 0xf4c81c,
+    speed: 3,
+    acceleration: 5,
+    grip: 6,
+    mass: 1.8,
+    offRoad: true,
+    prize: 'lane',
+  },
+  {
     id: 'burr',
     name: { en: 'Burr', pl: 'Rzep' },
     description: { en: 'Sticks to the road', pl: 'Mocno trzyma się drogi' },
@@ -134,6 +175,33 @@ export const MODELS: CarModel[] = [
     prize: 'winter',
   },
   {
+    id: 'sheriff',
+    name: { en: 'Sheriff', pl: 'Szeryf' },
+    description: { en: 'A fast patrol car', pl: 'Szybki radiowóz' },
+    level: 2,
+    body: 'police',
+    color: 0x1c2a5c,
+    accent: 0xf4f4fa,
+    speed: 6,
+    acceleration: 5,
+    grip: 5,
+    prize: 'market',
+  },
+  {
+    id: 'lumberjack',
+    name: { en: 'Lumberjack', pl: 'Drwal' },
+    description: { en: 'A pickup loaded with logs', pl: 'Pikap pełen kłód' },
+    level: 2,
+    body: 'pickup',
+    color: 0xb8342c,
+    accent: 0xe8dcc0,
+    speed: 5,
+    acceleration: 6,
+    grip: 5,
+    mass: 1.7,
+    prize: 'birches',
+  },
+  {
     id: 'arrow',
     name: { en: 'Arrow', pl: 'Strzała' },
     description: { en: 'Very fast on the straights', pl: 'Bardzo szybka na prostej' },
@@ -157,6 +225,48 @@ export const MODELS: CarModel[] = [
     acceleration: 7,
     grip: 4,
     prize: 'city',
+  },
+  {
+    id: 'blaze',
+    name: { en: 'Blaze', pl: 'Płomyk' },
+    description: { en: 'Leaps forward, slides in corners', pl: 'Rwie do przodu, ślizga się w zakrętach' },
+    level: 3,
+    body: 'hotrod',
+    color: 0x6a2ca8,
+    accent: 0xffb020,
+    speed: 7,
+    acceleration: 8,
+    grip: 3,
+    prize: 'harvest',
+  },
+  {
+    id: 'siren',
+    name: { en: 'Siren', pl: 'Syrena' },
+    description: { en: 'A heavy ambulance in a hurry', pl: 'Ciężka karetka, zawsze się spieszy' },
+    level: 3,
+    body: 'ambulance',
+    color: 0xf8f8fc,
+    accent: 0x12a058,
+    speed: 6,
+    acceleration: 7,
+    grip: 5,
+    mass: 1.6,
+    prize: 'express',
+  },
+  {
+    id: 'zebra',
+    name: { en: 'Zebra', pl: 'Zebra' },
+    description: { en: 'Keeps its speed off the road', pl: 'Nie zwalnia na poboczu' },
+    level: 3,
+    body: 'safari',
+    color: 0xf0e8d8,
+    accent: 0x2c2830,
+    speed: 5,
+    acceleration: 5,
+    grip: 8,
+    mass: 1.5,
+    offRoad: true,
+    prize: 'mirage',
   },
   {
     id: 'magma',
@@ -188,6 +298,46 @@ export const MODELS: CarModel[] = [
     prize: 'swamp',
   },
   {
+    id: 'fireman',
+    name: { en: 'Fireman', pl: 'Strażak' },
+    description: { en: 'The heaviest one, with a ladder', pl: 'Bardzo ciężki, z drabiną na dachu' },
+    level: 4,
+    body: 'fire',
+    color: 0xd81c24,
+    accent: 0xf8f4ec,
+    speed: 7,
+    acceleration: 6,
+    grip: 7,
+    mass: 3,
+    prize: 'lava',
+  },
+  {
+    id: 'thunder',
+    name: { en: 'Thunder', pl: 'Grom' },
+    description: { en: 'Built for long races', pl: 'Zbudowany na długie wyścigi' },
+    level: 4,
+    body: 'prototype',
+    color: 0x1450c8,
+    accent: 0xff8a1c,
+    speed: 9,
+    acceleration: 5,
+    grip: 6,
+    prize: 'grandprix',
+  },
+  {
+    id: 'lemon',
+    name: { en: 'Lemon', pl: 'Cytryna' },
+    description: { en: 'Open top, very lively', pl: 'Bez dachu i bardzo żwawa' },
+    level: 4,
+    body: 'roadster',
+    color: 0xc8f030,
+    accent: 0x18803c,
+    speed: 6,
+    acceleration: 8,
+    grip: 6,
+    prize: 'interchange',
+  },
+  {
     id: 'icicle',
     name: { en: 'Icicle', pl: 'Sopel' },
     description: { en: 'Fast with good grip, slow to start', pl: 'Szybki i przyczepny, rusza powoli' },
@@ -213,6 +363,46 @@ export const MODELS: CarModel[] = [
     grip: 7,
     offRoad: true,
     prize: 'moon',
+  },
+  {
+    id: 'rocket',
+    name: { en: 'Rocket', pl: 'Rakieta' },
+    description: { en: 'Unbeatable on the straights', pl: 'Na prostej nie do pobicia' },
+    level: 5,
+    body: 'dragster',
+    color: 0xf02c88,
+    accent: 0xfff4e0,
+    speed: 10,
+    acceleration: 9,
+    grip: 3,
+    prize: 'fastlane',
+  },
+  {
+    id: 'phantom',
+    name: { en: 'Phantom', pl: 'Widmo' },
+    description: { en: 'Came from the future', pl: 'Przyjechało z przyszłości' },
+    level: 5,
+    body: 'phantom',
+    color: 0x343a5c,
+    accent: 0x2cf4d0,
+    speed: 8,
+    acceleration: 7,
+    grip: 7,
+    prize: 'metropolis',
+  },
+  {
+    id: 'titan',
+    name: { en: 'Titan', pl: 'Tytan' },
+    description: { en: 'Pushes everyone aside', pl: 'Spycha wszystkich z drogi' },
+    level: 5,
+    body: 'truck',
+    color: 0x0c8c94,
+    accent: 0xffd8a0,
+    speed: 7,
+    acceleration: 6,
+    grip: 9,
+    mass: 3.2,
+    prize: 'quarry',
   },
 ];
 

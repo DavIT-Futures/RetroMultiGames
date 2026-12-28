@@ -21,7 +21,7 @@ import {
   type Race,
 } from '../race/rules';
 import { RaceSound } from '../race/sound';
-import { heightAt, isOffRoad, obstacleNames, sampleAt, SURFACES, type Track } from '../race/tracks';
+import { FENCE, heightAt, isOffRoad, obstacleNames, sampleAt, SURFACES, type Track } from '../race/tracks';
 import { DETAIL, imageSize, screenY, VIEW, viewHeight } from '../race/view';
 import { lookOf, trackToRace, WEATHER_NAMES } from '../race/weather';
 import { fitScreen } from '../screen';
@@ -30,6 +30,10 @@ import { addButton, onResize } from '../ui';
 
 /** Jednostka trasy na ekranie. */
 const UNIT = PIXEL * DETAIL;
+/** Na poziomym ekranie w pionie mieści się mało drogi, więc kamera jest dalej. */
+const WIDE_UNIT = UNIT * 0.8;
+/** Najdalej tyle widać za brzegiem obrazka trasy. Leży tam jego lustrzane odbicie. */
+const OUTSIDE = 60;
 /** Okrągłe przyciski na trasie: strzałki, a nad nimi mniejsze do skrętu z dohamowaniem. */
 const PADS: Record<RaceOptions['arrows'], { pad: number; tuck: number }> = {
   small: { pad: 196, tuck: 148 },
@@ -152,6 +156,8 @@ export class RaceScene extends Phaser.Scene {
   private flames: Phaser.GameObjects.Image[] = [];
   private marker!: Phaser.GameObjects.Graphics;
   private puffs: Puff[] = [];
+  /** Ile jednostek widać za brzegiem trasy na poziomym ekranie. */
+  private outside = 0;
   private rain: Phaser.GameObjects.TileSprite[] = [];
   private drops: { image: Phaser.GameObjects.Image; age: number }[] = [];
   private flash?: Phaser.GameObjects.Rectangle;
@@ -351,9 +357,21 @@ export class RaceScene extends Phaser.Scene {
     else this.startDriving();
   }
 
+  private get isWide(): boolean {
+    return this.scale.width > this.scale.height;
+  }
+
+  /** Piksele ekranu na jednostkę trasy. */
+  private get unit(): number {
+    return this.isWide ? WIDE_UNIT : UNIT;
+  }
+
   private addWorld(): void {
     const { race } = this.round;
-    const { track } = race.course;
+    const { track, samples } = race.course;
+    // W odbiciu nie może być widać drugiego płotu.
+    const edge = Math.min(...samples.map(({ x }) => Math.min(x, track.width - x)));
+    this.outside = Phaser.Math.Clamp(edge - FENCE - (track.wider ?? 0) - 8, 0, OUTSIDE);
     const { night, rain } = lookOf(track);
     // Ślady opon są na osobnym obrazku, który przetrwa pauzę i obrót telefonu.
     this.skids = this.textures.exists(SKIDS)
@@ -382,6 +400,7 @@ export class RaceScene extends Phaser.Scene {
     this.world = this.add
       .container(0, 0, [
         picture(GROUND_IMAGE).setOrigin(0),
+        ...(this.isWide ? [-track.width, track.width].map((x) => picture(GROUND_IMAGE).setOrigin(0).setFlipX(true).setX(x)) : []),
         picture(SKIDS).setOrigin(0).setAlpha(0.62),
         ...this.drops.map(({ image }) => image),
         ...this.beams,
@@ -391,7 +410,7 @@ export class RaceScene extends Phaser.Scene {
         ...this.puffs.map(({ image }) => image),
         this.marker,
       ])
-      .setScale(UNIT);
+      .setScale(this.unit);
   }
 
   /** Deszcz pada nad całym ekranem, ale pod licznikami i przyciskami. */
@@ -416,12 +435,12 @@ export class RaceScene extends Phaser.Scene {
       layer.tilePositionY -= (speed * seconds) / scale;
       layer.tilePositionX += (speed * seconds) / scale / 4;
     });
-    const [left, top] = [-this.world.x / UNIT, -this.world.y / UNIT];
+    const [left, top] = [-this.world.x / this.unit, -this.world.y / this.unit];
     for (const drop of this.drops) {
       drop.age += seconds / DROP_LIFE;
       if (drop.age >= 1) {
         drop.age %= 1;
-        drop.image.setPosition(left + (Math.random() * this.scale.width) / UNIT, top + (Math.random() * this.scale.height) / UNIT).setVisible(true);
+        drop.image.setPosition(left + (Math.random() * this.scale.width) / this.unit, top + (Math.random() * this.scale.height) / this.unit).setVisible(true);
       }
       drop.image.setFrame(Math.floor(drop.age * DROP_FRAMES));
     }
@@ -838,19 +857,15 @@ export class RaceScene extends Phaser.Scene {
   private moveView(): void {
     const { cars, course } = this.round.race;
     const player = cars[0]!;
-    const width = this.scale.width / UNIT;
-    const height = this.scale.height / UNIT;
-    const keepInside = (value: number, size: number, limit: number) =>
-      size >= limit ? (limit - size) / 2 : Phaser.Math.Clamp(value - size / 2, 0, limit - size);
-    // Na poziomym ekranie po bokach widać więcej, a w pionie mniej, więc widok inaczej wyprzedza auto.
-    const isWide = width > height;
-    const lead = Phaser.Math.Clamp(player.vy * VIEW * 0.5 + 12, -height * 0.28, height * 0.28);
-    const left = keepInside(player.x + player.vx * (isWide ? 0.5 : 0.32), width, course.track.width);
-    const top = keepInside(
-      screenY(player.y, 0) + lead,
-      height,
-      viewHeight(course.track.height),
-    );
-    this.world.setPosition(-left * UNIT, -top * UNIT);
+    const width = this.scale.width / this.unit;
+    const height = this.scale.height / this.unit;
+    const keepInside = (value: number, size: number, limit: number, outside = 0) =>
+      size >= limit + 2 * outside ? (limit - size) / 2 : Phaser.Math.Clamp(value - size / 2, -outside, limit - size + outside);
+    const { isWide } = this;
+    // Poziomy ekran trzyma auto blisko środka. Pionowy jest wąski, za to wysoki, więc pokazuje więcej drogi przed autem.
+    const [ahead, lead] = isWide ? [0.16, Phaser.Math.Clamp(player.vy * VIEW * 0.25, -height * 0.1, height * 0.1)] : [0.32, player.vy * VIEW * 0.5 + 12];
+    const left = keepInside(player.x + player.vx * ahead, width, course.track.width, isWide ? this.outside : 0);
+    const top = keepInside(screenY(player.y, 0) + lead, height, viewHeight(course.track.height));
+    this.world.setPosition(-left * this.unit, -top * this.unit);
   }
 }

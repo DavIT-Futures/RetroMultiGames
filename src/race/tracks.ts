@@ -1378,7 +1378,55 @@ export function buildCourse(track: Track): Course {
     return { x, y, dx: (bx - ax) / size, dy: (by - ay) / size };
   });
   const crossings = findCrossings(samples, length);
-  return { track, samples, ramps: findRamps(samples), length, crossings, arrows: placeArrows(crossings, samples, length, track) };
+  const course = { track, samples, ramps: findRamps(samples), length, crossings, arrows: placeArrows(crossings, samples, length, track) };
+  return { ...course, track: { ...track, obstacles: spreadObstacles(course) } };
+}
+
+/** Tyle dziur ma trasa każdej klasy, a w deszczu tyle kałuż. */
+const HOLES: Record<Level, number> = { 1: 2, 2: 3, 3: 4, 4: 5, 5: 6 };
+const RAIN_PUDDLES: Record<Level, number> = { 1: 8, 2: 9, 3: 10, 4: 11, 5: 12 };
+/** Najmniejszy odstęp między przeszkodami i wolna droga zaraz po starcie. */
+const OBSTACLE_GAP = 110;
+const CLEAR_START = 170;
+
+/** Do przeszkód wpisanych w trasie dokłada dziury, a na mokrej drodze także kałuże. Na tej samej trasie leżą zawsze tak samo. */
+function spreadObstacles(course: Course): Obstacle[] {
+  const { track, length, crossings, arrows } = course;
+  const { id, level, wider = 0, turbos, humps } = track;
+  const isRaining = track.surface === 'wet' || track.weather === 'rain' || track.weather === 'storm';
+  const obstacles = [...(track.obstacles ?? [])];
+  let seed = [...id].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 233280, 7);
+  const random = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const awayFrom = (along: number, at: number) => Math.min(Math.abs(along - at), length - Math.abs(along - at));
+  const isFree = (along: number, kind: ObstacleKind) => {
+    const reach = OBSTACLES[kind].length;
+    return (
+      along > CLEAR_START &&
+      along < length - 60 &&
+      turbos.every(({ at }) => awayFrom(along, at * length) > TURBO.length + reach + 30) &&
+      humps.every((hump) => awayFrom(along, hump.at * length) > hump.length / 2 + reach) &&
+      arrows.every((at) => awayFrom(along, at) > ARROW + reach + 4) &&
+      crossings.every((at) => awayFrom(along, at) > CROSSING / 2 + wider + reach)
+    );
+  };
+  const add = (kind: ObstacleKind, wanted: number) => {
+    for (let count = obstacles.filter((other) => other.kind === kind).length; count < wanted; count++) {
+      // Z wielu wylosowanych miejsc wygrywa to, które ma najdalej do innych przeszkód.
+      let [best, bestGap] = [0, OBSTACLE_GAP];
+      for (let attempt = 0; attempt < 60; attempt++) {
+        const along = random() * length;
+        const gap = Math.min(length, ...obstacles.map(({ at }) => awayFrom(along, at * length)));
+        if (gap > bestGap && isFree(along, kind)) [best, bestGap] = [along, gap];
+      }
+      if (!best) return;
+      const ramp = rampAt(course, best);
+      const sign = ramp ? -Math.sign(ramp) : random() < 0.5 ? -1 : 1;
+      obstacles.push({ kind, at: best / length, side: sign * Math.round(11 + random() * (3 + wider * 0.8)) });
+    }
+  };
+  add('hole', HOLES[level]);
+  if (isRaining) add('puddle', RAIN_PUDDLES[level]);
+  return obstacles;
 }
 
 /** Szuka par odcinków, które się przecinają. */

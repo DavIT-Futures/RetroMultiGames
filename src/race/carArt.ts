@@ -101,6 +101,10 @@ interface Design {
 
 const stripes = (_x: number, y: number) => Math.abs(y) > 0.7 && Math.abs(y) < 2;
 
+/** Zwykłe czterodrzwiowe auto, wspólne dla taksówki i radiowozu. */
+const SEDAN: Hull = { top: [[-10.8, 4.6], [-10, 5.3], [3.4, 5.2], [9.4, 4.6], [10.6, 3.4]], half: [[-10.8, 4.5], [-6, 5], [6, 5], [10.6, 4.2]], bottom: 1.5 };
+const SEDAN_CABIN: Hull = { top: [[-7.8, 5], [-4.8, 8.5], [1, 8.6], [4.6, 5]], half: [[-7.8, 4], [4.6, 4.2]], bottom: 4.6 };
+
 const DESIGNS: Record<Body, Design> = {
   coupe: {
     hull: { top: [[-11, 4.6], [-10, 5.2], [2, 4.9], [8, 4], [11, 2.9]], half: [[-11, 4.6], [-7, 5.4], [0, 4.9], [6, 5.2], [11, 3.6]], bottom: 1.3 },
@@ -259,6 +263,184 @@ const DESIGNS: Record<Body, Design> = {
       if (Math.hypot(x + 7, y) < 0.7 && z > 5 && z < 8) return 'dark';
       if (Math.hypot(x + 3.2, y - 3.4) < 0.4 && z > 5 && z < 13) return 'chrome';
       return Math.hypot(x + 3.2, y - 3.4, z - 13) < 1 ? 'tail' : null;
+    },
+  },
+  taxi: {
+    hull: SEDAN,
+    cabin: SEDAN_CABIN,
+    wheels: { at: [-6.4, 6.4], radius: 2.4, from: 3.5, to: 5.4 },
+    // Szachownica na drzwiach.
+    paint: (x, y, z) => Math.abs(y) > 3.6 && z > 3 && z < 4.9 && x > -8 && x < 7 && (Math.floor(x + 20) + Math.floor(z - 3)) % 2 === 0,
+    extras: (x, y, z) => (box(x, y, z, [-2.8, -0.6], [0, 2.2], [8.4, 10.2]) ? 'lamp' : box(x, y, z, [-3, -0.4], [0, 2.5], [8.4, 8.9]) ? 'accent' : null),
+  },
+  police: {
+    hull: SEDAN,
+    cabin: SEDAN_CABIN,
+    wheels: { at: [-6.4, 6.4], radius: 2.5, from: 3.5, to: 5.5 },
+    paint: (x, y, z) => Math.abs(x + 0.6) < 4.4 && (z > 7 || Math.abs(y) > 3.8),
+    // Na dachu koguty, z jednej strony czerwony, a z drugiej niebieski. Z przodu orurowanie.
+    extras: (x, y, z) => {
+      if (box(x, y, z, [-2.6, -0.8], [0.7, 3.4], [8.7, 10])) return y > 0 ? 'tail' : 'glass';
+      if (box(x, y, z, [-2.8, -0.6], [0, 3.5], [8.3, 8.8])) return 'dark';
+      return box(x, y, z, [10.4, 11.4], [0, 3], [2, 2.7]) || box(x, y, z, [10.4, 11.4], [1.8, 2.6], [1.6, 5]) ? 'chrome' : null;
+    },
+  },
+  tractor: {
+    hull: { top: [[-7, 5], [-1, 6.6], [6, 6.4], [9, 5.8]], half: [[-7, 2.6], [0, 2.4], [9, 1.9]], bottom: 2.4 },
+    cabin: { top: [[-7.4, 6], [-7, 11.4], [-1.6, 11.4], [-0.8, 6]], half: [[-7.4, 3], [-0.8, 3]], bottom: 4.6 },
+    wheels: { at: [-4.8, 6.6], radius: 2.4, rearRadius: 4.4, from: 3.2, to: 6 },
+    paint: (x, _y, z) => z > 10 || z < 3.2 || x > 8.2,
+    extras: (x, y, z) => {
+      const wide = Math.abs(y);
+      const over = Math.hypot(x + 4.8, z - 4.4);
+      if (wide > 3 && wide < 6.2 && over > 4.7 && over < 5.5 && z > 6) return 'accent';
+      if (Math.hypot(x - 3.6, y - 1) < 0.6 && z > 6 && z < 11) return z > 10 ? 'dark' : 'chrome';
+      return box(x, y, z, [6.2, 7], [1, 3.6], [2, 2.8]) ? 'dark' : null;
+    },
+  },
+  pickup: {
+    hull: { top: [[-11.4, 4.4], [-2.4, 4.4], [-2.3, 6], [4, 5.8], [9.4, 5.2], [10.6, 4]], half: [[-11.4, 4.9], [9, 5], [10.6, 4.3]], bottom: 1.9 },
+    cabin: { top: [[-2.6, 5.8], [-2, 9.4], [2, 9.4], [4.8, 5.6]], half: [[-2.6, 4.3], [4.8, 4.4]], bottom: 5 },
+    wheels: { at: [-6.8, 6.6], radius: 2.9, from: 3.6, to: 5.8 },
+    paint: (_x, _y, z) => z < 3,
+    // Burty skrzyni, a w niej kłody drewna.
+    extras: (x, y, z) => {
+      if (box(x, y, z, [-11.4, -2.6], [4.2, 4.9], [4, 6.4]) || box(x, y, z, [-11.4, -10.8], [0, 4.9], [4, 6.4])) return 'body';
+      const logs = [[-2.6, 5.6], [0, 5.6], [2.6, 5.6], [-1.3, 7.7], [1.3, 7.7]] as const;
+      for (const [side, height] of logs) {
+        const away = Math.hypot(y - side, z - height);
+        if (away < 1.25 && x > -12.4 && x < -3) return x < -11.9 && away < 0.9 ? 'lamp' : 'skin';
+      }
+      return box(x, y, z, [-0.6, 0.4], [0.6, 3.6], [9.4, 10.5]) && Math.abs(y) % 1.6 > 0.4 ? 'lamp' : null;
+    },
+  },
+  hotrod: {
+    hull: { top: [[-9.6, 4.6], [-8, 6], [-1, 6], [-0.6, 4.6], [9, 4.2], [10, 3.6]], half: [[-9.6, 3.4], [-6, 3.9], [-1, 3.6], [4, 2.2], [10, 1.8]], bottom: 1.8 },
+    cabin: { top: [[-7.6, 5.8], [-7, 8.8], [-1.8, 8.8], [-0.4, 5.8]], half: [[-7.6, 3.3], [-0.4, 3.1]], bottom: 5 },
+    wheels: { at: [-6.4, 8], radius: 2.3, rearRadius: 3.6, from: 3.7, to: 6.6 },
+    // Płomienie wzdłuż wąskiego nosa.
+    paint: (x, y, z) => x > 1 - Math.abs(Math.sin(y * 1.8 + z * 1.4)) * 6 && x < 9,
+    extras: (x, y, z) => {
+      if (box(x, y, z, [1.4, 6], [0, 1.5], [4, 6.4])) return Math.floor(x * 1.4 + 20) % 2 ? 'chrome' : 'dark';
+      if (box(x, y, z, [2, 5.4], [0.3, 1.3], [6.4, 7.6])) return 'chrome';
+      // Rury wydechowe po bokach silnika.
+      if (Math.hypot(Math.abs(y) - 3 - (4 - x) * 0.12, z - 3.4) < 0.55 && x > -3 && x < 5) return 'chrome';
+      return box(x, y, z, [7.6, 8.4], [1, 4], [2, 2.7]) ? 'dark' : null;
+    },
+  },
+  ambulance: {
+    hull: { top: [[-11.4, 6], [6, 6], [9.6, 5.2], [11, 4]], half: [[-11.4, 5.1], [9, 5], [11, 4.3]], bottom: 1.7 },
+    cabin: { top: [[1.8, 6], [2.2, 9.8], [4.8, 9.8], [8.4, 5.6]], half: [[1.8, 4.5], [8.4, 4.5]], bottom: 5.4 },
+    wheels: { at: [-7, 7], radius: 2.6, from: 3.7, to: 5.5 },
+    paint: (_x, _y, z) => z > 3.4 && z < 4.8,
+    extras: (x, y, z) => {
+      const wide = Math.abs(y);
+      if (box(x, y, z, [0.2, 1.6], [0.8, 3.8], [11.4, 12.6])) return y > 0 ? 'tail' : 'glass';
+      if (!box(x, y, z, [-11.4, 2], [0, 5.1], [5, 11.5])) return null;
+      // Zielony krzyż na dachu i na bokach zabudowy.
+      const isCross = (a: number, b: number) => (Math.abs(a) < 0.9 && Math.abs(b) < 2.6) || (Math.abs(b) < 0.9 && Math.abs(a) < 2.6);
+      if (z > 10.9 && isCross(x + 5, y)) return 'accent';
+      return wide > 4.6 && isCross(x + 5, z - 8.3) ? 'accent' : 'body';
+    },
+  },
+  safari: {
+    hull: { top: [[-9.6, 6.2], [2.4, 6.2], [8.6, 6], [9.6, 5]], half: [[-9.6, 4.6], [9.6, 4.4]], bottom: 2.6 },
+    cabin: { top: [[-9.2, 6], [-8.8, 10.2], [1.6, 10.2], [3, 6]], half: [[-9.2, 4.2], [3, 4.2]], bottom: 5.8 },
+    wheels: { at: [-6, 6.2], radius: 3.2, from: 3.8, to: 6.2 },
+    // Pasy zebry.
+    paint: (x, y, z) => Math.sin(x * 1.5 + Math.sin(y * 0.9 + z * 0.8) * 1.2) > 0.35,
+    // Koło na masce, bagażnik na dachu i rura do brodzenia.
+    extras: (x, y, z) => {
+      const spare = Math.hypot(x - 6, y);
+      if (spare < 2.3 && z > 5.8 && z < 7.2) return spare < 1 ? 'rim' : 'tyre';
+      if (box(x, y, z, [-7.8, -4.6], [0, 3], [10.2, 12])) return 'skin';
+      if (box(x, y, z, [-3.8, -0.8], [0.4, 3], [10.2, 11.6])) return 'dark';
+      if (box(x, y, z, [-8.4, 1], [3.4, 4], [10.2, 11])) return 'chrome';
+      if (box(x, y, z, [2.8, 3.6], [4.3, 5], [5, 11.4]) && y > 0) return 'dark';
+      return box(x, y, z, [9.4, 10.6], [0, 4.4], [2.8, 3.6]) ? 'dark' : null;
+    },
+  },
+  fire: {
+    hull: { top: [[-12, 8], [3.4, 8], [3.6, 7], [10.8, 6.6], [11.6, 5]], half: [[-12, 5.2], [10.6, 5.2], [11.6, 4.8]], bottom: 2 },
+    cabin: { top: [[3.4, 6.6], [3.8, 10.4], [9, 10.4], [11.2, 6]], half: [[3.4, 4.9], [11.2, 4.9]], bottom: 5.6 },
+    wheels: { at: [-7, 7.4], radius: 2.9, from: 3.8, to: 5.8 },
+    paint: (x, _y, z) => (z > 4.2 && z < 5) || (x > 11 && z < 3.2),
+    // Drabina na dachu, koguty i rolety schowków na bokach.
+    extras: (x, y, z) => {
+      const wide = Math.abs(y);
+      if (box(x, y, z, [6, 7.6], [0.8, 4], [10.3, 11.6])) return y > 0 ? 'glass' : 'tail';
+      if (box(x, y, z, [-13, 5], [1.4, 2.1], [10.4, 11.3])) return 'chrome';
+      if (box(x, y, z, [-13, 5], [0, 1.6], [10.6, 11.1]) && Math.floor((x + 20) * 0.8) % 2 === 0) return 'chrome';
+      if (box(x, y, z, [-10, -9.2], [0, 1.8], [7.8, 10.5]) || box(x, y, z, [1.4, 2.2], [0, 1.8], [7.8, 10.5])) return 'dark';
+      return wide > 5 && wide < 5.4 && z > 5.6 && z < 7.4 && x > -11 && x < 2.6 && (x + 20) % 4.4 > 0.7 ? 'chrome' : null;
+    },
+  },
+  prototype: {
+    hull: { top: [[-12.6, 4.4], [-7, 5], [-3, 4], [2, 3.6], [6.6, 4.4], [12.4, 1.7]], half: [[-12.6, 5.4], [-6, 5.8], [0, 5.2], [6.6, 5.8], [12.4, 4.8]], bottom: 0.9 },
+    cabin: { top: [[-6.6, 4.4], [-2.6, 7.2], [0.4, 7.3], [4.4, 3.6]], half: [[-6.6, 1.6], [-1, 2.9], [4.4, 2.6]], bottom: 3 },
+    wheels: { at: [-7.6, 7], radius: 2.6, from: 4, to: 5.9 },
+    paint: (x, y) => Math.abs(y - x * 0.12) < 1 || (Math.abs(y) > 4.6 && x > -4 && x < 4),
+    // Płetwa za kabiną i szeroki spojler.
+    extras: (x, y, z) => {
+      if (Math.abs(y) < 0.35 && x > -12 && x < -3 && z > 4 && z < 7 + (x + 3) * 0.05) return 'accent';
+      if (box(x, y, z, [-13.2, -11], [0, 5.8], [7.2, 7.9]) || box(x, y, z, [-13.2, -10.8], [5.2, 5.8], [4, 7.9])) return 'accent';
+      return null;
+    },
+  },
+  roadster: {
+    hull: { top: [[-10, 4.6], [-7, 5.4], [-4.4, 5], [1.4, 5], [7, 4.6], [10.4, 2.9]], half: [[-10, 3.8], [-6.4, 5.2], [0, 4.6], [6.4, 5.2], [10.4, 3.4]], bottom: 1.4 },
+    wheels: { at: [-6.2, 6.4], radius: 2.4, from: 3.6, to: 5.5 },
+    paint: (x, y) => Math.abs(y) < 1.4 && x > 2.4,
+    // Bez dachu: fotele, kierowca w kasku, niska szyba i pałąki.
+    extras: (x, y, z) => {
+      const wide = Math.abs(y);
+      if (Math.hypot(x + 1.8, y + 1.9, z - 7.4) < 1.45) return x > -1 ? 'glass' : 'accent';
+      if (Math.hypot(x + 1.8, y + 1.9, z - 5.4) < 1.6) return 'dark';
+      if (x > 1.4 && x < 2.4 && wide < 3.9 && z > 4.6 && z < 7 && Math.abs(x - 2.6 + (z - 4.6) * 0.42) < 0.6) return z > 6.6 || wide > 3.5 ? 'chrome' : 'glass';
+      if (box(x, y, z, [-4.8, -3.8], [0.8, 3], [4.8, 7.4]) && !box(x, y, z, [-5, -3.6], [1.4, 2.4], [4.8, 6.8])) return 'chrome';
+      return box(x, y, z, [-3.8, 1.2], [0.4, 3.4], [4, 5.2]) ? 'dark' : null;
+    },
+  },
+  dragster: {
+    hull: { top: [[-10, 4.6], [-6, 6.4], [-3, 4.8], [2, 3.6], [13, 1.9]], half: [[-10, 2.2], [-5, 2.8], [0, 1.9], [13, 0.8]], bottom: 1 },
+    wheels: { at: [-7.6, 11], radius: 1.8, rearRadius: 4.2, from: 3.2, to: 6.8 },
+    paint: (x, y, z) => (Math.floor((x + 30) / 1.6) + Math.floor((y + 10) / 1.2)) % 2 === 0 && x > 1 && z > 1.6,
+    extras: (x, y, z) => {
+      if (box(x, y, z, [-13.2, -10.8], [0, 5.6], [9.4, 10.1]) || box(x, y, z, [-13.2, -10.6], [5, 5.6], [8.2, 10.6])) return 'accent';
+      if (box(x, y, z, [-12, -10.6], [1.4, 2], [4, 9.6])) return 'chrome';
+      if (Math.hypot(x + 1.4, y, z - 5.4) < 1.5) return x > -0.8 ? 'glass' : 'lamp';
+      // Silnik za kierowcą, a z niego rury do góry.
+      if (box(x, y, z, [-8, -4], [0, 2], [5, 7.4])) return z > 6.6 ? 'chrome' : 'dark';
+      if (Math.abs(y) > 2 && Math.abs(y) < 3 && x > -8 && x < -4 && (x + 20) % 1.4 < 0.8 && z > 5 && z < 8.4) return 'chrome';
+      return box(x, y, z, [10.6, 11.4], [0.6, 3.4], [1.4, 2]) ? 'dark' : null;
+    },
+  },
+  phantom: {
+    hull: { top: [[-12, 4.4], [-8, 5.4], [0, 5], [6, 3.8], [12.6, 1.6]], half: [[-12, 4], [-7, 6], [2, 5.4], [8, 4.4], [12.6, 1.2]], bottom: 1.2 },
+    cabin: { top: [[-8.4, 5], [-4, 7.6], [1, 7.4], [7.6, 3.4]], half: [[-8.4, 1.8], [-2, 3.8], [7.6, 1.8]], bottom: 3.2 },
+    wheels: { at: [-7, 6.6], radius: 2.3, from: 4, to: 5.7 },
+    // Świecące linie wzdłuż nadwozia i dwie płetwy z tyłu.
+    paint: (x, y, z) => (z > 2.6 && z < 3.3) || Math.abs(Math.abs(y) - 3.6 + Math.max(0, x) * 0.2) < 0.4,
+    extras: (x, y, z) => {
+      const wide = Math.abs(y);
+      if (wide > 4.2 && wide < 4.8 && x > -12.6 && x < -7 && z > 4 && z < 4.4 - (x + 7) * 0.85) return z > 8 ? 'accent' : 'body';
+      return box(x, y, z, [-12.8, -11.6], [0.6, 3], [2.4, 3.8]) ? 'glass' : null;
+    },
+  },
+  truck: {
+    hull: { top: [[-12, 4.4], [-2.6, 4.4], [-2.5, 8], [5, 7.8], [10.8, 7.2], [11.8, 6]], half: [[-12, 2.8], [-2.6, 2.8], [-2.4, 5.1], [5, 5.1], [6, 4], [11.8, 3.8]], bottom: 2.2 },
+    cabin: { top: [[-2.4, 8], [-2, 12.8], [3, 12.6], [5.4, 7.4]], half: [[-2.4, 4.8], [5.4, 4.8]], bottom: 6.6 },
+    wheels: { at: [-7.6, 8.2], radius: 2.9, rearRadius: 3.1, from: 3, to: 6 },
+    paint: (_x, y, z) => (z > 5 && z < 6) || Math.abs(y) < 0.9,
+    extras: (x, y, z) => {
+      const wide = Math.abs(y);
+      // Dwa kominy, siodło na naczepę, kratka chłodnicy i zderzak.
+      if (Math.hypot(x + 3.4, wide - 4) < 0.7 && z > 4 && z < 13.4) return z > 12.4 ? 'dark' : 'chrome';
+      if (Math.hypot(x + 7.6, y) < 2.6 && z > 4.2 && z < 5.6) return 'dark';
+      if (box(x, y, z, [11.6, 12.3], [0, 2.4], [3, 6.4])) return Math.floor(y * 1.6 + 20) % 2 ? 'chrome' : 'dark';
+      if (box(x, y, z, [11.2, 12.6], [0, 5], [1.6, 3])) return 'chrome';
+      if (box(x, y, z, [-1.6, 4.4], [4.6, 5.8], [2, 4])) return 'chrome';
+      return box(x, y, z, [0.6, 1.6], [0.6, 4], [12.6, 13.4]) && wide % 1.7 > 0.6 ? 'lamp' : null;
     },
   },
 };

@@ -142,6 +142,7 @@ export class GarageScene extends Phaser.Scene {
     const { model, isCup } = this;
     const level = isCup && giftLevel(model);
     if (level) return t({ en: `Yours when you reach the ${CLASSES[level].name.en} class`, pl: `Dostaniesz je w klasie ${CLASSES[level].name.pl}` });
+    if (isCup && !CUP_TRACKS.some(({ id }) => id === model.prize)) return t({ en: 'Only for single races', pl: 'Tylko do Single Race' });
     if (isCup && CUP_TRACKS.findIndex(({ id }) => id === model.prize) < loadSeason().round) return t({ en: 'Not won this season', pl: 'Nie zdobyte w tym sezonie' });
     const { name } = TRACKS.find(({ id }) => id === model.prize)!;
     return t({ en: `To get it, win the ${name.en} track`, pl: `Do zdobycia: wygraj trasę ${name.pl}` });
@@ -200,7 +201,7 @@ export class GarageScene extends Phaser.Scene {
       });
       const show = () => {
         paintPortrait(this, model);
-        const image = this.add.image(0, 0, portraitImage(model)).setScale(Math.min(PIXEL, h / 110));
+        const image = this.add.image(0, 0, portraitImage(model)).setScale(Math.min(PIXEL, h / 66));
         button.add(isOpen ? image : [image.setTint(0x120e30), this.lock()]);
       };
       if (this.textures.exists(portraitImage(model))) show();
