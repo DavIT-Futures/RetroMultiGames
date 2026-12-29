@@ -1,4 +1,4 @@
-import { drawBalls, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ball, type Ramp, type Rgb } from '../pixels';
+import { drawBalls, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ball, type Ramp, type Rgb } from './paint';
 import { cone, Model } from './buildings';
 import { BARK, beast, between, BLUE, castShadow, conifer, CREAM, fromBalls, INK, legs, next, pick, RED, RUBBER, STEEL, WHITE, type Prop } from './props';
 

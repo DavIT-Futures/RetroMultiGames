@@ -1,5 +1,5 @@
 import type * as Phaser from 'phaser';
-import { dither, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ramp } from '../pixels';
+import { noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ramp, type Rgb } from './paint';
 import { drawFan, drawLitter, LIT, streetLamp, type Prop } from './props';
 import { bakeTexture, groveAt, growProps, patchAt, LAVA, RAMP_COLORS, TILE, type Scenery } from './scenery';
 import { ARROW, DECK_END, FENCE, heightAt, isAtCrossing, LIP, OBSTACLES, rampAt, ROAD, sampleAt, TURBO, type Course, type Obstacle, type Surface, type Track } from './tracks';
@@ -145,6 +145,7 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
     things[i]!.draw(picture);
     if (i % 4000 === 3999) yield 0.85 + 0.15 * (i / things.length);
   }
+  for (const progress of picture.smoothEdges()) yield 0.98 + 0.01 * progress;
   if (scenery.shade) {
     const light = shineLamps(lamps, width, viewHeight(height));
     for (let row = 0; row < picture.height; row++) {
@@ -450,10 +451,20 @@ function paintLand(picture: Picture, { ground, patch, verge, pool, grove }: Scen
   const shadow = away < ROAD + CURB + 1.2 ? -0.22 : 0;
   const worn = away < ROAD + 24 && away - ROAD - CURB < 2 + noise(x / 9, y / 9) * 9 + noise(x / 3, y / 3) * 6;
   const isShore = depth > -0.13 && pool;
-  const threshold = dither(column, row);
-  const colors = isShore && depth > -0.13 + threshold * 0.06 ? pool.edge : worn ? verge : away > FENCE && groveAt(x, y) > threshold ? grove.floor : patchAt(x, y) > threshold ? patch : ground;
-  picture.set(column, row, shade(colors, texture + wide * 0.16 + shadow + slope, column, row));
+  const light = texture + wide * 0.16 + shadow + slope;
+  if (isShore) {
+    picture.set(column, row, blend(shade(ground, light), shade(pool.edge, light), smoothstep(-0.13, -0.07, depth)));
+    return;
+  }
+  // Trawa przechodzi w łaty innej trawy, a przy lasach w ściółkę.
+  const part = worn ? 0 : patchAt(x, y);
+  const color = shade(worn ? verge : ground, light);
+  const mixed = part > 0.02 ? blend(color, shade(patch, light), Math.min(1, part)) : color;
+  const wood = !worn && away > FENCE ? groveAt(x, y) : 0;
+  picture.set(column, row, wood > 0.02 ? blend(mixed, shade(grove.floor, light), Math.min(1, wood)) : mixed);
 }
+
+const blend = (a: Rgb, b: Rgb, part: number): Rgb => [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part, a[2] + (b[2] - a[2]) * part];
 
 function paintPool(picture: Picture, { pool }: Scenery, column: number, row: number, depth: number): void {
   const { colors, glow } = pool!;
@@ -755,7 +766,7 @@ function scatter(scenery: Look, course: Course, poolAt: Clearance, clearance: Cl
         if (isGrove) {
           if (groveAt(x, y) > 0.4) place(prop, x, y, overlap);
         } else if (kinds === open && floating.length && luck < drifting) place(floating[Math.floor(random(id, 317) * floating.length)]!, x, y, 1.5, true);
-        else if (luck < 0.1 + scenery.density * 0.7) place(prop, x, y, 0.85);
+        else if (luck < 0.1 + scenery.density * 0.7) place(prop, x, y, scenery.spacing ?? 0.85);
       }
     }
   }

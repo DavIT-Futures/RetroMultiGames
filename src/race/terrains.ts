@@ -18,7 +18,10 @@ export const TERRAINS: Terrain[] = [
   { name: { en: 'Gravel', pl: 'Szuter' }, themes: ['rally', 'quarry'] },
   { name: { en: 'Highway', pl: 'Autostrada' }, themes: ['highway', 'nightway'] },
   { name: { en: 'Rain', pl: 'Deszcz' }, themes: ['rain', 'storm'] },
+  { name: { en: 'Alleys', pl: 'Uliczki' }, themes: ['alley'] },
 ];
+
+export const terrainOf = ({ theme }: Track): Terrain => TERRAINS.find(({ themes }) => themes.includes(theme))!;
 
 /** Trasy w tym terenie, od najłatwiejszej. */
 export const tracksIn = ({ themes }: Terrain): Track[] =>

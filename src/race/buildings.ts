@@ -1,4 +1,4 @@
-import { clamp, drawBalls, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ball, type Ramp, type Rgb } from '../pixels';
+import { clamp, drawBalls, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ball, type Ramp, type Rgb } from './paint';
 import { areWindowsLit, between, BARK, BLUE, castShadow, CREAM, INK, LIT, next, pick, RED, STEEL, WHITE, type Prop } from './props';
 
 /**

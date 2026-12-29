@@ -1,5 +1,6 @@
 import { t, type Words } from '../language';
 import type { Level } from './classes';
+import { ALLEY_TRACKS } from './alleyTracks';
 import { MORE_TRACKS } from './moreTracks';
 import { gapBetween, randomFor, shapeRelief, type Hump, type Relief } from './relief';
 
@@ -20,6 +21,7 @@ export type Theme =
   | 'moon'
   | 'mars'
   | 'town'
+  | 'alley'
   | 'rally'
   | 'quarry'
   | 'highway'
@@ -66,7 +68,7 @@ export interface Track {
   name: Words;
   /** Klasa trasy. */
   level: Level;
-  /** O ile droga jest szersza z każdej strony niż na trudnych trasach. */
+  /** O ile droga jest szersza z każdej strony niż na trudnych trasach. Wąskie uliczki mają tu liczbę ujemną. */
   wider?: number;
   width: number;
   height: number;
@@ -1103,7 +1105,7 @@ const FIRST_TRACKS: Track[] = [
 ];
 
 /** Wszystkie trasy. Na ekranie wyboru układają się według terenu, a w mistrzostwach według własnej listy. */
-export const TRACKS: Track[] = [...FIRST_TRACKS, ...MORE_TRACKS];
+export const TRACKS: Track[] = [...FIRST_TRACKS, ...MORE_TRACKS, ...ALLEY_TRACKS];
 
 /** Od środka do krawędzi asfaltu na wąskiej trasie. Na szerszych wszystkie te odległości rosną o `wider`. */
 export const ROAD = 30;
@@ -1253,6 +1255,44 @@ function spreadObstacles(course: Course, obstacles: Obstacle[]): Obstacle[] {
   add('hole', HOLES[level]);
   if (isRaining(track)) add('puddle', RAIN_PUDDLES[level]);
   return obstacles;
+}
+
+/** Trzy pola turbo na prostych, daleko od siebie, od startu, ramp i przecięć. Gdy prostych brakuje, jest ich mniej. */
+export function placeTurbos({ samples, ramps, length, crossings, track }: Course): Track['turbos'] {
+  const count = samples.length;
+  const at = (i: number) => samples[(i + count) % count]!;
+  const spacing = length / count;
+  /** Skręt drogi na jednostkę długości. */
+  const curve = (i: number) => {
+    const [a, b] = [at(i - 5), at(i + 5)];
+    return Math.abs(Math.asin(Math.max(-1, Math.min(1, a.dx * b.dy - a.dy * b.dx)))) / (10 * spacing);
+  };
+  const worst = (along: number, reach: number, value: (i: number) => number) => {
+    let most = 0;
+    for (let away = -reach; away <= reach; away += SPACING) most = Math.max(most, value(Math.round((along + away) / spacing)));
+    return most;
+  };
+  const places: number[] = [];
+  for (const radius of [230, 170, 130]) {
+    const free: number[] = [];
+    for (let along = 130; along < length - 140; along += 6) {
+      if (worst(along, 20, curve) > 1 / radius) continue;
+      if (worst(along, 18, (i) => Math.abs(ramps[(i + count) % count]!)) > 0.05) continue;
+      if (crossings.every((crossing) => gapBetween(length, crossing, along) > 90 + (track.wider ?? 0))) free.push(along);
+    }
+    places.length = 0;
+    while (places.length < 3) {
+      let [best, bestScore] = [-1, places.length ? length * 0.13 : 0];
+      for (const along of free) {
+        const score = places.length ? Math.min(...places.map((place) => Math.abs(place - along)), along + length * 0.12, length * 1.12 - along) : 1 - worst(along, 60, curve) * 10;
+        if (score > bestScore) [best, bestScore] = [along, score];
+      }
+      if (best < 0) break;
+      places.push(best);
+    }
+    if (places.length === 3) break;
+  }
+  return places.sort((a, b) => a - b).map((along, i) => ({ at: Math.round((along / length) * 1000) / 1000, side: Math.round((i % 2 ? 9 : -9) * (1 + (track.wider ?? 0) / 30)) }));
 }
 
 /** Szuka par odcinków, które się przecinają. */

@@ -1,11 +1,11 @@
 import * as Phaser from 'phaser';
 import { t, type Words } from '../language';
-import { loadSeason, newSeason, startSeason } from '../race/championship';
+import { CHAMPIONSHIPS, isUnderway, restartSeasons } from '../race/championship';
 import { addPanel } from '../race/hud';
 import { AI_LEVELS, DIFFICULTIES, loadOptions, saveOptions, type RaceOptions } from '../race/options';
 import { canLockScreen, fitScreen, lockScreen } from '../screen';
-import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
-import { addButton, onResize } from '../ui';
+import { addButton, addLabel, addTitle, TEXT_COLORS } from '../race/ui';
+import { onResize } from '../ui';
 
 const ROW = { width: 900, height: 136, gap: 20 };
 
@@ -49,10 +49,7 @@ export class RaceOptionsScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const top = isWide ? 40 : 60 + (height - 1920) * 0.2;
     addPanel(this);
-    this.add
-      .text(width / 2, top, t({ en: 'Options', pl: 'Opcje' }), { fontFamily: TITLE_FONT, fontSize: 80, color: COLORS.title })
-      .setOrigin(0.5, 0)
-      .setShadow(5, 5, COLORS.titleShadow, 0);
+    addTitle(this, width / 2, top + 56, t({ en: 'Options', pl: 'Opcje' }), 110);
 
     const options = loadOptions();
     const rows = OPTIONS.filter(({ key }) => key !== 'screen' || canLockScreen());
@@ -70,26 +67,20 @@ export class RaceOptionsScene extends Phaser.Scene {
       });
     });
     const last = first + inColumn * (ROW.height + ROW.gap);
-    this.add
-      .text(width / 2, last - ROW.height / 2 + 4, t({ en: 'A championship keeps the AI level it began with', pl: 'Trwające mistrzostwa zachowują swój poziom AI' }), {
-        fontFamily: TEXT_FONT,
-        fontSize: 48,
-        color: COLORS.accent,
-      })
-      .setOrigin(0.5, 0);
-    if (loadSeason().round) this.addRestart(last + 76);
+    addLabel(this, width / 2, last - ROW.height / 2 + 30, t({ en: 'A championship keeps the AI level it began with', pl: 'Trwające mistrzostwa zachowują swój poziom AI' }), 42, TEXT_COLORS.accent);
+    if (CHAMPIONSHIPS.some(isUnderway)) this.addRestart(last + 76);
 
     addButton(this, { x: width / 2, y: height - 110, width: 460, label: t({ en: 'Back', pl: 'Wróć' }), onPress: () => this.scene.start('raceMode') });
     onResize(this, () => this.scene.restart());
   }
 
-  /** Zaczyna mistrzostwa od nowa, ale dopiero po drugim dotknięciu. */
+  /** Zaczyna trwające mistrzostwa od nowa, ale dopiero po drugim dotknięciu. */
   private addRestart(y: number): void {
     const add = (label: Words, onPress: () => void) => addButton(this, { x: this.scale.width / 2, y, width: ROW.width, label: t(label), onPress });
     const button = add({ en: 'Restart championship', pl: 'Mistrzostwa od nowa' }, () => {
       button.destroy();
       add({ en: 'Lose the points? Tap again', pl: 'Skasować punkty? Dotknij znowu' }, () => {
-        startSeason(newSeason());
+        restartSeasons();
         this.scene.restart();
       });
     });
@@ -97,10 +88,9 @@ export class RaceOptionsScene extends Phaser.Scene {
 
   private addRow(x: number, y: number, label: string, value: string, onPress: () => void): void {
     const button = addButton(this, { x, y, width: ROW.width, height: ROW.height, label: '', onPress });
-    const style = { fontFamily: TEXT_FONT, fontSize: 68 };
     button.add([
-      this.add.text(-ROW.width / 2 + 44, 0, label, { ...style, color: COLORS.text }).setOrigin(0, 0.5),
-      this.add.text(ROW.width / 2 - 200, 0, `< ${value} >`, { ...style, color: COLORS.accent }).setOrigin(0.5),
+      addLabel(this, -ROW.width / 2 + 44, 0, label, 56).setOrigin(0, 0.5),
+      addLabel(this, ROW.width / 2 - 200, 0, `‹ ${value} ›`, 56, TEXT_COLORS.accent),
     ]);
   }
 }

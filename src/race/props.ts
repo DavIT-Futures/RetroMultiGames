@@ -1,4 +1,4 @@
-import { clamp, drawBalls, lightOn, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ball, type Ramp } from '../pixels';
+import { clamp, drawBalls, lightOn, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ball, type Ramp } from './paint';
 
 /** Ozdoby wokół tras: drzewa, skały, domy, zwierzęta i wszystko, co stoi za płotem. */
 

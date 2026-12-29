@@ -1,9 +1,8 @@
 import type { Words } from '../language';
 import { pond } from './figures';
-import { ramp } from '../pixels';
-import { loadOptions } from './options';
+import { ramp } from './paint';
 import { SCENERY, type Scenery } from './scenery';
-import { TRACKS, type Track } from './tracks';
+import type { Track } from './tracks';
 
 /** Warunki jazdy, które można wybrać na każdej trasie. */
 export const WEATHERS = ['clear', 'night', 'rain', 'storm'] as const;
@@ -38,12 +37,6 @@ export function inWeather(track: Track, weather: Weather): Track {
   const isSoaked = (weather === 'rain' || weather === 'storm') && track.surface !== 'wet';
   if (!isSoaked) return { ...track, weather };
   return track.surface === 'asphalt' ? { ...track, weather, surface: 'wet' } : { ...track, weather, grip: WET_GRIP };
-}
-
-/** Trasa do wyścigu. Mistrzostwa zawsze jadą w zwykłych warunkach, żeby każdy sezon był taki sam. */
-export function trackToRace(id: Track['id'] | undefined, isCup: boolean): Track {
-  const track = TRACKS.find((other) => other.id === id) ?? TRACKS[0]!;
-  return inWeather(track, isCup ? 'clear' : loadOptions().weather);
 }
 
 export function lookOf({ theme, weather = 'clear' }: Track): Look {

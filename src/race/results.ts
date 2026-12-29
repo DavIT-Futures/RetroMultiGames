@@ -46,6 +46,9 @@ export function saveFinish({ id, weather = 'clear' }: Track, time: number, won: 
   return newRecord;
 }
 
+/** Ile nowych tras, tych z zakładki bez końca, gracz już wygrał. */
+export const countWonNewTracks = (): number => Object.entries(loadAll()).filter(([id, { wins = 0 }]) => /^new\d+$/.test(id) && wins > 0).length;
+
 /** Auto z nagrody jest dostępne po wygraniu swojej trasy. */
 export const isUnlocked = ({ prize }: CarModel): boolean => !prize || loadResult(prize).wins > 0;
 

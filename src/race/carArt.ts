@@ -1,7 +1,7 @@
 import type * as Phaser from 'phaser';
-import { clamp, lightOn, Picture, ramp, shade, smoothstep, toRgb, type Ramp } from '../pixels';
+import { clamp, lightOn, Picture, ramp, shade, smoothstep, toRgb, type Ramp } from './paint';
 import type { Body, CarModel } from './garage';
-import { DETAIL, VIEW } from './view';
+import { VIEW } from './view';
 
 /**
  * Auta powstają z brył w trzech wymiarach, więc z każdej strony mają prawdziwy kształt i światło.
@@ -19,8 +19,10 @@ const POSES = [
   { pitch: 0, roll: -0.65 },
   { pitch: 0, roll: 0.65 },
 ];
+/** Auta są gęstsze niż trasa: tyle ich pikseli przypada na jednostkę trasy. */
+export const CAR_DETAIL = 4;
 /** Bok klatki w pikselach rysunku. */
-const FRAME = 100;
+const FRAME = 132;
 /** Tyle klatek mieści się w jednym rzędzie arkusza, żeby był mniejszy niż limit tekstur w telefonach. */
 const COLUMNS = 24;
 export const SHADOW_IMAGE = 'race-shadow';
@@ -687,15 +689,16 @@ function draw(picture: Picture, surface: Surface, colors: Record<Part, Ramp>, { 
 export function paintCar(scene: Phaser.Scene, model: CarModel): void {
   const name = carImage(model);
   if (scene.textures.exists(name)) return;
-  const surface = surfaceOf(model.body, 0.72 / DETAIL);
+  const surface = surfaceOf(model.body, 0.72 / CAR_DETAIL);
   const colors = colorsOf(model);
   const sheet = new Picture(COLUMNS * FRAME, ((POSES.length * DIRECTIONS) / COLUMNS) * FRAME);
   POSES.forEach(({ pitch, roll }, row) => {
     for (let direction = 0; direction < DIRECTIONS; direction++) {
       const frame = new Picture(FRAME, FRAME);
       const angle = (direction / DIRECTIONS) * Math.PI * 2;
-      draw(frame, surface, colors, { angle, pitch, roll, scale: DETAIL, centerX: FRAME / 2, centerY: FRAME / 2 });
+      draw(frame, surface, colors, { angle, pitch, roll, scale: CAR_DETAIL, centerX: FRAME / 2, centerY: FRAME / 2 });
       frame.finish(INK, { x: 0, y: 0, alpha: 0 });
+      frame.smooth();
       const { x, y } = frameCorner(row * DIRECTIONS + direction);
       sheet.paste(frame, x, y);
     }
@@ -712,8 +715,8 @@ export function paintShadow(scene: Phaser.Scene): void {
     const angle = (direction / DIRECTIONS) * Math.PI * 2;
     for (let py = 0; py < FRAME; py++) {
       for (let px = 0; px < FRAME; px++) {
-        const across = (px + 0.5 - FRAME / 2) / DETAIL;
-        const deep = (py + 0.5 - FRAME / 2) / DETAIL / VIEW;
+        const across = (px + 0.5 - FRAME / 2) / CAR_DETAIL;
+        const deep = (py + 0.5 - FRAME / 2) / CAR_DETAIL / VIEW;
         const x = Math.abs(across * Math.cos(angle) + deep * Math.sin(angle)) - 9;
         const y = Math.abs(deep * Math.cos(angle) - across * Math.sin(angle)) - 4;
         const outside = Math.hypot(Math.max(0, x), Math.max(0, y));
@@ -755,14 +758,14 @@ export function forgetOtherCars(scene: Phaser.Scene, models: CarModel[], all: Ca
   for (const model of all) if (!models.includes(model) && scene.textures.exists(carImage(model))) scene.textures.remove(carImage(model));
 }
 
-/** Małe portrety do wyboru auta. */
-export const PORTRAIT = { width: 82, height: 64, scale: 2.9, middle: 0.66, angle: 0.55 };
+/** Małe portrety do wyboru auta. Mają tyle pikseli, ile zajmują na ekranie. */
+export const PORTRAIT = { width: 164, height: 128, scale: 5.8, middle: 0.66, angle: 0.55 };
 
 export function paintPortrait(scene: Phaser.Scene, model: CarModel): void {
   const name = portraitImage(model);
   if (scene.textures.exists(name)) return;
   const picture = new Picture(PORTRAIT.width, PORTRAIT.height);
-  draw(picture, surfaceOf(model.body, 0.28), colorsOf(model), {
+  draw(picture, surfaceOf(model.body, 0.22), colorsOf(model), {
     angle: PORTRAIT.angle,
     pitch: 0,
     scale: PORTRAIT.scale,
@@ -770,8 +773,8 @@ export function paintPortrait(scene: Phaser.Scene, model: CarModel): void {
     centerY: PORTRAIT.height * PORTRAIT.middle,
     dot: 2,
   });
-  picture.finish(INK, { x: 1, y: 2, alpha: 0.4 });
-  picture.addTo(scene, name);
+  picture.finish(INK, { x: 2, y: 4, alpha: 0.4 });
+  picture.smooth().addTo(scene, name);
 }
 
 /** Auto w dowolnym powiększeniu na plakat z ekranu tytułowego. */
@@ -791,16 +794,16 @@ const showroomSurfaces = new Map<Body, Surface>();
 /** Duże auto, które kręci się na podeście. */
 export class Showroom {
   static readonly IMAGE = 'race-showroom';
-  static readonly WIDTH = 250;
-  static readonly HEIGHT = 200;
-  private static readonly SCALE = 8.4;
+  static readonly WIDTH = 375;
+  static readonly HEIGHT = 300;
+  private static readonly SCALE = 12.6;
   private readonly colors: Record<Part, Ramp>;
   private readonly picture = new Picture(Showroom.WIDTH, Showroom.HEIGHT);
   private readonly steps: Generator<void, Surface>;
 
   constructor(private readonly model: CarModel) {
     this.colors = colorsOf(model);
-    this.steps = carveSurface(model.body, 0.19);
+    this.steps = carveSurface(model.body, 0.16);
   }
 
   /** Przygotowuje auto najwyżej przez tyle milisekund i mówi, czy jest już gotowe. */
@@ -821,6 +824,7 @@ export class Showroom {
     picture.clear();
     draw(picture, showroomSurfaces.get(this.model.body)!, this.colors, { angle, pitch: 0, scale: SCALE, centerX: WIDTH / 2, centerY: HEIGHT * 0.62, dot: 3 });
     picture.finish(INK, { x: 0, y: 0, alpha: 0 });
+    picture.smooth();
     if (scene.textures.exists(IMAGE)) picture.replace(scene, IMAGE);
     else picture.addTo(scene, IMAGE);
   }

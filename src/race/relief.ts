@@ -39,6 +39,7 @@ const DUNES: Landscape = { jump: 1.5, double: 1, hill: 3, valley: 2, rollers: 3,
 const SNOW: Landscape = { jump: 2, double: 1, hill: 3, valley: 3, rollers: 1, crater: 0, size: 1.1 };
 const PEAKS: Landscape = { jump: 2, double: 1, hill: 4, valley: 3, rollers: 0.5, crater: 0, size: 1.25 };
 const STREETS: Landscape = { jump: 2.5, double: 1, hill: 2, valley: 2, rollers: 0.5, crater: 0, size: 0.9 };
+const ALLEYS: Landscape = { jump: 1.5, double: 0.5, hill: 3, valley: 2, rollers: 1.5, crater: 0, size: 0.85 };
 const SWAMP: Landscape = { jump: 1, double: 0.5, hill: 1.5, valley: 4, rollers: 2, crater: 0, size: 1 };
 const CRATERS: Landscape = { jump: 1.5, double: 0.5, hill: 2, valley: 1, rollers: 1, crater: 4, size: 0.9 };
 const PITS: Landscape = { jump: 3, double: 2, hill: 2, valley: 2, rollers: 3, crater: 0, size: 1.05 };
@@ -51,6 +52,7 @@ const LANDSCAPES: Record<Theme, Landscape> = {
   circuit: STREETS,
   city: STREETS,
   town: STREETS,
+  alley: ALLEYS,
   desert: DUNES,
   beach: DUNES,
   winter: SNOW,

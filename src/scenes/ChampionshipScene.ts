@@ -1,19 +1,21 @@
 import * as Phaser from 'phaser';
 import { t } from '../language';
-import { PIXEL } from '../pixels';
 import { paintPortrait, portraitImage } from '../race/carArt';
-import { chosenCar, CUP_TRACKS, DRIVERS, isOver, loadSeason, newGifts, newSeason, POINTS, rivalsFor, seasonLevel, standings, startSeason, type Season } from '../race/championship';
+import {
+  chosenCar, cupFor, currentChampionship, DRIVERS, isOver, loadSeason, METAL_NAMES, METALS, newSeason, nextChampionship, openChampionship, placeOf, POINTS, raceTrack, rivalsFor, standings, startSeason, type Season,
+} from '../race/championship';
 import { CLASSES } from '../race/classes';
+import { addConditions, carAdvice } from '../race/conditions';
 import { addPanel, cardImage, cupImage } from '../race/hud';
 import { AI_LEVELS, DIFFICULTIES } from '../race/options';
+import { addButton, addLabel, addPlate, addTitle, fitText, TEXT_COLORS } from '../race/ui';
 import { fitScreen } from '../screen';
-import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
-import { addButton, onResize } from '../ui';
+import { onResize } from '../ui';
 
-const ROW = { width: 900, height: 170, gap: 14 };
-const CARD = { width: 900, height: 360 };
+const ROW = { width: 900, height: 146, gap: 12 };
+const CARD = { width: 900, height: 296 };
 
-/** Tabela mistrzostw i następny wyścig, a po ostatnim wynik całego sezonu. */
+/** Tabela otwartych mistrzostw i następny wyścig, a po ostatnim puchar. */
 export class ChampionshipScene extends Phaser.Scene {
   constructor() {
     super('raceCup');
@@ -23,103 +25,88 @@ export class ChampionshipScene extends Phaser.Scene {
     const isWide = fitScreen(this, true);
     const { width, height } = this.scale;
     const season = loadSeason();
+    const championship = currentChampionship();
+    const races = championship.tracks.length;
     const over = isOver(season);
-    const top = isWide ? 40 : 60 + (height - 1920) * 0.2;
+    const top = isWide ? 30 : 50 + (height - 1920) * 0.2;
     // Na poziomym ekranie tabela jest z lewej, a następny wyścig z prawej.
     const [tableX, nextX] = isWide ? [width / 2 - ROW.width / 2 - 20, width / 2 + ROW.width / 2 + 20] : [width / 2, width / 2];
     addPanel(this);
-    this.add
-      .text(width / 2, top, 'Championship', { fontFamily: TITLE_FONT, fontSize: 72, color: COLORS.title })
-      .setOrigin(0.5, 0)
-      .setShadow(5, 5, COLORS.titleShadow, 0);
-    const level = t(CLASSES[seasonLevel(season)].name);
+    fitText(addTitle(this, width / 2, top + 50, t(championship.name), 104), width - 80);
+    const level = t(CLASSES[championship.level].name);
     const difficulty = season.round ? `, AI: ${t(AI_LEVELS[season.difficulty].name).toLowerCase()}` : '';
     const race = t({
-      en: `Race ${season.round + 1} of ${CUP_TRACKS.length}. ${level} class${difficulty}`,
-      pl: `Wyścig ${season.round + 1} z ${CUP_TRACKS.length}. Klasa ${level}${difficulty}`,
+      en: `Race ${season.round + 1} of ${races}. ${level} class${difficulty}`,
+      pl: `Wyścig ${season.round + 1} z ${races}. Klasa ${level}${difficulty}`,
     });
-    this.add
-      .text(width / 2, top + 100, over ? t({ en: 'Final standings', pl: 'Koniec sezonu' }) : race, { fontFamily: TEXT_FONT, fontSize: 56, color: COLORS.accent })
-      .setOrigin(0.5, 0);
+    addLabel(this, width / 2, top + 136, over ? t({ en: 'Final standings', pl: 'Koniec mistrzostw' }) : race, 50, TEXT_COLORS.accent);
 
-    const from = top + 200;
+    const from = top + 180;
     this.addTable(season, tableX, from);
-    const below = isWide ? from - 20 : from + 4 * (ROW.height + ROW.gap);
-    const middle = (below + height - 210) / 2;
+    const below = isWide ? from : from + 4 * (ROW.height + ROW.gap);
+    const middle = (below + height - 180) / 2;
     if (over) this.addVerdict(season, nextX, middle);
     else this.addNextTrack(season, nextX, middle);
 
-    const y = height - 110;
-    addButton(this, { x: nextX - 265, y, width: 370, label: t({ en: 'Back', pl: 'Wróć' }), onPress: () => this.scene.start('raceMode') });
+    // Po pucharze gracz idzie dalej, a bez niego próbuje jeszcze raz.
+    const next = cupFor(championship) && placeOf(season) <= METALS.length ? nextChampionship() : undefined;
+    const y = height - 100;
+    addButton(this, { x: nextX - 265, y, width: 370, label: t({ en: 'Back', pl: 'Wróć' }), onPress: () => this.scene.start('raceCups') });
     addButton(this, {
       x: nextX + 195,
       y,
       width: 510,
-      label: over ? t({ en: 'New season', pl: 'Nowy sezon' }) : t({ en: 'Next race', pl: 'Następny wyścig' }),
+      label: over ? (next ? t({ en: 'Next championship', pl: 'Następne mistrzostwa' }) : t({ en: 'Race again', pl: 'Jeszcze raz' })) : t({ en: 'Choose a car', pl: 'Wybierz auto' }),
       highlighted: true,
       onPress: () => {
-        if (over) {
-          startSeason(newSeason());
-          this.scene.restart();
+        if (!over) {
+          this.scene.start('raceGarage', { trackId: raceTrack(season).id, mode: 'cup' });
           return;
         }
-        if (!season.round) startSeason(season);
-        this.scene.start('raceGarage', { trackId: CUP_TRACKS[season.round]!.id, isCup: true });
+        // Skończone mistrzostwa czekają już gotowe na następne podejście.
+        startSeason(newSeason());
+        if (next) openChampionship(next);
+        this.scene.restart();
       },
     });
     onResize(this, () => this.scene.restart());
   }
 
   private addTable(season: Season, x: number, from: number): void {
-    const player = chosenCar(true);
-    const track = CUP_TRACKS[Math.min(season.round, CUP_TRACKS.length - 1)]!;
-    const models = [player, ...rivalsFor(track, player, true).models];
+    const player = chosenCar('cup');
+    const models = [player, ...rivalsFor(raceTrack(season), player, 'cup').models];
     standings(season).forEach((car, place) => {
       const y = from + place * (ROW.height + ROW.gap) + ROW.height / 2;
       const left = x - ROW.width / 2;
       const isPlayer = car === 0;
-      const color = isPlayer ? COLORS.accent : COLORS.text;
-      this.add
-        .graphics()
-        .fillStyle(isPlayer ? COLORS.buttonBorder : COLORS.boardLine, isPlayer ? 1 : 0.5)
-        .fillRect(left, y - ROW.height / 2, ROW.width, ROW.height)
-        .fillStyle(COLORS.button)
-        .fillRect(left + 6, y - ROW.height / 2 + 6, ROW.width - 12, ROW.height - 12);
+      const tone = isPlayer ? 'teal' : 'silver';
+      addPlate(this, x, y, ROW.width, ROW.height, isPlayer ? 'chosen' : 'quiet');
       const model = models[car]!;
       paintPortrait(this, model);
-      this.add.text(left + 70, y, `${place + 1}`, { fontFamily: TITLE_FONT, fontSize: 56, color }).setOrigin(0.5);
-      this.add.image(left + 235, y, portraitImage(model)).setScale(PIXEL);
+      addTitle(this, left + 70, y, `${place + 1}`, 76, tone);
+      this.add.image(left + 225, y - 4, portraitImage(model));
       const name = isPlayer ? t({ en: 'You', pl: 'Ty' }) : DRIVERS[car - 1]!;
-      this.add.text(left + 375, y, name, { fontFamily: TEXT_FONT, fontSize: 76, color }).setOrigin(0, 0.5);
+      addLabel(this, left + 360, y, name, 66, isPlayer ? TEXT_COLORS.accent : TEXT_COLORS.plain).setOrigin(0, 0.5);
       const gained = season.gained[car];
-      if (gained) this.add.text(left + 640, y, `+${gained}`, { fontFamily: TEXT_FONT, fontSize: 68, color: COLORS.accent }).setOrigin(0.5);
-      this.add.text(left + ROW.width - 40, y, `${season.points[car]}`, { fontFamily: TITLE_FONT, fontSize: 56, color }).setOrigin(1, 0.5);
+      if (gained) addLabel(this, left + 640, y, `+${gained}`, 58, TEXT_COLORS.accent);
+      addTitle(this, left + ROW.width - 40, y, `${season.points[car]}`, 76, tone).setOrigin(1, 0.5);
     });
   }
 
+  /** Następna trasa: mapa, nawierzchnia, pogoda i rada, jakie auto wybrać. */
   private addNextTrack(season: Season, x: number, middle: number): void {
-    const track = CUP_TRACKS[season.round]!;
+    const track = raceTrack(season);
     // Przed pierwszym wyścigiem pod trasą jest jeszcze wybór trudności.
-    const y = season.round ? middle : middle - 70;
-    this.add.image(x, y - 30, cardImage(this, track, CARD.width, CARD.height)).setScale(PIXEL);
-    this.add
-      .text(x - CARD.width / 2 + 24, y - 30 + CARD.height / 2 - 38, t(track.name), { fontFamily: TEXT_FONT, fontSize: 64, color: COLORS.title })
-      .setOrigin(0, 0.5);
-    this.add
-      .text(x, y + CARD.height / 2 + 24, this.news(season), {
-        fontFamily: TEXT_FONT,
-        fontSize: 56,
-        color: newGifts(season).length ? COLORS.accent : COLORS.text,
-      })
-      .setOrigin(0.5);
-    if (!season.round) this.addDifficulty(season, x, y + CARD.height / 2 + 140);
-  }
-
-  /** Nowe auta na początku klasy, a w pozostałych wyścigach przypomnienie punktów. */
-  private news(season: Season): string {
-    const gifts = newGifts(season);
-    if (gifts.length) return t({ en: `New cars: ${gifts.map(({ name }) => name.en).join(' and ')}!`, pl: `Nowe auta: ${gifts.map(({ name }) => name.pl).join(' i ')}!` });
-    return t({ en: `Points: ${POINTS.join(', ')}`, pl: `Punkty: ${POINTS.join(', ')}` });
+    const top = middle - (season.round ? 280 : 336);
+    const card = top + CARD.height / 2;
+    this.add.image(x, card, cardImage(this, track, CARD.width, CARD.height));
+    const left = x - CARD.width / 2;
+    addLabel(this, left + 24, card + CARD.height / 2 - 38, t(track.name), 56).setOrigin(0, 0.5);
+    addLabel(this, left + CARD.width - 24, card + CARD.height / 2 - 38, t({ en: 'Next track', pl: 'Następna trasa' }), 42, TEXT_COLORS.accent).setOrigin(1, 0.5);
+    addConditions(this, x, top + CARD.height + 76, CARD.width, track);
+    fitText(addLabel(this, x, top + CARD.height + 172, carAdvice(track), 48, TEXT_COLORS.accent), CARD.width);
+    fitText(addLabel(this, x, top + CARD.height + 232, t({ en: `Points: ${POINTS.join(', ')}. Cups for the top three`, pl: `Punkty: ${POINTS.join(', ')}. Puchary za trzy pierwsze miejsca` }), 44, TEXT_COLORS.soft), CARD.width);
+    if (!season.round) this.addDifficulty(season, x, top + CARD.height + 326);
   }
 
   private addDifficulty(season: Season, center: number, y: number): void {
@@ -128,8 +115,8 @@ export class ChampionshipScene extends Phaser.Scene {
         x: center + (i - 1) * 305,
         y,
         width: 290,
-        height: 116,
-        fontSize: 54,
+        height: 104,
+        fontSize: 48,
         label: `AI: ${t(AI_LEVELS[difficulty].name)}`,
         highlighted: difficulty === season.difficulty,
         onPress: () => {
@@ -141,21 +128,18 @@ export class ChampionshipScene extends Phaser.Scene {
   }
 
   private addVerdict(season: Season, x: number, y: number): void {
-    const place = standings(season).indexOf(0) + 1;
-    const won = place === 1;
-    if (won) this.add.image(x, y - 110, cupImage(this)).setScale(PIXEL * 5);
-    this.add
-      .text(x, y + (won ? 140 : -30), won ? t({ en: 'Champion!', pl: 'Mistrz!' }) : t({ en: `Place ${place}`, pl: `${place}. miejsce` }), {
-        fontFamily: TITLE_FONT,
-        fontSize: 88,
-        color: won ? COLORS.accent : COLORS.title,
-      })
-      .setOrigin(0.5)
-      .setShadow(6, 6, COLORS.titleShadow, 0);
-    if (!won) {
-      this.add
-        .text(x, y + 80, t({ en: 'Next season is yours', pl: 'Następny sezon będzie twój' }), { fontFamily: TEXT_FONT, fontSize: 64, color: COLORS.text })
-        .setOrigin(0.5);
+    const place = placeOf(season);
+    const metal = METALS[place - 1];
+    if (!metal) {
+      addTitle(this, x, y - 30, t({ en: `Place ${place}`, pl: `${place}. miejsce` }), 120);
+      addLabel(this, x, y + 80, t({ en: 'Almost a cup. Try again!', pl: 'Do pucharu niewiele brakło. Spróbuj jeszcze raz!' }), 50);
+      return;
     }
+    const cup = this.add.image(x, y - 110, cupImage(this, metal)).setScale(0.4);
+    this.tweens.add({ targets: cup, scale: 1.8, duration: 700, ease: 'Back.easeOut' });
+    fitText(addTitle(this, x, y + 138, `${t(METAL_NAMES[metal])}!`, 104, metal === 'gold' ? 'teal' : 'silver'), CARD.width);
+    const next = nextChampionship();
+    const words = next ? t({ en: `Now open: ${next.name.en}`, pl: `Otwarte: ${next.name.pl}` }) : t({ en: 'You finished every championship', pl: 'To były ostatnie mistrzostwa' });
+    fitText(addLabel(this, x, y + 226, words, 52, TEXT_COLORS.accent), CARD.width);
   }
 }

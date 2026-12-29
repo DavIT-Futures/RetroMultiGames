@@ -1,4 +1,4 @@
-import { clamp, noise, ramp, random, smoothstep, type Ramp } from '../pixels';
+import { clamp, noise, ramp, random, smoothstep, type Ramp } from './paint';
 import { cottage as village, crusher, dumpTruck, excavator, gasStation, hayCart, motel, obelisk, pyramid, roadSign, square, suburb, tenement, tent, tower, truck, well } from './buildings';
 import { birch, busStop, camel, christmasTree, cones, dune, heap, hill, pond, rover, santa, signpost, sleigh, stoneCat, stroller, tollGate } from './figures';
 import {
@@ -51,6 +51,8 @@ export interface Scenery {
   props: (() => Prop)[];
   /** Jaka część miejsc na otwartym terenie jest zajęta. */
   density: number;
+  /** Odstęp między ozdobami. Mniej niż 1 pozwala im trochę na siebie wchodzić. */
+  spacing?: number;
   /** Drobiazgi na ziemi. */
   litter: Litter[];
   /** Jak mocno widać pagórki i wydmy w cieniowaniu ziemi. */
@@ -157,6 +159,21 @@ const church = village({ roof: ramp(0x1c2c54, 0x3c5c9c, 0x7ca0d8, 0xd0e4ff), tow
 const winterHouse = village({ roof: TILES, size: 1.35, snowy: true, lit: true });
 const winterLodge = village({ roof: ramp(0x143c30, 0x2c7c5c, 0x70bc94, 0xd0f8dc), walls: RED, size: 1.35, snowy: true, lit: true });
 const alpine = village({ roof: SLATE, walls: PLANKS, size: 1.3 });
+const OCHRE = ramp(0x6c3c1c, 0xc8843c, 0xf0bc6c, 0xffe8b4);
+const PINK_WALL = ramp(0x6c2c28, 0xc87058, 0xf0a488, 0xffdcc8);
+const YELLOW_WALL = ramp(0x745018, 0xd4a03c, 0xf8d878, 0xfff8cc);
+const TERRACOTTA = ramp(0x501c10, 0xa84c24, 0xdc8048, 0xffc090);
+const italian = (walls: Ramp, size: number) => village({ roof: TERRACOTTA, walls, size, timber: false });
+const palazzo = italian(OCHRE, 1.5);
+const pinkHouse = italian(PINK_WALL, 1.25);
+const yellowHouse = italian(YELLOW_WALL, 1.3);
+const creamHouse = italian(CREAM, 1.2);
+const belfry = village({ roof: TERRACOTTA, walls: OCHRE, size: 1.45, timber: false, tower: ramp(0x6c3018, 0xb86838, 0xe8a468, 0xffe0b8) });
+const LEMON_TREE = ramp(0x0c2c18, 0x1f6030, 0x4a9a3c, 0xb0dc68);
+const lemonTree = bush(LEMON_TREE, ramp(0x9c7c0c, 0xfcd83c, 0xffff9c));
+const smallPink = italian(PINK_WALL, 0.85);
+const smallYellow = italian(YELLOW_WALL, 0.9);
+const smallCream = italian(CREAM, 0.8);
 const wheat = cropField(ramp(0x7c5410, 0xc8941c, 0xf4cc4c, 0xfff4b0));
 const cabbage = cropField(ramp(0x3c2412, 0x4c6424, 0x64b03c, 0xc8f080));
 const ALPS = ramp(0x1c3424, 0x3c6440, 0x6c9854, 0xa8cc7c, 0xe8f8b4);
@@ -362,6 +379,25 @@ export const SCENERY: Record<Theme, Scenery> = {
     litter: [],
     relief: 0,
     dust: 0xc0b8b0,
+  },
+  alley: {
+    ground: ramp(0x54382c, 0x94684c, 0xc89c74, 0xe8c8a0, 0xfff0d4),
+    patch: ramp(0x4c342c, 0x845c48, 0xb48868, 0xd8b490, 0xf8e0c4),
+    verge: ramp(0x4c3c38, 0x8c7468, 0xc0a894, 0xf0e0cc),
+    groundTexture: paving,
+    road: ramp(0x24202c, 0x484450, 0x6c6872, 0x98949c, 0xd0ccd0),
+    roadTexture: asphalt,
+    curbs: [WHITE, ramp(0x0c3c28, 0x1c8c50, 0x5cd08c, 0xd0ffe0)],
+    line: WHITE,
+    fence: { kind: 'wall', colors: [ramp(0x5c4030, 0xa88060, 0xd8b48c, 0xfff0d0), ramp(0x501c10, 0xa84c24, 0xdc8048, 0xffc090)], post: OCHRE },
+    landmarks: [belfry, palazzo, square, palazzo, belfry],
+    grove: { overlap: 0.7, props: [yellowHouse, pinkHouse, creamHouse, palazzo], floor: ramp(0x44302c, 0x785444, 0xa47c60, 0xcca888, 0xf0d8bc) },
+    props: [pinkHouse, yellowHouse, smallPink, creamHouse, smallYellow, palazzo, smallCream, smallPink, yellowHouse, smallYellow, lemonTree],
+    density: 1,
+    spacing: 0.68,
+    litter: [],
+    relief: 0,
+    dust: 0xe0c8a8,
   },
   volcano: {
     ground: ramp(0x0c080e, 0x241a20, 0x40302f, 0x685048, 0xa88c78),

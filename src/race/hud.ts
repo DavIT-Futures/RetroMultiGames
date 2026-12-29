@@ -1,7 +1,9 @@
 import type * as Phaser from 'phaser';
-import { clamp, drawBalls, noise, Picture, PIXEL, ramp, random, shade, smoothstep, toRgb } from '../pixels';
+import { PIXEL } from '../pixels';
+import { clamp, drawBalls, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ball } from './paint';
 import { SCENERY } from './scenery';
 import { buildCourse, ROAD, type Track } from './tracks';
+import { plateImage } from './ui';
 import { VIEW } from './view';
 
 /** Przyciski na trasie, dym i ekrany wyboru. */
@@ -39,7 +41,7 @@ function paintPanel(width: number, height: number): Picture {
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       // Plecionka jak włókno węglowe, a po niej łagodne światło od góry.
-      const weave = ((x >> 2) + (y >> 2)) % 2 ? ((x + y) % 4) * 0.022 : ((x - y + 4000) % 4) * 0.022;
+      const weave = ((x >> 2) + (y >> 2)) % 2 ? ((x + y) % 4) * 0.009 : ((x - y + 4000) % 4) * 0.009;
       const glow = 0.16 * (1 - y / height) + 0.12 * smoothstep(0.6, 0, Math.abs(x / width - 0.5));
       picture.set(x, y, shade(PANEL, 0.12 + weave + glow + (noise(x / 60, y / 60) - 0.5) * 0.06, x, y));
     }
@@ -51,7 +53,7 @@ function paintPanel(width: number, height: number): Picture {
 export function roundButton(scene: Phaser.Scene, sign: 'left' | 'right' | 'pause', isPressed: boolean, size: number, isBrake = false): string {
   const name = `race-round-${sign}-${isPressed}-${isBrake}-${size}`;
   if (scene.textures.exists(name)) return name;
-  const side = size / PIXEL;
+  const side = size;
   const radius = side / 2;
   const unit = side / 100;
   const color = isBrake ? BRAKE : TEAL;
@@ -69,7 +71,7 @@ export function roundButton(scene: Phaser.Scene, sign: 'left' | 'right' | 'pause
       if (isSign) picture.set(x, y, isPressed ? INK : shade(color, 0.62 - (dy / radius) * 0.4, x, y), 0.92);
     }
   }
-  picture.addTo(scene, name);
+  picture.smooth().addTo(scene, name);
   return name;
 }
 
@@ -128,35 +130,49 @@ export function paintBeam(scene: Phaser.Scene): void {
     for (let x = 0; x < w; x++) {
       const spread = 6 + x * 0.3;
       const light = Math.exp(-(((y - h / 2) / spread) ** 2)) * (1 - x / w) ** 1.4 * smoothstep(0, 5, x);
-      const steps = Math.floor(light * 12 + random(x, y) * 0.6) / 12;
-      if (steps > 0) picture.set(x, y, [255, 236, 180], steps * 0.75);
+      if (light > 0.004) picture.set(x, y, [255, 236, 180], light * 0.75);
     }
   }
   picture.addTo(scene, BEAM_IMAGE);
 }
 
+/** Odległość od zaokrąglonego brzegu kafelka, ujemna na zewnątrz. */
+function insideCard(x: number, y: number, w: number, h: number): number {
+  const RADIUS = 22;
+  const [dx, dy] = [RADIUS - Math.min(x, w - 1 - x), RADIUS - Math.min(y, h - 1 - y)];
+  return dx > 0 && dy > 0 ? RADIUS - Math.hypot(dx, dy) : RADIUS - Math.max(dx, dy);
+}
+
+const WAITING = 'cards';
+const cardName = ({ id }: Track, width: number, height: number): string => `race-card-${id}-${width}x${height}`;
+
 /** Kafelek trasy: jej teren i cały przebieg drogi z lotu ptaka. */
 export function cardImage(scene: Phaser.Scene, track: Track, width: number, height: number): string {
-  const name = `race-card-${track.id}-${width}x${height}`;
+  const name = cardName(track, width, height);
   if (scene.textures.exists(name)) return name;
-  const [w, h] = [Math.round(width / PIXEL), Math.round(height / PIXEL)];
+  const [w, h] = [Math.round(width), Math.round(height)];
   const { ground, patch, groundTexture, road, curbs } = SCENERY[track.theme];
   const picture = new Picture(w, h);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      if (Math.min(x, w - 1 - x) + Math.min(y, h - 1 - y) < 4) continue;
-      const inside = Math.min(x, y, w - 1 - x, h - 1 - y);
-      const colors = noise(x / 30 + 2, y / 24) > 0.6 ? patch : ground;
-      if (inside < 2) picture.set(x, y, shade(METAL, Math.min(x, y) === inside ? 0.7 : 0.35, x, y));
-      else picture.set(x, y, shade(colors, groundTexture(x, y), x, y));
+      const inside = insideCard(x, y, w, h);
+      if (inside < 0) continue;
+      if (inside < 3) picture.set(x, y, shade(METAL, 0.72 - (y / h) * 0.4, x, y), Math.min(1, inside + 0.4));
+      else {
+        // Plamy ziemi przechodzą w siebie łagodnie, a ziarno jest słabsze niż na trasie, bo kafelek jest mały.
+        const light = 0.5 + (groundTexture(x, y) - 0.5) * 0.75;
+        const mix = smoothstep(0.52, 0.64, noise(x / 60 + 2, y / 48));
+        const [a, b] = [shade(ground, light, x, y), shade(patch, light, x, y)];
+        picture.set(x, y, [a[0] + (b[0] - a[0]) * mix, a[1] + (b[1] - a[1]) * mix, a[2] + (b[2] - a[2]) * mix]);
+      }
     }
   }
 
   const { samples } = buildCourse(track);
-  const roadHeight = h - 40;
+  const roadHeight = h - 84;
   const scale = Math.min((w * 0.56) / track.width, roadHeight / track.height);
-  const left = 8 + (w * 0.56 - track.width * scale) / 2;
-  const top = 6 + (roadHeight - track.height * scale) / 2;
+  const left = 16 + (w * 0.56 - track.width * scale) / 2;
+  const top = 14 + (roadHeight - track.height * scale) / 2;
   const stroke = (radius: number, paint: (index: number, x: number, y: number) => void) =>
     samples.forEach((sample, i) => {
       const [cx, cy] = [left + sample.x * scale, top + sample.y * scale];
@@ -167,17 +183,39 @@ export function cardImage(scene: Phaser.Scene, track: Track, width: number, heig
   const radius = (ROAD + (track.wider ?? 0)) * scale * 0.95;
   const seen = new Set<number>();
   const once = (x: number, y: number) => !seen.has(y * w + x) && !!seen.add(y * w + x);
-  stroke(radius + 2, (_, x, y) => once(x, y + 2) && picture.set(x + 1, y + 2, INK, 0.4));
-  stroke(radius + 1.2, (i, x, y) => picture.set(x, y, shade(curbs[(i >> 3) % 2]!, 0.7, x, y)));
+  stroke(radius + 4, (_, x, y) => once(x, y + 4) && picture.set(x + 2, y + 4, INK, 0.4));
+  stroke(radius + 2.6, (i, x, y) => picture.set(x, y, shade(curbs[(i >> 3) % 2]!, 0.7, x, y)));
   stroke(radius, (_, x, y) => picture.set(x, y, shade(road, 0.45, x, y)));
   const start = samples[0]!;
   for (let x = -Math.round(radius); x <= radius; x++) {
-    for (let y = 0; y < 2; y++) picture.set(Math.round(left + start.x * scale) + x, Math.round(top + start.y * scale) + y, (x + y) % 2 ? CREAM : INK);
+    for (let y = 0; y < 5; y++) picture.set(Math.round(left + start.x * scale) + x, Math.round(top + start.y * scale) + y, ((x >> 1) + (y >> 1)) % 2 ? CREAM : INK);
   }
   // Ciemny pasek pod nazwą.
-  for (let y = h - 34; y < h - 2; y++) for (let x = 2; x < w - 2; x++) if (Math.min(x, w - 1 - x) + h - 1 - y >= 4) picture.set(x, y, INK, 0.72);
-  picture.addTo(scene, name);
+  for (let y = h - 68; y < h - 3; y++) for (let x = 3; x < w - 3; x++) if (insideCard(x, y, w, h) >= 3) picture.set(x, y, INK, 0.72);
+  picture.smooth().addTo(scene, name);
   return name;
+}
+
+/** Kafelek, który pojawia się od razu pusty, a jego obrazek maluje się w wolnej chwili. W jednej klatce powstaje najwyżej jeden, żeby ekran się nie zacinał. */
+export function addCardImage(scene: Phaser.Scene, track: Track, width: number, height: number): Phaser.GameObjects.Image {
+  const name = cardName(track, width, height);
+  if (scene.textures.exists(name)) return scene.add.image(0, 0, name);
+  const image = scene.add.image(0, 0, plateImage(scene, width, height, 'quiet'));
+  const waiting = (scene.data.get(WAITING) as (() => void)[] | undefined) ?? [];
+  if (!waiting.length) {
+    const paintNext = () => {
+      waiting.shift()?.();
+      if (!waiting.length) scene.events.off('update', paintNext);
+    };
+    scene.data.set(WAITING, waiting);
+    scene.events.on('update', paintNext);
+    scene.events.once('shutdown', () => {
+      waiting.length = 0;
+      scene.events.off('update', paintNext);
+    });
+  }
+  waiting.push(() => image.setTexture(cardImage(scene, track, width, height)));
+  return image;
 }
 
 /** Podest, na którym kręci się auto. */
@@ -206,37 +244,45 @@ export function paintPodium(scene: Phaser.Scene): string {
       }
     }
   }
-  picture.addTo(scene, name);
+  picture.smooth().addTo(scene, name);
   return name;
 }
 
-/** Złoty puchar dla wygranej trasy. */
-export function cupImage(scene: Phaser.Scene): string {
-  const name = 'race-cup';
+const CUP_COLORS = {
+  gold: ramp(0x5a2c04, 0xc8800c, 0xffc83c, 0xfff2a0, 0xffffff),
+  silver: ramp(0x24283c, 0x6c7894, 0xb4c0d4, 0xecf2fc, 0xffffff),
+  bronze: ramp(0x34120a, 0x8c4420, 0xd08048, 0xf8c498, 0xfff0e0),
+};
+
+/** Puchar wysoki na 190 pikseli. Złoty jest też nagrodą za wygraną trasę. */
+export function cupImage(scene: Phaser.Scene, metal: keyof typeof CUP_COLORS = 'gold'): string {
+  const name = `race-cup-${metal}`;
   if (scene.textures.exists(name)) return name;
-  const gold = ramp(0x5a2c04, 0xc8800c, 0xffc83c, 0xfff2a0, 0xffffff);
-  const picture = new Picture(34, 38);
+  const colors = CUP_COLORS[metal];
+  // Wszystkie wymiary są w jednostkach, a jedna ma tyle pikseli.
+  const unit = 5;
+  const picture = new Picture(34 * unit, 38 * unit);
   const handle = [-1, 1].flatMap((side) =>
     Array.from({ length: 12 }, (_, i) => {
       const angle = -1.4 + (i / 11) * 2.8;
-      return { x: side * (8 + Math.cos(angle) * 5), y: -4 + Math.sin(angle) * 5, z: -4, rx: 1.3, ry: 1.3, colors: gold };
+      return { x: side * (8 + Math.cos(angle) * 5), y: -4 + Math.sin(angle) * 5, z: -4, rx: 1.3, ry: 1.3, colors };
     }),
   );
   drawBalls(
     picture,
     [
       ...handle,
-      { x: 0, y: -4, rx: 9, ry: 10.5, rz: 9, colors: gold, shine: 0.6 },
-      { x: 0, y: 8, z: -2, rx: 2, ry: 5, colors: gold },
-      { x: 0, y: 13, rx: 7, ry: 2.6, colors: gold, shine: 0.3 },
-    ],
-    17,
-    18,
+      { x: 0, y: -4, rx: 9, ry: 10.5, rz: 9, colors, shine: 0.6 },
+      { x: 0, y: 8, z: -2, rx: 2, ry: 5, colors },
+      { x: 0, y: 13, rx: 7, ry: 2.6, colors, shine: 0.3 },
+    ].map(({ x, y, z = 0, rx, ry, rz = Math.min(rx, ry), ...rest }: Ball) => ({ ...rest, x: x * unit, y: y * unit, z: z * unit, rx: rx * unit, ry: ry * unit, rz: rz * unit })),
+    17 * unit,
+    18 * unit,
   );
   // Płaski brzeg kielicha.
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 34; x++) if (Math.abs(x - 16.5) < 9 && y > 4 && y < 8) picture.set(x, y, shade(gold, y === 5 ? 0.95 : 0.35, x, y));
-  picture.finish(INK, { x: 1, y: 2, alpha: 0.4 });
-  picture.addTo(scene, name);
+  for (let y = 5 * unit; y < 8 * unit; y++) for (let x = 8 * unit; x < 26 * unit; x++) picture.set(x, y, shade(colors, y < 6 * unit ? 0.95 : 0.35, x, y));
+  picture.finish(INK, { x: 3, y: 6, alpha: 0.4 });
+  picture.smooth().addTo(scene, name);
   return name;
 }
 

@@ -83,7 +83,7 @@ export function lightOn(x: number, y: number, z: number): number {
 
 /** Obrazek malowany piksel po pikselu. */
 export class Picture {
-  private readonly image: ImageData;
+  protected readonly image: ImageData;
 
   constructor(
     readonly width: number,
@@ -153,7 +153,7 @@ export class Picture {
   }
 
   /** Ciemny kontur, a pod nim cień rzucony w prawo i w dół. */
-  finish(outline: Rgb, shadow: { x: number; y: number; alpha: number }): void {
+  finish(outline: Rgb, shadow: { x: number; y: number; alpha: number }, strength = 1): void {
     const { data } = this.image;
     const solid = new Uint8Array(this.width * this.height);
     for (let i = 0; i < solid.length; i++) solid[i] = data[i * 4 + 3]! > 0 ? 1 : 0;
@@ -162,7 +162,7 @@ export class Picture {
     for (let y = 0; y < this.height; y++) {
       for (let x = 0; x < this.width; x++) {
         if (isSolid(x, y)) continue;
-        if (isSolid(x - 1, y) || isSolid(x + 1, y) || isSolid(x, y - 1) || isSolid(x, y + 1)) this.set(x, y, outline);
+        if (isSolid(x - 1, y) || isSolid(x + 1, y) || isSolid(x, y - 1) || isSolid(x, y + 1)) this.set(x, y, outline, strength);
         else if (shadow.alpha && isSolid(x - shadow.x, y - shadow.y)) this.set(x, y, [0, 0, 0], shadow.alpha);
       }
     }
@@ -233,7 +233,7 @@ export interface Ball {
  * Rysuje elipsoidy oświetlone z lewej od góry. W każdym pikselu widać tę, która jest najwyżej.
  * Obrót o ćwiartki zmienia tylko kształt, a światło zostaje na miejscu.
  */
-export function drawBalls(picture: Picture, balls: Ball[], centerX: number, centerY: number, quarters = 0): void {
+export function drawBalls(picture: Picture, balls: Ball[], centerX: number, centerY: number, quarters = 0, paint = shade): void {
   const cos = [1, 0, -1, 0][quarters]!;
   const sin = [0, 1, 0, -1][quarters]!;
   for (let py = 0; py < picture.height; py++) {
@@ -259,7 +259,7 @@ export function drawBalls(picture: Picture, balls: Ball[], centerX: number, cent
       const glint = (found.shine ?? 0) * light ** 14;
       light = 0.12 + light * 0.72 + glint;
       if (found.fur) light += (noise(x * 1.1 + 50, y * 0.45 + 50) - 0.5) * found.fur;
-      picture.set(px, py, shade(found.colors, light, px, py));
+      picture.set(px, py, paint(found.colors, light, px, py));
     }
   }
 }
