@@ -106,7 +106,8 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
       const y = seen[row]!;
       const z = landAt(x, y);
       // Zbocza zwrócone w lewo i w głąb ekranu są jasne, a przeciwne ciemne.
-      const slope = z > 0.05 ? Math.max(-0.34, Math.min(0.28, (landAt(x + 2, y) - z + landAt(x, y + 2) - z) * 0.3)) : 0;
+      // Na dno doliny dociera mniej światła.
+      const slope = Math.abs(z) > 0.05 ? Math.max(-0.34, Math.min(0.28, (landAt(x + 2, y) - z + landAt(x, y + 2) - z) * 0.3)) + Math.max(-0.24, Math.min(0, z * 0.013)) : 0;
       const at = y >= 0 ? placeAt(x, y) : null;
       // Odległości od drogi liczą się jak na wąskiej trasie.
       const away = at ? Math.abs(at.side) - wider : Infinity;
@@ -295,7 +296,7 @@ function paintRoad(picture: Picture, { line, lanes, rain, isSoaked }: Scenery, {
   // Strzałki na podjeździe pod garb zapowiadają skok.
   const isArrow = away < 13 && track.humps.some((hump) => {
     const before = hump.at * length - along;
-    return before > 3 && before < hump.length / 2 - 4 && (before - away * 0.8 + 15) % 15 < 4.5;
+    return hump.height > 0 && before > 3 && before < hump.length / 2 - 4 && (before - away * 0.8 + 15) % 15 < 4.5;
   });
   if (isArrow && texture > 0.3) picture.set(column, row, shade(line, 0.66 + slope, column, row), 0.85);
   if (paintArrow(picture, column, row, course, along, side, slope + (texture - 0.5) * 0.3)) return;

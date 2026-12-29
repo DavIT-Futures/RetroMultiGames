@@ -1,6 +1,6 @@
 import type { Words } from '../language';
 import type { Level } from './classes';
-import type { Track } from './tracks';
+import { SURFACES, type Surface, type Track } from './tracks';
 
 /** Kształt nadwozia. Rysuje go carArt.ts. */
 export type Body =
@@ -406,13 +406,26 @@ export const MODELS: CarModel[] = [
   },
 ];
 
+/** Ocena auta w terenie, na śniegu, piasku i błocie, od 1 do 10. Pomaga przyczepność, a szkodzą szybkie, szosowe opony. */
+export function terrainRating({ speed, grip, offRoad = false }: CarModel): number {
+  return Math.max(1, Math.min(10, Math.round(2 + (grip - speed / 2 + (offRoad ? 1.5 : 0)) * 1.4)));
+}
+
+/** Od takiej oceny w dół auto nie nadaje się w teren. */
+const HOPELESS = 3;
+
+/** Czy auto nie poradzi sobie na tej nawierzchni. */
+export const isHopeless = (model: CarModel, surface: Surface): boolean => SURFACES[surface].loose >= 0.9 && terrainRating(model) <= HOPELESS;
+
 /** Osiągi auta w jednostkach z rules.ts. */
-export function performance({ speed, acceleration, grip, mass = 1, offRoad = false }: CarModel) {
+export function performance(model: CarModel) {
+  const { speed, acceleration, grip, mass = 1, offRoad = false } = model;
   return {
     topSpeed: 142 + speed * 4,
     acceleration: 92 + acceleration * 8,
     /** Mnożnik przyczepności trasy. */
-    grip: 0.82 + grip * 0.035,
+    grip: 0.73 + grip * 0.05,
+    terrain: terrainRating(model),
     /** Siła w zderzeniach: ciężkie i przyczepne auto spycha mocniej i trudniej je zepchnąć. */
     power: mass * (0.4 + grip * 0.1),
     /** Jaka część prędkości zostaje na poboczu. */
@@ -420,9 +433,9 @@ export function performance({ speed, acceleration, grip, mass = 1, offRoad = fal
   };
 }
 
-/** Trzech rywali w innych autach niż gracz: najpierw z podanej klasy, a gdy zabraknie, z sąsiednich. Numer zmienia zestaw. */
-export function rivalModels(player: CarModel, level: Level, shift: number): CarModel[] {
-  const others = MODELS.filter(({ id }) => id !== player.id);
+/** Trzech rywali w innych autach niż gracz: najpierw z podanej klasy, a gdy zabraknie, z sąsiednich. Numer zmienia zestaw. Na śnieg i piasek nikt nie bierze ścigacza. */
+export function rivalModels(player: CarModel, level: Level, shift: number, surface: Surface): CarModel[] {
+  const others = MODELS.filter((model) => model.id !== player.id && !isHopeless(model, surface));
   const away = (model: CarModel) => Math.abs(model.level - level);
   return others.map((_, i) => others[(i + shift) % others.length]!).sort((a, b) => away(a) - away(b)).slice(0, 3);
 }

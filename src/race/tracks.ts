@@ -28,21 +28,21 @@ export type Theme =
 
 export type Surface = 'asphalt' | 'dirt' | 'sand' | 'mud' | 'snow' | 'ice' | 'dust' | 'grass' | 'wet';
 
-/** Nawierzchnie: jak mocno trzymają opony i jaką część prędkości zostawiają. */
-export const SURFACES: Record<Surface, { name: Words; grip: number; speed: number }> = {
-  asphalt: { name: { en: 'asphalt', pl: 'asfalt' }, grip: 290, speed: 1 },
-  dirt: { name: { en: 'gravel', pl: 'szuter' }, grip: 215, speed: 0.98 },
-  sand: { name: { en: 'sand', pl: 'piach' }, grip: 185, speed: 0.92 },
-  mud: { name: { en: 'mud', pl: 'błoto' }, grip: 165, speed: 0.92 },
-  snow: { name: { en: 'snow', pl: 'śnieg' }, grip: 180, speed: 0.97 },
-  ice: { name: { en: 'ice', pl: 'lód' }, grip: 120, speed: 1 },
-  dust: { name: { en: 'dust', pl: 'pył' }, grip: 205, speed: 1 },
-  wet: { name: { en: 'wet road', pl: 'mokra droga' }, grip: 200, speed: 1 },
-  grass: { name: { en: 'grass', pl: 'trawa' }, grip: 200, speed: 1 },
+/** Nawierzchnie: jak mocno trzymają opony, jaką część prędkości zostawiają i jak bardzo, od 0 do 1, liczy się na nich ocena terenowa auta. */
+export const SURFACES: Record<Surface, { name: Words; grip: number; speed: number; loose: number }> = {
+  asphalt: { name: { en: 'asphalt', pl: 'asfalt' }, grip: 290, speed: 1, loose: 0 },
+  dirt: { name: { en: 'gravel', pl: 'szuter' }, grip: 215, speed: 0.98, loose: 0.5 },
+  sand: { name: { en: 'sand', pl: 'piach' }, grip: 185, speed: 0.92, loose: 1 },
+  mud: { name: { en: 'mud', pl: 'błoto' }, grip: 165, speed: 0.92, loose: 0.9 },
+  snow: { name: { en: 'snow', pl: 'śnieg' }, grip: 180, speed: 0.97, loose: 1 },
+  ice: { name: { en: 'ice', pl: 'lód' }, grip: 120, speed: 1, loose: 1 },
+  dust: { name: { en: 'dust', pl: 'pył' }, grip: 205, speed: 1, loose: 0.4 },
+  wet: { name: { en: 'wet road', pl: 'mokra droga' }, grip: 200, speed: 1, loose: 0.3 },
+  grass: { name: { en: 'grass', pl: 'trawa' }, grip: 200, speed: 1, loose: 0.4 },
 };
 
 interface Hump {
-  /** Środek garbu jako część okrążenia, od 0 do 1. */
+  /** Środek garbu jako część okrążenia, od 0 do 1. Garb o ujemnej wysokości to dolina. */
   at: number;
   length: number;
   height: number;
@@ -1344,6 +1344,9 @@ export interface Course {
   length: number;
   /** Miejsca, w których trasa przecina samą siebie. Każde przecięcie jest tu dwa razy, po razie dla każdej z dróg. */
   crossings: number[];
+  /** Łagodne pofałdowanie drogi przy każdym punkcie: jej wysokość i nachylenie na boki, dodatnie w górę w prawo. */
+  swell: Float32Array;
+  camber: Float32Array;
   /** Środki strzałek, które przed każdym przecięciem i za nim pokazują kierunek jazdy. */
   arrows: number[];
 }
@@ -1378,8 +1381,91 @@ export function buildCourse(track: Track): Course {
     return { x, y, dx: (bx - ax) / size, dy: (by - ay) / size };
   });
   const crossings = findCrossings(samples, length);
-  const course = { track, samples, ramps: findRamps(samples), length, crossings, arrows: placeArrows(crossings, samples, length, track) };
-  return { ...course, track: { ...track, obstacles: spreadObstacles(course) } };
+  const ramps = findRamps(samples);
+  const course = { track, samples, ramps, length, crossings, arrows: placeArrows(crossings, samples, length, track), ...foldGround(track, ramps, length, crossings) };
+  const valleys = digValleys(course);
+  const obstacles = spreadObstacles(course, floodValleys(track, valleys));
+  return { ...course, track: { ...track, humps: [...track.humps, ...valleys], obstacles } };
+}
+
+/** Losowe liczby od 0 do 1, dla tej samej trasy zawsze takie same. */
+function randomFor(id: Track['id'], start: number): () => number {
+  let seed = [...id].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 233280, start);
+  return () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+}
+
+const isRaining = ({ surface, weather }: Track): boolean => surface === 'wet' || weather === 'rain' || weather === 'storm';
+
+/** Najkrótsza droga między dwoma miejscami okrążenia. */
+function gapBetween(length: number, a: number, b: number): number {
+  const gap = Math.abs(a - b) % length;
+  return Math.min(gap, length - gap);
+}
+
+/** Fale wzdłuż drogi i jej nachylenie na boki. Płasko jest na starcie, przy przecięciach i na rampach. */
+function foldGround({ id, wider = 0 }: Track, ramps: Float32Array, length: number, crossings: number[]): Pick<Course, 'swell' | 'camber'> {
+  const SWELL = 2.4;
+  const CAMBER = 0.15;
+  const random = randomFor(id, 101);
+  // Pełna liczba fal na okrążenie, żeby na mecie wszystko się zeszło.
+  const wave = (long: number) => {
+    const count = Math.max(1, Math.round(length / long));
+    const start = random() * Math.PI * 2;
+    return (part: number) => Math.sin(part * count * Math.PI * 2 + start);
+  };
+  const [rise, ripple, lean, sway] = [wave(260), wave(150), wave(520), wave(290)] as const;
+  const swell = new Float32Array(ramps.length);
+  const camber = new Float32Array(ramps.length);
+  ramps.forEach((ramp, i) => {
+    const part = i / ramps.length;
+    const along = part * length;
+    const fromStart = (gapBetween(length, along, 0) - 60) / 90;
+    const fromCrossing = Math.min(1, ...crossings.map((at) => (gapBetween(length, along, at) - CROSSING - wider) / 80));
+    const open = Math.max(0, Math.min(1, fromStart, fromCrossing));
+    const strength = open * open * (3 - 2 * open) * (1 - Math.abs(ramp));
+    swell[i] = SWELL * (rise(part) * 0.6 + ripple(part) * 0.4) * strength;
+    camber[i] = CAMBER * (lean(part) * 0.6 + sway(part) * 0.4) * strength;
+  });
+  return { swell, camber };
+}
+
+/** Tyle dolin ma trasa każdej klasy. */
+const VALLEYS: Record<Level, number> = { 1: 2, 2: 3, 3: 3, 4: 4, 5: 4 };
+
+/** Doliny leżą z dala od garbów, pól turbo, przecięć i startu. */
+function digValleys({ track, ramps, length, crossings }: Course): Hump[] {
+  const { id, level, wider = 0, humps, turbos } = track;
+  const random = randomFor(id, 53);
+  const valleys: Hump[] = [];
+  for (let attempt = 0; attempt < 300 && valleys.length < VALLEYS[level]; attempt++) {
+    const at = random();
+    const along = at * length;
+    // Łagodne zbocza: przy zwykłej prędkości auto zjeżdża na dno, zamiast przeskoczyć dolinę.
+    const valley = { at, length: 180 + random() * 40, height: -(13 + random() * 3) };
+    const half = valley.length / 2;
+    const isFree =
+      along > 130 + half &&
+      along < length - 60 - half &&
+      Math.abs(ramps[Math.floor(at * ramps.length)]!) < 0.4 &&
+      turbos.every((turbo) => gapBetween(length, along, turbo.at * length) > half + TURBO.length) &&
+      crossings.every((crossing) => gapBetween(length, along, crossing) > half + CROSSING + wider) &&
+      [...humps, ...valleys].every((hump) => gapBetween(length, along, hump.at * length) > half + hump.length / 2 + 10);
+    if (isFree) valleys.push(valley);
+  }
+  return valleys;
+}
+
+/** Na dnie większości dolin stoi woda, a na trudniejszych trasach także olej. */
+function floodValleys(track: Track, valleys: Hump[]): Obstacle[] {
+  const random = randomFor(track.id, 211);
+  const obstacles = [...(track.obstacles ?? [])];
+  for (const { at } of valleys) {
+    const isDry = random() > 0.8 && !isRaining(track);
+    const kind = track.level > 1 && random() < 0.4 ? 'oil' : 'puddle';
+    const side = (random() < 0.5 ? -1 : 1) * Math.round(9 + random() * 5);
+    if (!isDry && obstacles.every((other) => Math.abs(other.at - at) > 0.02)) obstacles.push({ kind, at, side });
+  }
+  return obstacles;
 }
 
 /** Tyle dziur ma trasa każdej klasy, a w deszczu tyle kałuż. */
@@ -1389,15 +1475,12 @@ const RAIN_PUDDLES: Record<Level, number> = { 1: 8, 2: 9, 3: 10, 4: 11, 5: 12 };
 const OBSTACLE_GAP = 110;
 const CLEAR_START = 170;
 
-/** Do przeszkód wpisanych w trasie dokłada dziury, a na mokrej drodze także kałuże. Na tej samej trasie leżą zawsze tak samo. */
-function spreadObstacles(course: Course): Obstacle[] {
+/** Do przeszkód wpisanych w trasie i w dolinach dokłada dziury, a na mokrej drodze także kałuże. Na tej samej trasie leżą zawsze tak samo. */
+function spreadObstacles(course: Course, obstacles: Obstacle[]): Obstacle[] {
   const { track, length, crossings, arrows } = course;
   const { id, level, wider = 0, turbos, humps } = track;
-  const isRaining = track.surface === 'wet' || track.weather === 'rain' || track.weather === 'storm';
-  const obstacles = [...(track.obstacles ?? [])];
-  let seed = [...id].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 233280, 7);
-  const random = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
-  const awayFrom = (along: number, at: number) => Math.min(Math.abs(along - at), length - Math.abs(along - at));
+  const random = randomFor(id, 7);
+  const awayFrom = (along: number, at: number) => gapBetween(length, along, at);
   const isFree = (along: number, kind: ObstacleKind) => {
     const reach = OBSTACLES[kind].length;
     return (
@@ -1425,7 +1508,7 @@ function spreadObstacles(course: Course): Obstacle[] {
     }
   };
   add('hole', HOLES[level]);
-  if (isRaining) add('puddle', RAIN_PUDDLES[level]);
+  if (isRaining(track)) add('puddle', RAIN_PUDDLES[level]);
   return obstacles;
 }
 
@@ -1550,15 +1633,20 @@ export function locate({ samples, length }: Course, x: number, y: number, near: 
 
 /** Rampa w danym miejscu okrążenia, od -1 do 1, ze znakiem strony, po której stoi. */
 export function rampAt({ ramps, length }: Course, along: number): number {
-  const at = (along / length) * ramps.length;
-  const index = Math.floor(at);
-  const before = ramps[index % ramps.length]!;
-  return before + (ramps[(index + 1) % ramps.length]! - before) * (at - index);
+  return valueAt(ramps, length, along);
 }
 
-/** Wysokość samych garbów na środku drogi. */
-function humpAt({ track, length }: Course, along: number): number {
-  let height = 0;
+/** Wartość między dwoma punktami trasy. */
+function valueAt(values: Float32Array, length: number, along: number): number {
+  const at = ((((along % length) + length) % length) / length) * values.length;
+  const index = Math.floor(at);
+  const before = values[index % values.length]!;
+  return before + (values[(index + 1) % values.length]! - before) * (at - index);
+}
+
+/** Wysokość samych garbów, dolin i fal na środku drogi. */
+function humpAt({ track, length, swell }: Course, along: number): number {
+  let height = valueAt(swell, length, along);
   for (const hump of track.humps) {
     const away = Math.abs(along - hump.at * length);
     if (away < hump.length / 2) height += ((HUMP * hump.height) / 2) * (1 + Math.cos((2 * Math.PI * away) / hump.length));
@@ -1574,12 +1662,14 @@ export function heightAt(course: Course, { along, side }: Place): number {
   const hump = humpAt(course, along);
   const ramp = rampAt(course, along);
   const outward = side * Math.sign(ramp) - wider;
-  let height = hump * (1 - far * far * (3 - 2 * far));
+  const fence = FENCE + wider;
+  const lean = valueAt(course.camber, course.length, along) * Math.max(-fence, Math.min(fence, side));
+  let height = (hump + lean) * (1 - far * far * (3 - 2 * far));
   if (ramp && outward > RAMP_START && outward < RAMP_END) {
     const curve = Math.min(1, (outward - RAMP_START) / (LIP - RAMP_START)) ** RAMP_CURVE;
     const wall = Math.min(1, (RAMP_END - outward) / (RAMP_END - DECK_END));
     // Na garbie rampa jest niższa, żeby razem nie urosły za wysoko.
-    height += Math.abs(ramp) * RAMP_HEIGHT * curve * wall * Math.max(0, 1 - hump / 45);
+    height += Math.abs(ramp) * RAMP_HEIGHT * curve * wall * Math.max(0, 1 - Math.max(0, hump) / 45);
   }
   return height;
 }
@@ -1601,7 +1691,7 @@ export function isTurbo({ track, length }: Course, { along, side }: Place): bool
   return track.turbos.some((turbo) => Math.abs(along - turbo.at * length) < TURBO.length && Math.abs(side - turbo.side) < TURBO.width);
 }
 
-/** Przeszkoda, na której stoi to miejsce. */
+/** Przeszkoda w tym miejscu. */
 export function obstacleAt({ track, length }: Course, { along, side }: Place): Obstacle | undefined {
   return track.obstacles?.find((obstacle) => {
     const { length: long, width } = OBSTACLES[obstacle.kind];

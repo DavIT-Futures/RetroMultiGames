@@ -4,9 +4,9 @@ import { PIXEL } from '../pixels';
 import { paintPortrait, PORTRAIT, portraitImage, Showroom } from '../race/carArt';
 import { chooseCar, chosenCar, CUP_TRACKS, giftLevel, isAvailable, loadSeason } from '../race/championship';
 import { CLASSES, LEVELS } from '../race/classes';
-import { MODELS, type CarModel } from '../race/garage';
+import { isHopeless, MODELS, terrainRating, type CarModel } from '../race/garage';
 import { addPanel, paintPodium } from '../race/hud';
-import { TRACKS, type Track } from '../race/tracks';
+import { SURFACES, TRACKS, type Track } from '../race/tracks';
 import { fitScreen } from '../screen';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
@@ -81,17 +81,20 @@ export class GarageScene extends Phaser.Scene {
       .text(carX, info, t(model.name), { fontFamily: TITLE_FONT, fontSize: 56, color: isOpen ? COLORS.title : COLORS.accent })
       .setOrigin(0.5, 0)
       .setShadow(4, 4, COLORS.titleShadow, 0);
+    const { surface } = TRACKS.find(({ id }) => id === this.trackId)!;
+    const isBad = isOpen && isHopeless(model, surface);
+    const advice = t({ en: `Hopeless on this track: ${SURFACES[surface].name.en}`, pl: `Nie poradzi sobie na tej trasie: ${SURFACES[surface].name.pl}` });
     this.add
-      .text(carX, info + 70, isOpen ? t(model.description) : this.prizeHint(), {
+      .text(carX, info + 70, isBad ? advice : isOpen ? t(model.description) : this.prizeHint(), {
         fontFamily: TEXT_FONT,
         fontSize: isWide ? 48 : 56,
-        color: COLORS.text,
+        color: isBad ? '#ff8a9c' : COLORS.text,
       })
       .setOrigin(0.5, 0);
-    this.addBars(carX, info + 172);
+    this.addBars(carX, info + 158);
 
     const y = height - 110 - spare * 0.08;
-    this.addCars(listX, isWide ? 40 : info + 326, y - 80);
+    this.addCars(listX, isWide ? 40 : info + 344, y - 80);
 
     addButton(this, { x: listX - 290, y, width: 370, label: this.isCup ? t({ en: 'Back', pl: 'Wróć' }) : t(COMMON.tracks), onPress: () => this.scene.start(this.isCup ? 'raceCup' : 'raceTracks') });
     addButton(this, {
@@ -154,17 +157,18 @@ export class GarageScene extends Phaser.Scene {
       [t({ en: 'Speed', pl: 'Prędkość' }), speed, 0xf0506a],
       [t({ en: 'Acceleration', pl: 'Przyspieszenie' }), acceleration, 0xffc23c],
       [t({ en: 'Grip', pl: 'Przyczepność' }), grip, COLORS.stripes[3]!],
+      [t({ en: 'Off-road', pl: 'Teren' }), terrainRating(this.model), 0x9ad84c],
     ];
     const left = x - 470;
     const graphics = this.add.graphics();
     bars.forEach(([label, value, color], i) => {
-      const y = top + i * 62;
-      this.add.text(left, y, label, { fontFamily: TEXT_FONT, fontSize: 56, color: COLORS.text }).setOrigin(0, 0.5);
+      const y = top + i * 52;
+      this.add.text(left, y, label, { fontFamily: TEXT_FONT, fontSize: 52, color: COLORS.text }).setOrigin(0, 0.5);
       for (let step = 0; step < 10; step++) {
         const cell = left + 370 + step * 59;
         const isFull = step < value;
-        graphics.fillStyle(isFull ? color : COLORS.floor).fillRect(cell, y - 18, 51, 36);
-        if (isFull) graphics.fillStyle(0xffffff, 0.45).fillRect(cell, y - 18, 51, 6).fillStyle(0x000000, 0.3).fillRect(cell, y + 10, 51, 8);
+        graphics.fillStyle(isFull ? color : COLORS.floor).fillRect(cell, y - 17, 51, 34);
+        if (isFull) graphics.fillStyle(0xffffff, 0.45).fillRect(cell, y - 17, 51, 6).fillStyle(0x000000, 0.3).fillRect(cell, y + 9, 51, 8);
       }
     });
   }

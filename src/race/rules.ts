@@ -1,3 +1,4 @@
+import type { Level } from './classes';
 import { performance, type CarModel } from './garage';
 import { findRacingLine, type RacingLine } from './racingLine';
 import {
@@ -27,6 +28,8 @@ const RIVAL_SPEED = 165;
 const RIVAL_ACCELERATION = 140;
 /** Mnożnik przyczepności rywali: dzięki niemu szybciej jadą w zakrętach. */
 const RIVAL_GRIP = 1.1;
+/** Ocena terenowa rywali na trasie każdej klasy: na trudniejszych mają lepiej dobrane opony. */
+const RIVAL_TERRAIN: Record<Level, number> = { 1: 5, 2: 6, 3: 7, 4: 7, 5: 7 };
 const BRAKES = 260;
 const TURN = 2.7;
 /** Ile prędkości z poślizgu wraca w kierunku jazdy. */
@@ -65,10 +68,16 @@ const CATCH_UP = 0.1;
 const BOOST = { time: 1.1, speed: 1.35, acceleration: 5 };
 /** Plama oleju: ile sekund auto leci bez sterowania, ile zostaje mu przyczepności i jak szybko się przy tym obraca. */
 const OIL = { time: 0.9, grip: 0.05, spin: 1.5 };
-/** Kałuża: do jakiej części prędkości zwalnia auto i jak szybko. */
-const PUDDLE = { speed: 0.5, drag: 420 };
-/** Dziura: jaka część prędkości zostaje, jak wysoko podrzuca auto i jak mocno je skręca. */
+/** Jaka część tego działa, gdy na oleju jest jedno koło, dwa, trzy albo cztery. */
+const OILED_WHEELS = [0, 0.35, 0.7, 1, 1];
+/** Kałuża: do jakiej części prędkości zwalnia auto, jak szybko, ile zabiera przyczepności i jak mocno ciągnie w stronę mokrych kół. */
+const PUDDLE = { speed: 0.5, drag: 420, grip: 0.45, pull: 1.3 };
+/** Jaka część tego działa, gdy w kałuży jest jedno koło, dwa, trzy albo cztery. */
+const WET_WHEELS = [0, 0.4, 0.65, 0.85, 1];
+/** Dziura: jaka część prędkości zostaje, jak wysoko podrzuca auto i jak mocno je skręca. Jedno koło czuje połowę tego. */
 const HOLE = { speed: 0.62, hop: 42, turn: 0.12 };
+/** Koła: jak daleko od środka auta stoją w przód i w bok. */
+const WHEELS = [[6, -4.6], [6, 4.6], [-6, -4.6], [-6, 4.6]] as const;
 /** W takim czasie przechył auta na obrazku dogania prawdziwy, żeby auto nie migało na nierównościach. */
 const LEAN_TIME = 0.07;
 /** Najdłuższy krok obliczeń w sekundach. */
@@ -114,16 +123,25 @@ export interface Car {
   acceleration: number;
   /** Mnożnik przyczepności trasy. */
   grip: number;
+  /** Jak auto radzi sobie w terenie, od 1 do 10. */
+  terrain: number;
   /** Siła w zderzeniach: rośnie z masą i przyczepnością. */
   power: number;
   /** Ile sekund auto jeszcze się ślizga po zepchnięciu. */
   shoved: number;
-  /** Ile sekund auto jeszcze sunie po oleju i nie słucha kierownicy. */
+  /** Ile sekund auto jeszcze sunie po oleju. */
   oiled: number;
+  /** Jak bardzo olej zabiera wtedy panowanie nad autem, od 0 do 1. */
+  slick: number;
+  /** Jak bardzo działa kałuża, od 0 do 1, i po której stronie jest woda: -1 z lewej, 1 z prawej. */
+  wading: number;
+  wadingSide: number;
   /** W którą stronę i jak szybko obraca się na oleju. */
   spin: number;
-  /** Plama, po której auto właśnie jedzie. */
+  /** Plama, po której jedzie chociaż jedno koło. */
   stain: 'oil' | 'puddle' | null;
+  /** Które strony auta są w plamie: lewa i prawa. */
+  stained: [boolean, boolean];
   /** Dziura, w którą auto właśnie wpadło, żeby nie wpadało w nią kilka razy. */
   hole: Obstacle | null;
   /** Jaka część prędkości zostaje na poboczu. */
@@ -193,8 +211,12 @@ export function newRace(track: Track, model: CarModel, { models, round, pace, sk
       boost: 0,
       shoved: 0,
       oiled: 0,
+      slick: 0,
+      wading: 0,
+      wadingSide: 0,
       spin: 0,
       stain: null,
+      stained: [false, false],
       hole: null,
       place: { along: course.length + distance, side },
       distance,
@@ -216,6 +238,7 @@ export function newRace(track: Track, model: CarModel, { models, round, pace, sk
       topSpeed: RIVAL_SPEED * track.rivals * pace * speed,
       acceleration: RIVAL_ACCELERATION,
       grip: RIVAL_GRIP,
+      terrain: RIVAL_TERRAIN[track.level],
     });
   });
   return { course, cars: [place(RIVALS.length, 0, 0, model, performance(model)), ...rivals], time: 0, finished: false, line: findRacingLine(course), rivals: { pace, skill, mercy } };
@@ -262,35 +285,38 @@ export function goesBackwards({ cars, course }: Race): boolean {
 
 function move(course: Course, car: Car, { steer, brake, tuck = false }: Controls, time: number): void {
   hitObstacle(course, car, time);
-  const isSliding = car.oiled > 0;
+  const slick = car.oiled > 0 ? car.slick : 0;
+  const isSliding = slick > 0;
   const isOff = isOffRoad(course, car.place);
   const surface = SURFACES[isOff ? course.track.roadside : course.track.surface];
-  const grip = surface.grip * (course.track.grip ?? 1) * car.grip * (car.shoved > 0 ? SHOVE.grip : 1) * (isSliding ? OIL.grip : 1) * (tuck ? TUCK.grip : 1);
+  const loose = onLoose(car.terrain, surface.loose);
+  const grip = surface.grip * loose.grip * (course.track.grip ?? 1) * car.grip * (1 - PUDDLE.grip * car.wading) * (car.shoved > 0 ? SHOVE.grip : 1) * (1 - (1 - OIL.grip) * slick) * (tuck ? TUCK.grip : 1);
   car.boost = !car.flying && isTurbo(course, car.place) ? BOOST.time : Math.max(0, car.boost - time);
   const [faster, stronger] = car.boost > 0 ? [BOOST.speed, BOOST.acceleration] : [1, 1];
-  car.wheels += Math.max(-STEERING * time, Math.min(STEERING * time, (isSliding ? 0 : steer) - car.wheels));
+  car.wheels += Math.max(-STEERING * time, Math.min(STEERING * time, steer * (1 - slick) - car.wheels));
   if (!car.flying) {
     const speed = Math.hypot(car.vx, car.vy);
     // Stojące auto też trochę skręca, żeby dało się odjechać od płotu.
-    if (isSliding) car.angle += car.spin * Math.min(1, speed / 60) * time;
-    else car.angle += car.wheels * TURN * (tuck ? TUCK.turn : 1) * Math.min(1, 0.35 + speed / 90) * time;
+    car.angle += (car.spin * slick + car.wadingSide * car.wading * PUDDLE.pull) * Math.min(1, speed / 60) * time;
+    car.angle += (1 - slick) * car.wheels * TURN * (tuck ? TUCK.turn : 1) * Math.min(1, 0.35 + speed / 90) * time;
 
     const cos = Math.cos(car.angle);
     const sin = Math.sin(car.angle);
     let forward = car.vx * cos + car.vy * sin;
     let sideways = car.vy * cos - car.vx * sin;
-    const top = faster * car.topSpeed * (isOff ? car.roadside : surface.speed);
-    // Na oleju nie działa ani gaz, ani hamulec.
-    if (isSliding) forward *= 1 - 0.25 * time;
-    else if (brake) forward -= Math.sign(forward) * Math.min(Math.abs(forward), BRAKES * time);
-    else if (tuck && forward > TUCK.speed) forward -= Math.min(forward - TUCK.speed, TUCK.brake * time);
-    else forward += (forward < top ? stronger : 1) * car.acceleration * (1 - forward / top) * time;
+    const top = faster * car.topSpeed * (isOff ? car.roadside : surface.speed) * loose.speed;
+    // Koła na oleju ani nie napędzają auta, ani nie hamują.
+    const hold = (1 - slick) * time;
+    forward *= 1 - 0.25 * slick * time;
+    if (brake) forward -= Math.sign(forward) * Math.min(Math.abs(forward), BRAKES * hold);
+    else if (tuck && forward > TUCK.speed) forward -= Math.min(forward - TUCK.speed, TUCK.brake * hold);
+    else forward += (forward < top ? stronger : 1) * car.acceleration * loose.acceleration * (1 - forward / top) * hold;
     const wading = car.topSpeed * PUDDLE.speed;
-    if (car.stain === 'puddle' && forward > wading) forward -= Math.min(forward - wading, PUDDLE.drag * time);
+    if (car.wading && forward > wading) forward -= Math.min(forward - wading, PUDDLE.drag * car.wading * time);
     const slowed = Math.min(Math.abs(sideways), grip * time);
     sideways -= Math.sign(sideways) * slowed;
     // Część poślizgu zamienia się w jazdę do przodu, więc bokiem też można jechać szybko.
-    if (!brake && !isSliding && forward < top) forward += slowed * (tuck ? TUCK.drift : DRIFT);
+    if (!brake && !isSliding && forward < top) forward += slowed * (tuck ? TUCK.drift : DRIFT) * loose.acceleration;
     car.vx = forward * cos - sideways * sin;
     car.vy = forward * sin + sideways * cos;
     car.skidding = Math.abs(sideways) > SKID || (brake && forward > 40) || (tuck && forward > TUCK.speed + 10) || (isSliding && speed > 40);
@@ -344,30 +370,59 @@ function move(course: Course, car: Car, { steer, brake, tuck = false }: Controls
   car.rollShown += ((car.flying ? 0 : car.roll) - car.rollShown) * (car.flying ? part * 0.25 : part);
 }
 
-/** Olej, kałuże i dziury działają tylko na auto, które ich dotyka, więc można je też przeskoczyć. */
+/** Olej, kałuże i dziury działają na każde koło osobno, a w powietrzu na żadne, więc można je też przeskoczyć. */
 function hitObstacle(course: Course, car: Car, time: number): void {
-  const obstacle = car.flying ? undefined : obstacleAt(course, car.place);
-  car.stain = obstacle && obstacle.kind !== 'hole' ? obstacle.kind : null;
-  if (car.stain) car.boost = 0;
-  if (car.stain === 'oil') {
-    // Obraca dalej w tę stronę, w którą auto właśnie skręca, a na wprost w stronę brzegu plamy.
-    if (!car.oiled) car.spin = OIL.spin * Math.sign(Math.abs(car.wheels) > 0.15 ? car.wheels : car.place.side - obstacle!.side || 1);
+  const { along, side } = car.place;
+  const { dx, dy } = sampleAt(course, along);
+  // Kierunek auta względem drogi.
+  const ahead = Math.cos(car.angle) * dx + Math.sin(car.angle) * dy;
+  const across = Math.sin(car.angle) * dx - Math.cos(car.angle) * dy;
+  const under = WHEELS.map(([front, right]) =>
+    car.flying ? undefined : obstacleAt(course, { along: (along + front * ahead - right * across + course.length) % course.length, side: side + front * across + right * ahead }),
+  );
+  const count = (kind: Obstacle['kind']) => under.filter((obstacle) => obstacle?.kind === kind).length;
+  const isIn = (kind: Obstacle['kind'], right: boolean) => under.some((obstacle, i) => obstacle?.kind === kind && WHEELS[i]![1] > 0 === right);
+  const [oily, wet] = [count('oil'), count('puddle')];
+  car.stain = oily ? 'oil' : wet ? 'puddle' : null;
+  if (car.stain) {
+    car.boost = 0;
+    car.stained = [isIn(car.stain, false), isIn(car.stain, true)];
+  }
+  car.wading = WET_WHEELS[wet]!;
+  car.wadingSide = Number(isIn('puddle', true)) - Number(isIn('puddle', false));
+  if (oily) {
+    // Obraca dalej w tę stronę, w którą auto właśnie skręca, a na wprost w stronę suchych kół.
+    if (!car.oiled) {
+      const dry = Number(car.stained[0]) - Number(car.stained[1]);
+      car.spin = OIL.spin * Math.sign(Math.abs(car.wheels) > 0.15 ? car.wheels : dry || car.place.side || 1);
+      car.slick = 0;
+    }
+    car.slick = Math.max(car.slick, OILED_WHEELS[oily]!);
     car.oiled = OIL.time;
   } else car.oiled = Math.max(0, car.oiled - time);
-  if (obstacle?.kind !== 'hole') {
+  const hole = under.find((obstacle) => obstacle?.kind === 'hole');
+  if (!hole) {
     if (!car.flying) car.hole = null;
     return;
   }
-  if (car.hole === obstacle) return;
-  car.hole = obstacle;
+  if (car.hole === hole) return;
+  car.hole = hole;
   car.boost = 0;
-  car.vx *= HOLE.speed;
-  car.vy *= HOLE.speed;
+  const part = count('hole') > 1 ? 1 : 0.5;
+  const left = 1 - (1 - HOLE.speed) * part;
+  car.vx *= left;
+  car.vy *= left;
   // Koło po stronie dziury szarpie autem.
-  car.angle += HOLE.turn * Math.sign(obstacle.side - car.place.side);
-  car.vz = HOLE.hop;
+  car.angle += HOLE.turn * Math.sign(hole.side - car.place.side);
+  car.vz = HOLE.hop * (0.4 + 0.6 * part);
   car.z += 0.1;
   car.flying = true;
+}
+
+/** Miękka albo śliska nawierzchnia: auto z dobrą oceną terenową prawie jej nie czuje, a wyścigowe na szosowych oponach buksuje i pływa. */
+function onLoose(terrain: number, loose: number): { grip: number; speed: number; acceleration: number } {
+  const part = (at1: number, step: number, most: number) => 1 + loose * (Math.min(most, at1 + step * (terrain - 1)) - 1);
+  return { grip: part(0.5, 0.085, 1.2), speed: part(0.72, 0.056, 1.03), acceleration: part(0.45, 0.11, 1.08) };
 }
 
 /** Ile razy auto jedzie szybciej od prędkości, przy której skoki przestają rosnąć. */

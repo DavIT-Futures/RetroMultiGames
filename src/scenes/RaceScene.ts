@@ -765,6 +765,8 @@ export class RaceScene extends Phaser.Scene {
         const side = (streak - (STREAKS - 1) / 2) * 0.95;
         // Pod kołami zostaje więcej niż pod środkiem auta.
         const isWheel = Math.abs(side) > 2.8;
+        // Plamę ciągną za sobą tylko te koła, które w nią wjechały.
+        if (Math.abs(side) > 1 && !car.stained[side > 0 ? 1 : 0]) return;
         const left = 1 - smear.distance / (reach * length);
         if (left <= 0) return;
         for (let step = 0; step < steps; step++) {
