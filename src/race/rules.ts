@@ -1,6 +1,7 @@
 import type { Level } from './classes';
 import { performance, type CarModel } from './garage';
 import { findRacingLine, type RacingLine } from './racingLine';
+import { newWear, wearAt, wearDown, wearKind, type Wear } from './wear';
 import {
   buildCourse,
   heightAt,
@@ -50,6 +51,13 @@ const SLOPE_PULL = 0.3;
  * łatwiej o nie o `start`. Zabiera część przyspieszenia i przyczepności, a w zakręcie zarzuca tyłem i kręci autem.
  */
 const WHEELSPIN = { from: 1.1, range: 0.55, start: 0.6, time: 6, acceleration: 0.5, grip: 0.4, swing: 6.5, settle: 2, recover: 6 };
+/**
+ * Koleiny: do jakiej części największej prędkości hamują, jak mocno, ile z tego oszczędza najlepsze auto terenowe i jak mocno
+ * ciągnie w bok głębsza koleina pod kołami z jednej strony.
+ */
+const RUT = { speed: 0.5, drag: 170, terrain: 0.6, pull: 0.5 };
+/** O ile lepiej od czystego asfaltu trzyma asfalt pokryty gumą. */
+const RUBBER = 0.2;
 /** Od takiej prędkości w bok opony piszczą i zostawiają ślady. */
 const SKID = 18;
 /** Auto przy zderzeniach to dwa koła, z przodu i z tyłu, więc jest dłuższe niż szersze. */
@@ -85,6 +93,9 @@ const WET_WHEELS = [0, 0.4, 0.65, 0.85, 1];
 const HOLE = { speed: 0.62, hop: 42, turn: 0.12 };
 /** Koła: jak daleko od środka auta stoją w przód i w bok. */
 const WHEELS = [[6, -4.6], [6, 4.6], [-6, -4.6], [-6, 4.6]] as const;
+/** Tylne koła, które zostawiają ślady. */
+export const REAR_AXLE = -6.5;
+export const REAR_WHEELS = [-4.6, 4.6] as const;
 /** W takim czasie przechył auta na obrazku dogania prawdziwy, żeby auto nie migało na nierównościach. */
 const LEAN_TIME = 0.07;
 /** Najdłuższy krok obliczeń w sekundach. */
@@ -136,6 +147,8 @@ export interface Car {
   power: number;
   /** Ile sekund auto jeszcze się ślizga po zepchnięciu. */
   shoved: number;
+  /** Jak głębokie koleiny albo jak gruba guma są pod kołami, od 0 do 1. */
+  worn: number;
   /** Czy koła mogą boksować. Rywale umieją dozować gaz. */
   canSpin: boolean;
   /** Jak mocno koła boksują, od 0 do 1. */
@@ -172,6 +185,8 @@ export interface Race {
   time: number;
   finished: boolean;
   line: RacingLine;
+  /** Koleiny i guma, które auta zostawiły na drodze. */
+  wear: Wear;
   rivals: Skill;
 }
 
@@ -223,6 +238,7 @@ export function newRace(track: Track, model: CarModel, { models, round, pace, sk
       rollShown: 0,
       boost: 0,
       shoved: 0,
+      worn: 0,
       canSpin: row === RIVALS.length,
       spinning: 0,
       swing: 0,
@@ -257,7 +273,7 @@ export function newRace(track: Track, model: CarModel, { models, round, pace, sk
       terrain: RIVAL_TERRAIN[track.level],
     });
   });
-  return { course, cars: [place(RIVALS.length, 0, 0, model, performance(model)), ...rivals], time: 0, finished: false, line: findRacingLine(course), rivals: { pace, skill, mercy } };
+  return { course, cars: [place(RIVALS.length, 0, 0, model, performance(model)), ...rivals], time: 0, finished: false, line: findRacingLine(course), wear: newWear(track), rivals: { pace, skill, mercy } };
 }
 
 /** Przesuwa wyścig o podany czas. Po mecie autem gracza jedzie komputer. */
@@ -269,7 +285,7 @@ export function drive(race: Race, controls: Controls, seconds: number): void {
     for (const car of race.cars) {
       const behind = (player!.distance - car.distance) / 3000;
       car.topSpeed = car.baseSpeed * (1 + Math.max(-race.rivals.mercy, Math.min(CATCH_UP, behind)));
-      move(race.course, car, car === player && !race.finished ? controls : autopilot(race, car), time);
+      move(race, car, car === player && !race.finished ? controls : autopilot(race, car), time);
     }
     collide(race.cars, time);
     if (race.finished) continue;
@@ -299,14 +315,19 @@ export function goesBackwards({ cars, course }: Race): boolean {
   return vx * dx + vy * dy < -20;
 }
 
-function move(course: Course, car: Car, { steer, brake, tuck = false }: Controls, time: number): void {
+function move({ course, wear }: Race, car: Car, { steer, brake, tuck = false }: Controls, time: number): void {
   hitObstacle(course, car, time);
   const slick = car.oiled > 0 ? car.slick : 0;
   const isSliding = slick > 0;
   const isOff = isOffRoad(course, car.place);
   const surface = SURFACES[isOff ? course.track.roadside : course.track.surface];
   const loose = onLoose(car.terrain, surface.loose);
-  const traction = surface.grip * loose.grip * (course.track.grip ?? 1) * car.grip * (1 - PUDDLE.grip * car.wading);
+  const kind = wearKind(isOff ? course.track.roadside : course.track.surface);
+  const under = WHEELS.map(([front, right]) => (kind && !car.flying ? wearAt(wear, ...wheelSpot(car, front, right)) : 0));
+  car.worn = under.reduce((sum, part) => sum + part, 0) / WHEELS.length;
+  const rut = kind === 'rut' ? car.worn * (1 - (RUT.terrain * car.terrain) / 20) : 0;
+  const rubber = kind === 'rubber' ? 1 + RUBBER * car.worn : 1;
+  const traction = rubber * surface.grip * loose.grip * (course.track.grip ?? 1) * car.grip * (1 - PUDDLE.grip * car.wading);
   spinWheels(car, traction / (car.acceleration * loose.acceleration), !brake && !(tuck && Math.hypot(car.vx, car.vy) > TUCK.speed), time);
   const grip = traction * (1 - WHEELSPIN.grip * car.spinning) * (car.shoved > 0 ? SHOVE.grip : 1) * (1 - (1 - OIL.grip) * slick) * (tuck ? TUCK.grip : 1);
   car.boost = !car.flying && isTurbo(course, car.place) ? BOOST.time : Math.max(0, car.boost - time);
@@ -317,6 +338,7 @@ function move(course: Course, car: Car, { steer, brake, tuck = false }: Controls
     // Stojące auto też trochę skręca, żeby dało się odjechać od płotu.
     car.angle += (car.spin * slick + car.wadingSide * car.wading * PUDDLE.pull) * Math.min(1, speed / 60) * time;
     car.angle += car.swing * time;
+    if (rut) car.angle += (under[1]! + under[3]! - under[0]! - under[2]!) * 0.5 * RUT.pull * Math.min(1, speed / 60) * time;
     car.angle += (1 - slick) * car.wheels * TURN * (tuck ? TUCK.turn : 1) * Math.min(1, 0.35 + speed / 90) * time;
 
     const cos = Math.cos(car.angle);
@@ -333,6 +355,7 @@ function move(course: Course, car: Car, { steer, brake, tuck = false }: Controls
     forward -= car.slope * (course.track.gravity ?? GRAVITY) * SLOPE_PULL * time;
     const wading = car.topSpeed * PUDDLE.speed;
     if (car.wading && forward > wading) forward -= Math.min(forward - wading, PUDDLE.drag * car.wading * time);
+    if (forward > car.topSpeed * RUT.speed) forward -= RUT.drag * rut * time;
     const slowed = Math.min(Math.abs(sideways), grip * time);
     sideways -= Math.sign(sideways) * slowed;
     // Część poślizgu zamienia się w jazdę do przodu, więc bokiem też można jechać szybko.
@@ -340,6 +363,11 @@ function move(course: Course, car: Car, { steer, brake, tuck = false }: Controls
     car.vx = forward * cos - sideways * sin;
     car.vy = forward * sin + sideways * cos;
     car.skidding = Math.abs(sideways) > SKID || (brake && forward > 40) || (tuck && forward > TUCK.speed + 10) || (isSliding && speed > 40) || (car.spinning > 0.4 && forward < top * 0.7);
+    // Ślad zostawiają tylne koła. Gdy boksują, ryją drogę także wtedy, gdy auto ledwo jedzie.
+    if (kind && car.skidding && !isSliding) {
+      const distance = Math.max(speed, 60 * car.spinning) * time;
+      for (const side of REAR_WHEELS) wearDown(wear, ...wheelSpot(car, REAR_AXLE, side), distance);
+    }
   } else {
     car.skidding = false;
     car.angle += car.wheels * TURN * AIR_TURN * time;
@@ -388,6 +416,12 @@ function move(course: Course, car: Car, { steer, brake, tuck = false }: Controls
   // W locie auto zadziera przód przy wznoszeniu, opuszcza go przy opadaniu i powoli się prostuje.
   car.pitchShown += ((car.flying ? car.vz / 260 : car.slope) - car.pitchShown) * part;
   car.rollShown += ((car.flying ? 0 : car.roll) - car.rollShown) * (car.flying ? part * 0.25 : part);
+}
+
+/** Gdzie na trasie jest punkt odległy od środka auta o tyle w przód i w prawo. */
+export function wheelSpot({ x, y, angle }: Car, front: number, right: number): [x: number, y: number] {
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  return [x + cos * front - sin * right, y + sin * front + cos * right];
 }
 
 /** Olej, kałuże i dziury działają na każde koło osobno, a w powietrzu na żadne, więc można je też przeskoczyć. */

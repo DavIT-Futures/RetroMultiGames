@@ -16,12 +16,16 @@ import {
   newRace,
   playerLap,
   playerPosition,
+  REAR_AXLE,
+  REAR_WHEELS,
   type Car,
   type Controls,
   type Race,
+  wheelSpot,
 } from '../race/rules';
 import { RaceSound } from '../race/sound';
-import { FENCE, heightAt, isOffRoad, obstacleNames, sampleAt, SURFACES, type Track } from '../race/tracks';
+import { wearAt, wearKind } from '../race/wear';
+import { FENCE, heightAt, isOffRoad, obstacleNames, SURFACES, type Surface, type Track } from '../race/tracks';
 import { DETAIL, imageSize, screenY, VIEW, viewHeight } from '../race/view';
 import { lookOf, trackToRace, WEATHER_NAMES } from '../race/weather';
 import { fitScreen } from '../screen';
@@ -53,6 +57,15 @@ const BOX = { width: 1000, height: 420 };
 const MAX_FRAME = 50;
 const COUNTDOWN = 3;
 const SKIDS = 'race-skids';
+/** Dno koleiny i wał obok niej w barwach nawierzchni. */
+const RUTS: Partial<Record<Surface, { trench: number; rim: number }>> = {
+  dirt: { trench: 0x342c26, rim: 0xf0e8dc },
+  sand: { trench: 0x7c4414, rim: 0xffe8b8 },
+  mud: { trench: 0x120a04, rim: 0x9c7c50 },
+  snow: { trench: 0x5c78b0, rim: 0xffffff },
+  dust: { trench: 0x1e1624, rim: 0xb0a0b0 },
+  grass: { trench: 0x3c2814, rim: 0xa08858 },
+};
 /** Trasa, na której są teraz ślady opon. Zostają też na następne wyścigi na tej samej trasie. */
 let skiddedTrack: string | null = null;
 
@@ -68,8 +81,6 @@ const SPLASH_TINT = 0x8cd8ff;
 const SMEARS = { oil: { color: 0x060508, rut: 0x4c4858, reach: 190 }, puddle: { color: 0x4aa8dc, rut: 0x174a78, reach: 130 } };
 /** Smuga ma szerokość auta i składa się z wąskich pasów, z których każdy kończy się gdzie indziej. */
 const STREAKS = 13;
-/** Tak daleko od przeszkody nowy wyścig zmywa stare smugi. */
-const WASHED = 190;
 /** Tyle milisekund musi się utrzymać nowa pozycja auta. */
 const POSE_HOLD = 60;
 
@@ -377,7 +388,8 @@ export class RaceScene extends Phaser.Scene {
     this.skids = this.textures.exists(SKIDS)
       ? (this.textures.get(SKIDS) as Phaser.Textures.DynamicTexture)
       : this.textures.addDynamicTexture(SKIDS, imageSize(track.width), imageSize(viewHeight(track.height)))!;
-    if (this.isFresh) this.washRoad();
+    // Nowy wyścig zaczyna się na czystej drodze, bo koleiny i guma działają na auta.
+    if (this.isFresh) this.skids.clear();
     this.isFresh = false;
     this.skids.setFilter(Phaser.Textures.FilterMode.NEAREST);
 
@@ -401,7 +413,7 @@ export class RaceScene extends Phaser.Scene {
       .container(0, 0, [
         picture(GROUND_IMAGE).setOrigin(0),
         ...(this.isWide ? [-track.width, track.width].map((x) => picture(GROUND_IMAGE).setOrigin(0).setFlipX(true).setX(x)) : []),
-        picture(SKIDS).setOrigin(0).setAlpha(0.62),
+        picture(SKIDS).setOrigin(0).setAlpha(0.7),
         ...this.drops.map(({ image }) => image),
         ...this.beams,
         ...this.shadows,
@@ -736,16 +748,6 @@ export class RaceScene extends Phaser.Scene {
     return pose.shown;
   }
 
-  /** Zmywa smugi wokół plam. Reszta śladów zostaje z poprzedniego wyścigu. */
-  private washRoad(): void {
-    const { course } = this.round.race;
-    for (const { at } of course.track.obstacles ?? []) {
-      const { x, y } = sampleAt(course, at * course.length);
-      const size = 2 * WASHED * DETAIL;
-      this.skids.clear(Math.round((x - WASHED) * DETAIL), Math.round(screenY(y - WASHED, 0) * DETAIL), size, Math.round(size * VIEW));
-    }
-  }
-
   /** Auto, które przejechało po plamie, rozciąga ją za sobą. Smuga blednie i rwie się na pasy. */
   private drawSmear(car: Car, index: number, ground: number): void {
     const { stain } = car;
@@ -783,28 +785,40 @@ export class RaceScene extends Phaser.Scene {
     if (smear.distance > reach) this.smears[index] = null;
   }
 
-  /** Dwa ciemne pasy za tylnymi kołami. Zostają na torze do końca wyścigu. */
+  /** Pasy za tylnymi kołami, które zostają do końca wyścigu: na twardej drodze guma, a na miękkiej coraz głębsze i szersze koleiny. */
   private drawSkids(car: Car, index: number, ground: number): void {
     if (!car.skidding) {
       this.lastSkids[index] = null;
       return;
     }
-    const cos = Math.cos(car.angle);
-    const sin = Math.sin(car.angle);
+    const { wear, course } = this.round.race;
+    const { track } = course;
+    const surface = isOffRoad(course, car.place) ? track.roadside : track.surface;
+    const kind = wearKind(surface);
+    const { trench, rim } = RUTS[surface] ?? RUTS.dirt!;
     // W pikselach obrazka ze śladami.
-    const wheels = [-4.6, 4.6].map((side) => ({
-      x: (car.x - cos * 6.5 - sin * side) * DETAIL,
-      y: screenY(car.y - sin * 6.5 + cos * side, ground) * DETAIL,
-    }));
+    const wheels = REAR_WHEELS.map((side) => {
+      const [x, y] = wheelSpot(car, REAR_AXLE, side);
+      return { x: x * DETAIL, y: screenY(y, ground) * DETAIL, worn: kind ? wearAt(wear, x, y) : 0 };
+    });
     const last = this.lastSkids[index];
     wheels.forEach((wheel, i) => {
       const from = last?.[i] ?? wheel;
-      const steps = Math.max(1, Math.ceil(Math.hypot(wheel.x - from.x, wheel.y - from.y) / 1.5));
-      for (let step = 1; step <= steps; step++) {
-        const x = Math.round(from.x + ((wheel.x - from.x) * step) / steps);
-        const y = Math.round(from.y + ((wheel.y - from.y) * step) / steps);
-        this.skids.fill(COLORS.floor, 1, x - 1, y - 1, 3, 2);
-      }
+      const [dx, dy] = [wheel.x - from.x, wheel.y - from.y];
+      const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 1.5));
+      const width = 3 + Math.round(wheel.worn * (kind === 'rut' ? 6 : 3));
+      const height = 2 + Math.round(wheel.worn * (kind === 'rut' ? 4 : 2));
+      const stamp = (color: number, strength: number, first: number, grow: number) => {
+        for (let step = first; step <= steps; step++) {
+          const x = Math.round(from.x + (dx * step) / steps - width / 2);
+          const y = Math.round(from.y + (dy * step) / steps - height / 2);
+          this.skids.fill(color, strength, x - (grow ? 1 : 0), y, width + 2 * grow, height + 2 * grow);
+        }
+      };
+      if (kind !== 'rut') return stamp(COLORS.floor, 1, 1, 0);
+      // Najpierw jasny wał wypchnięty spod koła, a w nim ciemne dno. Dno zaczyna się wcześniej, żeby wał nie zasypał poprzedniego kawałka.
+      stamp(rim, 0.55, 1, 1);
+      stamp(trench, 0.9, last ? -5 : 1, 0);
     });
     this.lastSkids[index] = wheels;
   }
