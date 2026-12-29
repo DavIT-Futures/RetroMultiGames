@@ -122,7 +122,7 @@ export class RaceSound {
     this.engines[0]!.source.onended = () => this.output.disconnect();
   }
 
-  private addEngine({ speed, mass = 1 }: CarModel): Engine {
+  private addEngine({ speed, mass }: CarModel): Engine {
     const { context } = this;
     const source = this.loop(samples!.engine);
     const filter = new BiquadFilterNode(context, { type: 'lowpass', frequency: 900, Q: 0.8 });
@@ -130,7 +130,7 @@ export class RaceSound {
     const pan = new StereoPannerNode(context);
     source.connect(filter).connect(gain).connect(pan).connect(this.output);
     // Szybkie auta brzmią wyżej, a ciężkie niżej.
-    return { source, filter, gain, pan, gear: 0, pitch: 1 + (speed - 6) * 0.045 - (mass - 1) * 0.13 };
+    return { source, filter, gain, pan, gear: 0, pitch: 1 + (speed - 12) * 0.022 - (mass - 6) * 0.018 };
   }
 
   private playEngine(engine: Engine, car: Car, player: Car, isWaiting: boolean): void {
@@ -143,9 +143,11 @@ export class RaceSound {
     if (isWaiting) revs = 0.22 + 0.3 * Math.max(0, Math.sin(this.context.currentTime * 5 + engine.pitch * 40)) ** 2;
     else if (car.flying) revs += 0.18;
     else if (car.skidding) revs += 0.07;
+    // Koła, które boksują, nie stawiają silnikowi oporu.
+    if (!car.flying) revs += 0.4 * car.spinning;
     // Turbo to nic innego jak silnik, który wkręca się dużo wyżej i głośniej pracuje.
     const isBoosted = car.boost > 0;
-    revs = Math.min(isBoosted ? 1.6 : 1.25, revs + (isBoosted ? 0.4 : 0));
+    revs = Math.min(isBoosted ? 1.6 : 1.25 + 0.2 * car.spinning, revs + (isBoosted ? 0.4 : 0));
     const now = this.context.currentTime;
     const firing = (IDLE + (REDLINE - IDLE) * revs) * engine.pitch;
     engine.source.playbackRate.setTargetAtTime(firing / FIRING, now, isBoosted ? 0.16 : 0.035);

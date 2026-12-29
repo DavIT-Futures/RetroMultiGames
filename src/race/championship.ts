@@ -1,5 +1,5 @@
 import { LEVELS, type Level } from './classes';
-import { MODELS, rivalModels, type CarModel } from './garage';
+import { isHopeless, MODELS, rivalModels, type CarModel } from './garage';
 import { AI_LEVELS, loadOptions, type Difficulty } from './options';
 import { isUnlocked, loadCar, saveCar } from './results';
 import type { Rivals } from './rules';
@@ -22,8 +22,8 @@ const KEY = 'retromultigames.raceCup';
 export const POINTS = [10, 6, 4, 2];
 /** Kierowcy rywali. Nazwy są takie same w obu językach. */
 export const DRIVERS = ['Rex', 'Zoe', 'Max'];
-/** Auta, które gracz dostaje w mistrzostwach na początku każdej klasy. Resztę wygrywa na trasach. */
-const GIFTS: Record<Level, CarModel['id']> = { 1: 'spark', 2: 'burr', 3: 'arrow', 4: 'magma', 5: 'cosmo' };
+/** Auta, które gracz dostaje w mistrzostwach na początku każdej klasy: jedno na asfalt i jedno w teren. Resztę wygrywa na trasach. */
+const GIFTS: Record<Level, CarModel['id'][]> = { 1: ['spark', 'fox'], 2: ['burr', 'scorpion'], 3: ['arrow', 'zebra'], 4: ['magma', 'swamper'], 5: ['icicle', 'cosmo'] };
 /** Ile razy szybciej jadą rywale w danej klasie, bo auta gracza też są coraz lepsze. */
 const CLASS_PACE: Record<Level, number> = { 1: 0.99, 2: 1.01, 3: 1.02, 4: 1.05, 5: 1.08 };
 
@@ -76,7 +76,7 @@ export const loadTitles = (): number => load().titles ?? 0;
 export const isOver = ({ round }: Season): boolean => round >= CUP_TRACKS.length;
 
 export function newSeason(): Season {
-  return { round: 0, points: [0, 0, 0, 0], gained: [], car: GIFTS[1], won: [], difficulty: loadOptions().difficulty, races: CUP_TRACKS.length };
+  return { round: 0, points: [0, 0, 0, 0], gained: [], car: GIFTS[1][0]!, won: [], difficulty: loadOptions().difficulty, races: CUP_TRACKS.length };
 }
 
 /** Zapisuje sezon: nowy albo ze zmienionym autem. */
@@ -95,7 +95,9 @@ export function finishRound(order: number[]): Season {
     points: season.points.map((sum, car) => sum + gained[car]!),
     won: order[0] === 0 ? [...season.won, CUP_TRACKS[season.round]!.id] : season.won,
   };
-  next.car = newGift(next)?.id ?? next.car;
+  // W nowej klasie od razu stoi gotowe nowe auto, które pasuje do następnej trasy.
+  const gifts = newGifts(next);
+  next.car = (gifts.find((model) => !isHopeless(model, CUP_TRACKS[next.round]!.surface)) ?? gifts[0])?.id ?? next.car;
   const titles = loadTitles() + (isOver(next) && standings(next)[0] === 0 ? 1 : 0);
   save({ season: next, titles });
   return next;
@@ -109,16 +111,16 @@ export function standings({ points }: Season): number[] {
 /** Klasa następnego wyścigu, a po sezonie ostatnia. */
 export const seasonLevel = ({ round }: Season): Level => CUP_TRACKS[Math.min(round, CUP_TRACKS.length - 1)]!.level;
 
-/** Auto, które gracz dostaje na wejście do klasy następnego wyścigu, o ile właśnie do niej wszedł. */
-export function newGift({ round }: Season): CarModel | null {
+/** Auta, które gracz dostaje na wejście do klasy następnego wyścigu, o ile właśnie do niej wszedł. */
+export function newGifts({ round }: Season): CarModel[] {
   const [last, next] = [CUP_TRACKS[round - 1], CUP_TRACKS[round]];
-  return last && next && last.level !== next.level ? MODELS.find(({ id }) => id === GIFTS[next.level])! : null;
+  return last && next && last.level !== next.level ? MODELS.filter(({ id }) => GIFTS[next.level].includes(id)) : [];
 }
 
 /** Klasa, na której początku gracz dostaje to auto w mistrzostwach. */
-export const giftLevel = ({ id }: CarModel): Level | undefined => LEVELS.find((level) => GIFTS[level] === id);
+export const giftLevel = ({ id }: CarModel): Level | undefined => LEVELS.find((level) => GIFTS[level].includes(id));
 
-/** Czy gracz może jechać tym autem. W mistrzostwach garaż zaczyna się od jednego auta. */
+/** Czy gracz może jechać tym autem. W mistrzostwach garaż zaczyna się od dwóch aut. */
 export function isAvailable(model: CarModel, isCup: boolean): boolean {
   if (!isCup) return isUnlocked(model);
   const season = loadSeason();

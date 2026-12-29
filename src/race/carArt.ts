@@ -101,9 +101,10 @@ interface Design {
 
 const stripes = (_x: number, y: number) => Math.abs(y) > 0.7 && Math.abs(y) < 2;
 
-/** Zwykłe czterodrzwiowe auto, wspólne dla taksówki i radiowozu. */
-const SEDAN: Hull = { top: [[-10.8, 4.6], [-10, 5.3], [3.4, 5.2], [9.4, 4.6], [10.6, 3.4]], half: [[-10.8, 4.5], [-6, 5], [6, 5], [10.6, 4.2]], bottom: 1.5 };
-const SEDAN_CABIN: Hull = { top: [[-7.8, 5], [-4.8, 8.5], [1, 8.6], [4.6, 5]], half: [[-7.8, 4], [4.6, 4.2]], bottom: 4.6 };
+/** Wysokie auto z dużą kabiną, wspólne dla dwóch SUV-ów. */
+const SUV: Hull = { top: [[-10.6, 6.2], [3.6, 6.2], [9.4, 5.6], [10.6, 4.4]], half: [[-10.6, 4.8], [-6.4, 5.3], [0, 4.9], [6.6, 5.3], [10.6, 4.5]], bottom: 2.3 };
+const SUV_CABIN: Hull = { top: [[-10, 6], [-9, 10.2], [1, 10.3], [5, 6]], half: [[-10, 4.4], [5, 4.5]], bottom: 5.6 };
+const SUV_WHEELS: Design['wheels'] = { at: [-6.6, 6.6], radius: 3, from: 3.8, to: 5.8 };
 
 const DESIGNS: Record<Body, Design> = {
   coupe: {
@@ -134,16 +135,19 @@ const DESIGNS: Record<Body, Design> = {
             ? 'accent'
             : null,
   },
-  beetle: {
-    hull: { top: [[-9.4, 3], [-7.6, 5.6], [-4, 6.4], [3, 5.8], [7, 4.9], [9.4, 3]], half: [[-9.4, 3.4], [-6, 4.7], [6, 4.7], [9.4, 3.2]], bottom: 1.5 },
-    cabin: { top: [[-7, 5.6], [-4, 8.7], [-0.5, 9.4], [2, 8.4], [3.8, 5.4]], half: [[-7, 3.6], [-1, 4.4], [3.8, 3.9]], bottom: 5 },
-    wheels: { at: [-5.6, 5.8], radius: 2.5, from: 3.4, to: 5.5 },
-    paint: (x, y) => [[-7, 2.6], [-3, 0], [1, 2.6], [6, 1.9], [-1, 3.4]].some(([dx, dy]) => Math.hypot(x - dx!, Math.abs(y) - dy!) < 1.05),
-    // Błotniki nad kołami.
+  kart: {
+    hull: { top: [[-8, 3], [-3, 2.6], [4, 2.6], [9, 3.4], [10, 2.6]], half: [[-8, 3], [-4, 3.6], [3, 2.6], [8, 3.4], [10, 3]], bottom: 1 },
+    wheels: { at: [-6, 6.4], radius: 2, rearRadius: 2.5, from: 3.6, to: 6.4 },
+    paint: (x, y) => [[-6, 1.6], [-1, 2.6], [4, 0.8], [8, 1.8]].some(([dx, dy]) => Math.hypot(x - dx!, Math.abs(y) - dy!) < 0.95),
+    // Rura ramy, fotel, kierowca w kasku, kierownica i silnik z boku.
     extras: (x, y, z) => {
-      const wide = Math.abs(y);
-      const over = Math.min(Math.hypot(x + 5.6, z - 2.2), Math.hypot(x - 5.8, z - 2.2));
-      return wide > 4 && wide < 5.7 && over < 3.4 && over > 2.5 && z > 2 ? 'body' : null;
+      if (Math.hypot(x + 2, y, z - 7.6) < 2.1) return x > -0.9 && z > 6.8 && z < 8.4 ? 'glass' : 'body';
+      if (Math.hypot((x + 2) / 1.5, y / 2, (z - 4.6) / 2.2) < 1) return 'accent';
+      if (box(x, y, z, [-4.8, -3.8], [0, 2.2], [2.4, 6.4]) || box(x, y, z, [-4.6, 0], [1.8, 2.4], [2.4, 3.8])) return 'dark';
+      if (Math.abs(x - 1.6) < 0.5 && Math.hypot(y, z - 4.8) < 1.5) return 'dark';
+      if (box(x, y, z, [-6.6, -3.4], [2.6, 4.6], [2.4, 5]) && y > 0) return z > 4.2 ? 'chrome' : 'dark';
+      if (box(x, y, z, [-9, -8.2], [0, 5.4], [1.6, 2.6]) || box(x, y, z, [10, 11], [0, 4.4], [1.2, 2.4])) return 'dark';
+      return box(x, y, z, [-3, 3], [4.4, 5.4], [1.2, 2.6]) ? 'body' : null;
     },
   },
   buggy: {
@@ -179,28 +183,68 @@ const DESIGNS: Record<Body, Design> = {
     },
   },
   rally: {
-    hull: { top: [[-10, 5.6], [2.6, 5.4], [8.4, 4.6], [10.4, 3.4]], half: [[-10, 5], [-6.4, 5.7], [-3, 5.1], [3, 5.1], [6.4, 5.7], [10.4, 4.6]], bottom: 1.8 },
-    cabin: { top: [[-9, 5.4], [-7, 8.7], [0, 8.9], [4, 5.2]], half: [[-9, 4.2], [4, 4.4]], bottom: 5 },
-    wheels: { at: [-6.4, 6.4], radius: 2.7, from: 3.6, to: 5.9 },
+    hull: { top: [[-10, 6.3], [2.6, 6.1], [8.4, 5.4], [10.4, 4.2]], half: [[-10, 5], [-6.4, 5.7], [-3, 5.1], [3, 5.1], [6.4, 5.7], [10.4, 4.6]], bottom: 2.5 },
+    cabin: { top: [[-9, 6.1], [-7, 9.3], [0, 9.5], [4, 5.9]], half: [[-9, 4.2], [4, 4.4]], bottom: 5.6 },
+    wheels: { at: [-6.4, 6.4], radius: 3.1, from: 3.6, to: 6.1 },
     paint: (x, y, z) => (x + z * 0.8 < -1 && Math.abs(y) > 2) || (x > 4 && Math.abs(y) < 2.2),
     extras: (x, y, z) => {
-      if (box(x, y, z, [-11, -8.4], [0, 5], [9.2, 10])) return 'accent';
-      if (box(x, y, z, [-10, -9], [3, 3.7], [5.6, 9.4])) return 'dark';
+      if (box(x, y, z, [-11, -8.4], [0, 5], [9.8, 10.6])) return 'accent';
+      if (box(x, y, z, [-10, -9], [3, 3.7], [6.2, 10])) return 'dark';
       // Cztery dodatkowe reflektory na masce.
-      if (box(x, y, z, [8.8, 10.2], [0.5, 3.6], [4.2, 6]) && Math.abs(y) % 1.7 > 0.3) return x > 9.6 ? 'lamp' : 'dark';
-      return box(x, y, z, [-3, -1.4], [0, 1.6], [8.8, 9.8]) ? 'accent' : null;
+      if (box(x, y, z, [8.8, 10.2], [0.5, 3.6], [5, 6.8]) && Math.abs(y) % 1.7 > 0.3) return x > 9.6 ? 'lamp' : 'dark';
+      return box(x, y, z, [-3, -1.4], [0, 1.6], [9.4, 10.4]) ? 'accent' : null;
     },
   },
-  van: {
-    hull: { top: [[-11, 6], [8.6, 6], [10.4, 4.6]], half: [[-11, 5], [9, 5], [10.4, 4.3]], bottom: 1.6 },
-    cabin: { top: [[-10.8, 6], [-10.2, 10.6], [5.6, 10.8], [9.4, 6]], half: [[-10.8, 4.6], [9.4, 4.6]], bottom: 5.6 },
-    wheels: { at: [-6.6, 6.8], radius: 2.5, from: 3.6, to: 5.4 },
-    paint: (_x, _y, z) => z > 4.6,
-    // Deska surfingowa na dachu.
+  surfer: {
+    hull: SUV,
+    cabin: SUV_CABIN,
+    wheels: SUV_WHEELS,
+    paint: (_x, _y, z) => z > 9 || z < 3.4,
+    // Deska surfingowa na bagażniku dachowym.
     extras: (x, y, z) => {
-      const half = 1.9 * Math.sqrt(Math.max(0, 1 - ((x + 2) / 9.6) ** 2));
-      if (Math.abs(y - 1.2) < half && z > 11.6 && z < 12.5) return Math.abs(y - 1.2) < 0.45 ? 'tail' : 'lamp';
-      return box(x, y, z, [-6.6, -5.8], [0, 3.8], [10.4, 11.7]) || box(x, y, z, [1.6, 2.4], [0, 3.8], [10.4, 11.7]) ? 'dark' : null;
+      const half = 1.9 * Math.sqrt(Math.max(0, 1 - ((x + 1.6) / 9.4) ** 2));
+      if (Math.abs(y - 1.2) < half && z > 11.4 && z < 12.3) return Math.abs(y - 1.2) < 0.45 ? 'tail' : 'lamp';
+      return box(x, y, z, [-6.8, -6], [0, 3.8], [10, 11.5]) || box(x, y, z, [0, 0.8], [0, 3.8], [10, 11.5]) ? 'dark' : null;
+    },
+  },
+  patrol: {
+    hull: SUV,
+    cabin: SUV_CABIN,
+    wheels: SUV_WHEELS,
+    paint: (x, y, z) => z > 9 || (x > -5 && x < 3.4 && Math.abs(y) > 4 && z > 3),
+    // Na dachu koguty, z jednej strony czerwony, a z drugiej niebieski. Z przodu orurowanie.
+    extras: (x, y, z) => {
+      if (box(x, y, z, [-1.8, 0], [0.7, 3.6], [10.6, 11.9])) return y > 0 ? 'tail' : 'glass';
+      if (box(x, y, z, [-2, 0.2], [0, 3.7], [10.1, 10.7])) return 'dark';
+      return box(x, y, z, [10.2, 11.4], [0, 3.4], [2.6, 3.4]) || box(x, y, z, [10.2, 11.4], [2, 2.8], [2.2, 6.2]) ? 'chrome' : null;
+    },
+  },
+  boxy: {
+    hull: { top: [[-10.4, 6.8], [3.4, 6.8], [9.8, 6.6], [10.2, 5.6]], half: [[-10.4, 4.9], [10.2, 4.8]], bottom: 2.6 },
+    cabin: { top: [[-10.2, 6.6], [-10, 11.2], [2.6, 11.2], [3.6, 6.6]], half: [[-10.2, 4.6], [3.6, 4.6]], bottom: 6.2 },
+    wheels: { at: [-6.4, 6.6], radius: 3.1, from: 3.9, to: 6 },
+    paint: (_x, _y, z) => z > 10 || (z > 4 && z < 4.7),
+    // Zapasowe koło na tylnych drzwiach, bagażnik, progi i światła na dachu.
+    extras: (x, y, z) => {
+      const spare = Math.hypot(y, z - 6.6);
+      if (x > -12.2 && x < -10.3 && spare < 2.7) return x < -11.8 && spare < 1.5 ? 'rim' : 'tyre';
+      if (box(x, y, z, [-9, 1.6], [3.8, 4.4], [11.4, 12.2]) || (box(x, y, z, [-9, 1.6], [0, 4], [11.4, 11.9]) && (x + 20) % 2.6 < 0.7)) return 'dark';
+      if (box(x, y, z, [1.6, 2.6], [0.5, 4], [11.4, 12.7]) && Math.abs(y) % 1.7 > 0.4) return 'lamp';
+      if (box(x, y, z, [-3.4, 3.4], [4.8, 5.8], [2, 2.8])) return 'dark';
+      return box(x, y, z, [10, 11.2], [0, 4.8], [2.6, 3.8]) ? 'dark' : null;
+    },
+  },
+  limo: {
+    hull: { top: [[-11, 6.2], [-9, 6.8], [3.4, 6.6], [9.6, 5.8], [11, 4.4]], half: [[-11, 4.6], [-6.6, 5.5], [0, 5], [6.8, 5.5], [11, 4.4]], bottom: 1.9 },
+    cabin: { top: [[-10, 6.4], [-7.6, 9.8], [0.4, 10], [5, 6]], half: [[-10, 4.2], [5, 4.4]], bottom: 5.8 },
+    wheels: { at: [-6.8, 6.8], radius: 2.9, from: 3.8, to: 5.8 },
+    paint: (_x, y, z) => z > 9.2 && Math.abs(y) < 2.6,
+    // Chromowana kratka, listwy, relingi i spojler nad szybą.
+    extras: (x, y, z) => {
+      if (box(x, y, z, [10.2, 11.5], [0, 2.4], [2.8, 5])) return Math.floor(y * 1.7 + 20) % 2 ? 'chrome' : 'dark';
+      if (box(x, y, z, [-4, 4], [4.9, 5.5], [2.2, 2.9])) return 'chrome';
+      if (box(x, y, z, [-7, 0.4], [3.4, 3.9], [9.8, 10.6])) return 'chrome';
+      return box(x, y, z, [-10, -7.4], [0, 3.8], [9.7, 10.3]) ? 'body' : null;
     },
   },
   wedge: {
@@ -266,24 +310,12 @@ const DESIGNS: Record<Body, Design> = {
     },
   },
   taxi: {
-    hull: SEDAN,
-    cabin: SEDAN_CABIN,
+    hull: { top: [[-10.8, 4.6], [-10, 5.3], [3.4, 5.2], [9.4, 4.6], [10.6, 3.4]], half: [[-10.8, 4.5], [-6, 5], [6, 5], [10.6, 4.2]], bottom: 1.5 },
+    cabin: { top: [[-7.8, 5], [-4.8, 8.5], [1, 8.6], [4.6, 5]], half: [[-7.8, 4], [4.6, 4.2]], bottom: 4.6 },
     wheels: { at: [-6.4, 6.4], radius: 2.4, from: 3.5, to: 5.4 },
     // Szachownica na drzwiach.
     paint: (x, y, z) => Math.abs(y) > 3.6 && z > 3 && z < 4.9 && x > -8 && x < 7 && (Math.floor(x + 20) + Math.floor(z - 3)) % 2 === 0,
     extras: (x, y, z) => (box(x, y, z, [-2.8, -0.6], [0, 2.2], [8.4, 10.2]) ? 'lamp' : box(x, y, z, [-3, -0.4], [0, 2.5], [8.4, 8.9]) ? 'accent' : null),
-  },
-  police: {
-    hull: SEDAN,
-    cabin: SEDAN_CABIN,
-    wheels: { at: [-6.4, 6.4], radius: 2.5, from: 3.5, to: 5.5 },
-    paint: (x, y, z) => Math.abs(x + 0.6) < 4.4 && (z > 7 || Math.abs(y) > 3.8),
-    // Na dachu koguty, z jednej strony czerwony, a z drugiej niebieski. Z przodu orurowanie.
-    extras: (x, y, z) => {
-      if (box(x, y, z, [-2.6, -0.8], [0.7, 3.4], [8.7, 10])) return y > 0 ? 'tail' : 'glass';
-      if (box(x, y, z, [-2.8, -0.6], [0, 3.5], [8.3, 8.8])) return 'dark';
-      return box(x, y, z, [10.4, 11.4], [0, 3], [2, 2.7]) || box(x, y, z, [10.4, 11.4], [1.8, 2.6], [1.6, 5]) ? 'chrome' : null;
-    },
   },
   tractor: {
     hull: { top: [[-7, 5], [-1, 6.6], [6, 6.4], [9, 5.8]], half: [[-7, 2.6], [0, 2.4], [9, 1.9]], bottom: 2.4 },

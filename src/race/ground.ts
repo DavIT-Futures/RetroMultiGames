@@ -85,7 +85,7 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
   yield 0.2;
 
   const water = floodPools(scenery, nearest, course);
-  const relief = shapeRelief(scenery, width, height);
+  const relief = bumpLand(scenery, width, height);
   const poolAt = (x: number, y: number): number => (water ? between(water, width, height, x, y) : -1);
   yield 0.24;
 
@@ -294,9 +294,9 @@ function paintRoad(picture: Picture, { line, lanes, rain, isSoaked }: Scenery, {
   }
   picture.set(column, row, shade(colors, light + (rain ? sheen(column, row, away / road) - (isSoaked ? 0.13 : 0) : 0), column, row));
   // Strzałki na podjeździe pod garb zapowiadają skok.
-  const isArrow = away < 13 && track.humps.some((hump) => {
+  const isArrow = away < 13 && course.humps.some((hump) => {
     const before = hump.at * length - along;
-    return hump.height > 0 && before > 3 && before < hump.length / 2 - 4 && (before - away * 0.8 + 15) % 15 < 4.5;
+    return hump.isJump && before > 3 && before < hump.length / 2 - 4 && (before - away * 0.8 + 15) % 15 < 4.5;
   });
   if (isArrow && texture > 0.3) picture.set(column, row, shade(line, 0.66 + slope, column, row), 0.85);
   if (paintArrow(picture, column, row, course, along, side, slope + (texture - 0.5) * 0.3)) return;
@@ -483,7 +483,7 @@ function between(grid: Float32Array, width: number, height: number, x: number, y
 }
 
 /** Światło i cień na pagórkach terenu: stoki od lewej i od góry są jasne. */
-function shapeRelief({ relief }: Scenery, width: number, height: number): Float32Array {
+function bumpLand({ relief }: Scenery, width: number, height: number): Float32Array {
   const hill = (x: number, y: number) => noise(x / 62, y / 40) * 1.7 + noise(x / 21 + 9, y / 14) * 0.5;
   return gridOf(width, height, (x, y) => (relief ? (hill(x + 4, y + 4) - hill(x, y)) * 0.42 * relief : 0));
 }

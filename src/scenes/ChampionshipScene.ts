@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { t } from '../language';
 import { PIXEL } from '../pixels';
 import { paintPortrait, portraitImage } from '../race/carArt';
-import { chosenCar, CUP_TRACKS, DRIVERS, isOver, loadSeason, newGift, newSeason, POINTS, rivalsFor, seasonLevel, standings, startSeason, type Season } from '../race/championship';
+import { chosenCar, CUP_TRACKS, DRIVERS, isOver, loadSeason, newGifts, newSeason, POINTS, rivalsFor, seasonLevel, standings, startSeason, type Season } from '../race/championship';
 import { CLASSES } from '../race/classes';
 import { addPanel, cardImage, cupImage } from '../race/hud';
 import { AI_LEVELS, DIFFICULTIES } from '../race/options';
@@ -109,16 +109,16 @@ export class ChampionshipScene extends Phaser.Scene {
       .text(x, y + CARD.height / 2 + 24, this.news(season), {
         fontFamily: TEXT_FONT,
         fontSize: 56,
-        color: newGift(season) ? COLORS.accent : COLORS.text,
+        color: newGifts(season).length ? COLORS.accent : COLORS.text,
       })
       .setOrigin(0.5);
     if (!season.round) this.addDifficulty(season, x, y + CARD.height / 2 + 140);
   }
 
-  /** Nowe auto na początku klasy, a w pozostałych wyścigach przypomnienie punktów. */
+  /** Nowe auta na początku klasy, a w pozostałych wyścigach przypomnienie punktów. */
   private news(season: Season): string {
-    const gift = newGift(season);
-    if (gift) return t({ en: `New class, new car: ${gift.name.en}!`, pl: `Nowa klasa, nowe auto: ${gift.name.pl}!` });
+    const gifts = newGifts(season);
+    if (gifts.length) return t({ en: `New cars: ${gifts.map(({ name }) => name.en).join(' and ')}!`, pl: `Nowe auta: ${gifts.map(({ name }) => name.pl).join(' i ')}!` });
     return t({ en: `Points: ${POINTS.join(', ')}`, pl: `Punkty: ${POINTS.join(', ')}` });
   }
 

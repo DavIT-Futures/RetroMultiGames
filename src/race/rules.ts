@@ -29,7 +29,7 @@ const RIVAL_ACCELERATION = 140;
 /** Mnożnik przyczepności rywali: dzięki niemu szybciej jadą w zakrętach. */
 const RIVAL_GRIP = 1.1;
 /** Ocena terenowa rywali na trasie każdej klasy: na trudniejszych mają lepiej dobrane opony. */
-const RIVAL_TERRAIN: Record<Level, number> = { 1: 5, 2: 6, 3: 7, 4: 7, 5: 7 };
+const RIVAL_TERRAIN: Record<Level, number> = { 1: 10, 2: 12, 3: 14, 4: 14, 5: 14 };
 const BRAKES = 260;
 const TURN = 2.7;
 /** Ile prędkości z poślizgu wraca w kierunku jazdy. */
@@ -43,6 +43,13 @@ const AIR_TURN = 0.45;
 const TUCK = { speed: 125, brake: 130, turn: 1.35, grip: 1.45, drift: 0.6 };
 /** Jak szybko niewidzialna ściana na przecięciu obraca auto, w radianach na sekundę. */
 const WALL_TURN = 5;
+/** Jaka część ciążenia rozpędza auto z górki i hamuje je pod górę. */
+const SLOPE_PULL = 0.3;
+/**
+ * Boksowanie kół: zaczyna się, gdy przyczepność spada poniżej `from` razy siła silnika, a pełne jest o `range` niżej. Przy ruszaniu
+ * łatwiej o nie o `start`. Zabiera część przyspieszenia i przyczepności, a w zakręcie zarzuca tyłem i kręci autem.
+ */
+const WHEELSPIN = { from: 1.1, range: 0.55, start: 0.6, time: 6, acceleration: 0.5, grip: 0.4, swing: 6.5, settle: 2, recover: 6 };
 /** Od takiej prędkości w bok opony piszczą i zostawiają ślady. */
 const SKID = 18;
 /** Auto przy zderzeniach to dwa koła, z przodu i z tyłu, więc jest dłuższe niż szersze. */
@@ -123,12 +130,18 @@ export interface Car {
   acceleration: number;
   /** Mnożnik przyczepności trasy. */
   grip: number;
-  /** Jak auto radzi sobie w terenie, od 1 do 10. */
+  /** Jak auto radzi sobie w terenie, od 1 do 20. */
   terrain: number;
   /** Siła w zderzeniach: rośnie z masą i przyczepnością. */
   power: number;
   /** Ile sekund auto jeszcze się ślizga po zepchnięciu. */
   shoved: number;
+  /** Czy koła mogą boksować. Rywale umieją dozować gaz. */
+  canSpin: boolean;
+  /** Jak mocno koła boksują, od 0 do 1. */
+  spinning: number;
+  /** Jak szybko auto obraca się samo, gdy zarzuci je w zakręcie, w radianach na sekundę. */
+  swing: number;
   /** Ile sekund auto jeszcze sunie po oleju. */
   oiled: number;
   /** Jak bardzo olej zabiera wtedy panowanie nad autem, od 0 do 1. */
@@ -210,6 +223,9 @@ export function newRace(track: Track, model: CarModel, { models, round, pace, sk
       rollShown: 0,
       boost: 0,
       shoved: 0,
+      canSpin: row === RIVALS.length,
+      spinning: 0,
+      swing: 0,
       oiled: 0,
       slick: 0,
       wading: 0,
@@ -290,7 +306,9 @@ function move(course: Course, car: Car, { steer, brake, tuck = false }: Controls
   const isOff = isOffRoad(course, car.place);
   const surface = SURFACES[isOff ? course.track.roadside : course.track.surface];
   const loose = onLoose(car.terrain, surface.loose);
-  const grip = surface.grip * loose.grip * (course.track.grip ?? 1) * car.grip * (1 - PUDDLE.grip * car.wading) * (car.shoved > 0 ? SHOVE.grip : 1) * (1 - (1 - OIL.grip) * slick) * (tuck ? TUCK.grip : 1);
+  const traction = surface.grip * loose.grip * (course.track.grip ?? 1) * car.grip * (1 - PUDDLE.grip * car.wading);
+  spinWheels(car, traction / (car.acceleration * loose.acceleration), !brake && !(tuck && Math.hypot(car.vx, car.vy) > TUCK.speed), time);
+  const grip = traction * (1 - WHEELSPIN.grip * car.spinning) * (car.shoved > 0 ? SHOVE.grip : 1) * (1 - (1 - OIL.grip) * slick) * (tuck ? TUCK.grip : 1);
   car.boost = !car.flying && isTurbo(course, car.place) ? BOOST.time : Math.max(0, car.boost - time);
   const [faster, stronger] = car.boost > 0 ? [BOOST.speed, BOOST.acceleration] : [1, 1];
   car.wheels += Math.max(-STEERING * time, Math.min(STEERING * time, steer * (1 - slick) - car.wheels));
@@ -298,6 +316,7 @@ function move(course: Course, car: Car, { steer, brake, tuck = false }: Controls
     const speed = Math.hypot(car.vx, car.vy);
     // Stojące auto też trochę skręca, żeby dało się odjechać od płotu.
     car.angle += (car.spin * slick + car.wadingSide * car.wading * PUDDLE.pull) * Math.min(1, speed / 60) * time;
+    car.angle += car.swing * time;
     car.angle += (1 - slick) * car.wheels * TURN * (tuck ? TUCK.turn : 1) * Math.min(1, 0.35 + speed / 90) * time;
 
     const cos = Math.cos(car.angle);
@@ -310,7 +329,8 @@ function move(course: Course, car: Car, { steer, brake, tuck = false }: Controls
     forward *= 1 - 0.25 * slick * time;
     if (brake) forward -= Math.sign(forward) * Math.min(Math.abs(forward), BRAKES * hold);
     else if (tuck && forward > TUCK.speed) forward -= Math.min(forward - TUCK.speed, TUCK.brake * hold);
-    else forward += (forward < top ? stronger : 1) * car.acceleration * loose.acceleration * (1 - forward / top) * hold;
+    else forward += (forward < top ? stronger : 1) * car.acceleration * loose.acceleration * (1 - WHEELSPIN.acceleration * car.spinning) * (1 - forward / top) * hold;
+    forward -= car.slope * (course.track.gravity ?? GRAVITY) * SLOPE_PULL * time;
     const wading = car.topSpeed * PUDDLE.speed;
     if (car.wading && forward > wading) forward -= Math.min(forward - wading, PUDDLE.drag * car.wading * time);
     const slowed = Math.min(Math.abs(sideways), grip * time);
@@ -319,7 +339,7 @@ function move(course: Course, car: Car, { steer, brake, tuck = false }: Controls
     if (!brake && !isSliding && forward < top) forward += slowed * (tuck ? TUCK.drift : DRIFT) * loose.acceleration;
     car.vx = forward * cos - sideways * sin;
     car.vy = forward * sin + sideways * cos;
-    car.skidding = Math.abs(sideways) > SKID || (brake && forward > 40) || (tuck && forward > TUCK.speed + 10) || (isSliding && speed > 40);
+    car.skidding = Math.abs(sideways) > SKID || (brake && forward > 40) || (tuck && forward > TUCK.speed + 10) || (isSliding && speed > 40) || (car.spinning > 0.4 && forward < top * 0.7);
   } else {
     car.skidding = false;
     car.angle += car.wheels * TURN * AIR_TURN * time;
@@ -419,10 +439,20 @@ function hitObstacle(course: Course, car: Car, time: number): void {
   car.flying = true;
 }
 
-/** Miękka albo śliska nawierzchnia: auto z dobrą oceną terenową prawie jej nie czuje, a wyścigowe na szosowych oponach buksuje i pływa. */
+/** Mocny silnik na słabej przyczepności: koła boksują, a w zakręcie tył wyprzedza przód i auto kręci się dalej, nawet po puszczeniu kierownicy. */
+function spinWheels(car: Car, bite: number, isGas: boolean, time: number): void {
+  const speed = Math.hypot(car.vx, car.vy);
+  const from = WHEELSPIN.from + WHEELSPIN.start * Math.max(0, 1 - speed / 80);
+  const wanted = car.canSpin && isGas && !car.flying ? Math.max(0, Math.min(1, (from - bite) / WHEELSPIN.range)) : 0;
+  car.spinning += (wanted - car.spinning) * Math.min(1, WHEELSPIN.time * time);
+  const push = car.wheels * car.spinning * WHEELSPIN.swing * Math.min(1, speed / 130) ** 2;
+  car.swing += (push - car.swing * (WHEELSPIN.settle + WHEELSPIN.recover * (1 - car.spinning))) * time;
+}
+
+/** Miękka albo śliska nawierzchnia: auto z dobrą oceną terenową prawie jej nie czuje, a wyścigowe na szosowych oponach ledwo się jej trzyma. */
 function onLoose(terrain: number, loose: number): { grip: number; speed: number; acceleration: number } {
   const part = (at1: number, step: number, most: number) => 1 + loose * (Math.min(most, at1 + step * (terrain - 1)) - 1);
-  return { grip: part(0.5, 0.085, 1.2), speed: part(0.72, 0.056, 1.03), acceleration: part(0.45, 0.11, 1.08) };
+  return { grip: part(0.45, 0.042, 1.25), speed: part(0.86, 0.011, 1.03), acceleration: part(0.85, 0.013, 1.06) };
 }
 
 /** Ile razy auto jedzie szybciej od prędkości, przy której skoki przestają rosnąć. */

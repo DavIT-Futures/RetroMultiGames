@@ -29,7 +29,7 @@ npm run dev
 - `src/mole/`: Kret: losowanie tuneli, zasady, rysunki postaci i tło z tunelami.
 - `src/blocks/`: zasady i rysunki Klocków.
 - `src/pixels.ts` i `src/joystick.ts`: malowanie grafiki w stylu Amigi 1200 (odcienie, raster, światło) i joystick w tej jakości.
-- `src/race/`: Poślizg: trasy (`tracks.ts`), auta (`garage.ts`), jazda i rywale (`rules.ts`), pora dnia i pogoda (`weather.ts`), rysunki tras, aut i pulpitu oraz zapis wyników.
+- `src/race/`: Poślizg: trasy (`tracks.ts`), rzeźba terenu (`relief.ts`), auta (`garage.ts`), jazda i rywale (`rules.ts`), pora dnia i pogoda (`weather.ts`), rysunki tras, aut i pulpitu oraz zapis wyników.
 - `src/records.ts`: zapis rekordów w grach na punkty.
 - `src/controls.ts` i `src/grid.ts`: sterowanie przesunięciem palca i kierunki na planszy.
 - `src/language.ts`: języki. Każdy napis podaj w obu: `t({ en: 'Play', pl: 'Graj' })`. Domyślny jest angielski, a język zmienia przełącznik na ekranie tytułowym.

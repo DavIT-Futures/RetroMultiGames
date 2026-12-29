@@ -1,6 +1,7 @@
 import { t, type Words } from '../language';
 import type { Level } from './classes';
 import { MORE_TRACKS } from './moreTracks';
+import { gapBetween, randomFor, shapeRelief, type Hump, type Relief } from './relief';
 
 /** Trasy wyścigów i ich geometria. Jednostka to jeden duży piksel obrazu. Theme to wygląd trasy. */
 export type Theme =
@@ -40,13 +41,6 @@ export const SURFACES: Record<Surface, { name: Words; grip: number; speed: numbe
   wet: { name: { en: 'wet road', pl: 'mokra droga' }, grip: 200, speed: 1, loose: 0.3 },
   grass: { name: { en: 'grass', pl: 'trawa' }, grip: 200, speed: 1, loose: 0.4 },
 };
-
-interface Hump {
-  /** Środek garbu jako część okrążenia, od 0 do 1. Garb o ujemnej wysokości to dolina. */
-  at: number;
-  length: number;
-  height: number;
-}
 
 export type ObstacleKind = 'oil' | 'puddle' | 'hole';
 
@@ -89,7 +83,6 @@ export interface Track {
   rivals: number;
   /** Punkty środka drogi. Start jest w pierwszym, a jedzie się w stronę drugiego. */
   points: [number, number][];
-  humps: Hump[];
   /** Pola turbo: miejsce jako część okrążenia i odległość w prawo od środka drogi. */
   turbos: { at: number; side: number }[];
   obstacles?: Obstacle[];
@@ -142,9 +135,6 @@ const FIRST_TRACKS: Track[] = [
       [174, 914],
       [155, 841],
     ],
-    humps: [
-      { at: 0.719, length: 100, height: 13 },
-    ],
     turbos: [
       { at: 0.165, side: -9 },
       { at: 0.348, side: 9 },
@@ -181,13 +171,6 @@ const FIRST_TRACKS: Track[] = [
       [471, 1035],
       [253, 989],
       [172, 816],
-    ],
-    humps: [
-      { at: 0.09, length: 110, height: 15 },
-      { at: 0.149, length: 100, height: 13 },
-      { at: 0.205, length: 120, height: 15 },
-      { at: 0.796, length: 100, height: 11 },
-      { at: 0.918, length: 90, height: 11 },
     ],
     turbos: [
       { at: 0.042, side: -9 },
@@ -231,18 +214,6 @@ const FIRST_TRACKS: Track[] = [
       [264, 943],
       [161, 816],
     ],
-    humps: [
-      { at: 0.05, length: 100, height: 11 },
-      { at: 0.085, length: 120, height: 15 },
-      { at: 0.154, length: 170, height: 18 },
-      { at: 0.206, length: 100, height: 13 },
-      { at: 0.406, length: 80, height: 10 },
-      { at: 0.551, length: 150, height: 16 },
-      { at: 0.584, length: 80, height: 10 },
-      { at: 0.627, length: 80, height: 10 },
-      { at: 0.75, length: 90, height: 11 },
-      { at: 0.777, length: 100, height: 13 },
-    ],
     turbos: [
       { at: 0.252, side: -9 },
       { at: 0.61, side: 9 },
@@ -283,18 +254,6 @@ const FIRST_TRACKS: Track[] = [
       [400, 960],
       [220, 930],
       [150, 800],
-    ],
-    humps: [
-      { at: 0.055, length: 90, height: 11 },
-      { at: 0.101, length: 170, height: 18 },
-      { at: 0.194, length: 150, height: 16 },
-      { at: 0.246, length: 100, height: 13 },
-      { at: 0.291, length: 100, height: 13 },
-      { at: 0.455, length: 80, height: 10 },
-      { at: 0.621, length: 100, height: 12 },
-      { at: 0.81, length: 120, height: 15 },
-      { at: 0.871, length: 110, height: 14 },
-      { at: 0.928, length: 80, height: 10 },
     ],
     turbos: [
       { at: 0.033, side: -9 },
@@ -368,14 +327,6 @@ const FIRST_TRACKS: Track[] = [
       [300, 846],
       [300, 773],
     ],
-    humps: [
-      { at: 0.107, length: 90, height: 11 },
-      { at: 0.247, length: 80, height: 10 },
-      { at: 0.432, length: 110, height: 13 },
-      { at: 0.599, length: 120, height: 15 },
-      { at: 0.824, length: 100, height: 12 },
-      { at: 0.872, length: 90, height: 11 },
-    ],
     turbos: [
       { at: 0.031, side: -9 },
       { at: 0.575, side: 9 },
@@ -416,19 +367,6 @@ const FIRST_TRACKS: Track[] = [
       [520, 890],
       [320, 920],
       [190, 860],
-    ],
-    humps: [
-      { at: 0.04, length: 150, height: 16 },
-      { at: 0.278, length: 150, height: 16 },
-      { at: 0.445, length: 80, height: 10 },
-      { at: 0.47, length: 100, height: 13 },
-      { at: 0.641, length: 90, height: 11 },
-      { at: 0.67, length: 90, height: 11 },
-      { at: 0.732, length: 90, height: 11 },
-      { at: 0.757, length: 90, height: 11 },
-      { at: 0.794, length: 120, height: 15 },
-      { at: 0.831, length: 120, height: 15 },
-      { at: 0.877, length: 170, height: 18 },
     ],
     turbos: [
       { at: 0.093, side: -9 },
@@ -505,14 +443,6 @@ const FIRST_TRACKS: Track[] = [
       [140, 961],
       [140, 860],
     ],
-    humps: [
-      { at: 0.099, length: 130, height: 17 },
-      { at: 0.253, length: 110, height: 14 },
-      { at: 0.443, length: 110, height: 14 },
-      { at: 0.6, length: 120, height: 14 },
-      { at: 0.791, length: 150, height: 17 },
-      { at: 0.828, length: 110, height: 14 },
-    ],
     turbos: [
       { at: 0.024, side: -9 },
       { at: 0.572, side: 9 },
@@ -557,16 +487,6 @@ const FIRST_TRACKS: Track[] = [
       [300, 1000],
       [200, 1010],
       [140, 890],
-    ],
-    humps: [
-      { at: 0.047, length: 120, height: 16 },
-      { at: 0.084, length: 120, height: 16 },
-      { at: 0.25, length: 110, height: 13 },
-      { at: 0.379, length: 110, height: 13 },
-      { at: 0.545, length: 150, height: 18 },
-      { at: 0.594, length: 120, height: 16 },
-      { at: 0.767, length: 120, height: 14 },
-      { at: 0.877, length: 90, height: 11 },
     ],
     turbos: [
       { at: 0.027, side: -9 },
@@ -642,15 +562,6 @@ const FIRST_TRACKS: Track[] = [
       [130, 891],
       [130, 806],
     ],
-    humps: [
-      { at: 0.086, length: 100, height: 13 },
-      { at: 0.191, length: 120, height: 16 },
-      { at: 0.371, length: 90, height: 11 },
-      { at: 0.462, length: 150, height: 17 },
-      { at: 0.634, length: 90, height: 11 },
-      { at: 0.8, length: 80, height: 10 },
-      { at: 0.872, length: 100, height: 13 },
-    ],
     turbos: [
       { at: 0.028, side: -9 },
       { at: 0.546, side: 9 },
@@ -679,12 +590,6 @@ const FIRST_TRACKS: Track[] = [
       [669, 749], [697, 705], [722, 660], [720, 610], [701, 561], [694, 510], [704, 459], [724, 412],
       [745, 364], [758, 314], [754, 263], [736, 214], [705, 172], [661, 146], [611, 153], [563, 174],
       [514, 191], [462, 194], [412, 183],
-    ],
-    humps: [
-      { at: 0.104, length: 90, height: 11 },
-      { at: 0.213, length: 80, height: 10 },
-      { at: 0.489, length: 80, height: 10 },
-      { at: 0.813, length: 90, height: 11 },
     ],
     turbos: [
       { at: 0.313, side: -9 },
@@ -722,21 +627,6 @@ const FIRST_TRACKS: Track[] = [
       [449, 659], [484, 697], [506, 744], [520, 794], [527, 846], [522, 897], [524, 949], [554, 990],
       [603, 1005], [655, 1006], [706, 995], [755, 979], [805, 964], [856, 953], [907, 954], [959, 950],
       [1001, 921], [1016, 872], [1016, 820], [1005, 769],
-    ],
-    humps: [
-      { at: 0.03, length: 120, height: 15 },
-      { at: 0.218, length: 170, height: 18 },
-      { at: 0.257, length: 170, height: 18 },
-      { at: 0.29, length: 110, height: 14 },
-      { at: 0.315, length: 100, height: 13 },
-      { at: 0.422, length: 110, height: 15 },
-      { at: 0.612, length: 100, height: 13 },
-      { at: 0.64, length: 80, height: 10 },
-      { at: 0.726, length: 150, height: 16 },
-      { at: 0.786, length: 80, height: 11 },
-      { at: 0.817, length: 80, height: 11 },
-      { at: 0.876, length: 80, height: 11 },
-      { at: 0.911, length: 90, height: 11 },
     ],
     turbos: [
       { at: 0.131, side: -9 },
@@ -776,19 +666,6 @@ const FIRST_TRACKS: Track[] = [
       [162, 990], [210, 1008], [262, 1006], [313, 998], [363, 986], [415, 979], [461, 1000], [492, 1041],
       [507, 1091], [512, 1142], [505, 1194], [491, 1244], [504, 1292], [548, 1318], [599, 1330], [649, 1341],
       [701, 1348], [752, 1347], [803, 1337],
-    ],
-    humps: [
-      { at: 0.051, length: 90, height: 11 },
-      { at: 0.077, length: 90, height: 11 },
-      { at: 0.105, length: 100, height: 12 },
-      { at: 0.151, length: 120, height: 15 },
-      { at: 0.2, length: 110, height: 14 },
-      { at: 0.232, length: 100, height: 13 },
-      { at: 0.525, length: 120, height: 15 },
-      { at: 0.641, length: 170, height: 18 },
-      { at: 0.71, length: 150, height: 16 },
-      { at: 0.732, length: 80, height: 10 },
-      { at: 0.753, length: 120, height: 15 },
     ],
     turbos: [
       { at: 0.124, side: -9 },
@@ -832,12 +709,6 @@ const FIRST_TRACKS: Track[] = [
       [847, 914], [795, 914], [744, 904], [697, 882], [662, 843], [631, 802], [599, 761], [565, 721],
       [527, 685], [503, 641], [504, 589], [499, 537], [489, 486],
     ],
-    humps: [
-      { at: 0.192, length: 100, height: 13 },
-      { at: 0.273, length: 110, height: 15 },
-      { at: 0.683, length: 100, height: 13 },
-      { at: 0.787, length: 110, height: 15 },
-    ],
     turbos: [
       { at: 0.288, side: -9 },
       { at: 0.704, side: 9 },
@@ -874,10 +745,6 @@ const FIRST_TRACKS: Track[] = [
       [426, 906], [376, 891], [325, 878], [274, 871], [222, 863], [177, 838], [148, 796], [142, 744],
       [143, 692], [149, 640], [159, 589],
     ],
-    humps: [
-      { at: 0.301, length: 90, height: 12 },
-      { at: 0.815, length: 76, height: 10 },
-    ],
     turbos: [
       { at: 0.098, side: -9 },
       { at: 0.335, side: 9 },
@@ -905,11 +772,6 @@ const FIRST_TRACKS: Track[] = [
       [223, 198], [259, 161], [308, 144], [359, 147], [403, 175], [426, 221], [426, 273], [418, 324],
       [407, 375], [394, 426], [384, 477], [395, 527], [431, 563], [478, 584], [529, 596],
     ],
-    humps: [
-      { at: 0.2, length: 90, height: 12 },
-      { at: 0.533, length: 76, height: 10 },
-      { at: 0.867, length: 100, height: 13 },
-    ],
     turbos: [
       { at: 0.133, side: -9 },
       { at: 0.385, side: 9 },
@@ -936,11 +798,6 @@ const FIRST_TRACKS: Track[] = [
       [145, 536], [157, 586], [173, 636], [189, 685], [201, 735], [205, 787], [201, 838], [189, 888],
       [174, 937], [157, 986], [144, 1036], [137, 1087], [140, 1139], [174, 1176], [223, 1188], [274, 1181],
       [321, 1160], [345, 1115], [347, 1064], [354, 1013], [369, 963],
-    ],
-    humps: [
-      { at: 0.133, length: 90, height: 12 },
-      { at: 0.549, length: 76, height: 10 },
-      { at: 0.825, length: 100, height: 13 },
     ],
     turbos: [
       { at: 0.075, side: -9 },
@@ -971,11 +828,6 @@ const FIRST_TRACKS: Track[] = [
       [232, 774], [278, 798], [330, 796], [380, 785], [430, 770], [480, 756], [531, 746], [582, 751],
       [622, 784], [641, 831], [634, 883], [621, 933],
     ],
-    humps: [
-      { at: 0.2, length: 90, height: 12 },
-      { at: 0.56, length: 76, height: 10 },
-      { at: 0.892, length: 100, height: 13 },
-    ],
     turbos: [
       { at: 0.136, side: -9 },
       { at: 0.628, side: 9 },
@@ -1003,12 +855,6 @@ const FIRST_TRACKS: Track[] = [
       [133, 775], [130, 724], [136, 672], [147, 622], [162, 572], [189, 528], [233, 502], [284, 507],
       [329, 532], [359, 574], [361, 625], [346, 675], [334, 725], [329, 777], [331, 828], [351, 876],
       [388, 911], [437, 927], [486, 915], [516, 873], [523, 822], [524, 770], [532, 719], [547, 669],
-    ],
-    humps: [
-      { at: 0.171, length: 90, height: 12 },
-      { at: 0.383, length: 76, height: 10 },
-      { at: 0.65, length: 100, height: 13 },
-      { at: 0.858, length: 84, height: 11 },
     ],
     turbos: [
       { at: 0.079, side: -9 },
@@ -1045,11 +891,6 @@ const FIRST_TRACKS: Track[] = [
       [464, 774], [413, 761], [364, 743], [315, 728], [263, 723], [212, 712], [168, 686], [143, 641],
       [132, 590], [132, 539], [142, 488],
     ],
-    humps: [
-      { at: 0.245, length: 90, height: 12 },
-      { at: 0.533, length: 76, height: 10 },
-      { at: 0.867, length: 100, height: 13 },
-    ],
     turbos: [
       { at: 0.144, side: -9 },
       { at: 0.385, side: 9 },
@@ -1083,12 +924,6 @@ const FIRST_TRACKS: Track[] = [
       [342, 985], [353, 936], [340, 886], [321, 837], [310, 787], [321, 737], [358, 701], [403, 675],
       [451, 656], [502, 644], [553, 648], [602, 665], [651, 684], [701, 695], [752, 691], [801, 674],
       [850, 655], [901, 645], [952, 647], [1002, 635], [1037, 597], [1043, 546], [1033, 495],
-    ],
-    humps: [
-      { at: 0.146, length: 90, height: 12 },
-      { at: 0.359, length: 76, height: 10 },
-      { at: 0.65, length: 100, height: 13 },
-      { at: 0.9, length: 84, height: 11 },
     ],
     turbos: [
       { at: 0.116, side: -9 },
@@ -1126,12 +961,6 @@ const FIRST_TRACKS: Track[] = [
       [527, 1031], [518, 980], [502, 931], [492, 881], [515, 835], [560, 809], [610, 814], [648, 849],
       [668, 897], [683, 946], [689, 998], [683, 1050], [669, 1100], [654, 1149], [644, 1200], [631, 1251],
       [599, 1291], [552, 1313], [503, 1329], [452, 1340], [400, 1341], [349, 1331],
-    ],
-    humps: [
-      { at: 0.15, length: 90, height: 12 },
-      { at: 0.372, length: 76, height: 10 },
-      { at: 0.65, length: 100, height: 13 },
-      { at: 0.9, length: 84, height: 11 },
     ],
     turbos: [
       { at: 0.069, side: -9 },
@@ -1171,12 +1000,6 @@ const FIRST_TRACKS: Track[] = [
       [464, 805], [434, 846], [384, 854], [339, 829], [310, 786], [304, 735], [308, 683], [318, 632],
       [331, 582], [326, 531], [293, 492], [244, 477], [195, 492], [164, 532], [149, 582], [137, 632],
       [131, 684], [131, 736], [139, 787],
-    ],
-    humps: [
-      { at: 0.142, length: 90, height: 12 },
-      { at: 0.4, length: 76, height: 10 },
-      { at: 0.639, length: 100, height: 13 },
-      { at: 0.876, length: 84, height: 11 },
     ],
     turbos: [
       { at: 0.156, side: -9 },
@@ -1219,12 +1042,6 @@ const FIRST_TRACKS: Track[] = [
       [350, 636], [357, 584], [352, 533], [320, 493], [271, 481], [222, 497], [187, 534], [178, 584],
       [178, 636], [169, 687],
     ],
-    humps: [
-      { at: 0.15, length: 90, height: 12 },
-      { at: 0.383, length: 76, height: 10 },
-      { at: 0.65, length: 100, height: 13 },
-      { at: 0.821, length: 84, height: 11 },
-    ],
     turbos: [
       { at: 0.28, side: -9 },
       { at: 0.687, side: 9 },
@@ -1266,12 +1083,6 @@ const FIRST_TRACKS: Track[] = [
       [766, 834], [816, 824], [844, 781], [839, 730], [825, 679], [814, 628], [809, 577], [813, 525],
       [823, 473], [836, 423], [847, 372], [851, 320], [847, 268], [839, 217], [855, 168], [896, 137],
       [947, 132], [991, 159], [1014, 205], [1021, 256], [1021, 308], [1013, 360],
-    ],
-    humps: [
-      { at: 0.126, length: 90, height: 12 },
-      { at: 0.396, length: 76, height: 10 },
-      { at: 0.668, length: 100, height: 13 },
-      { at: 0.9, length: 84, height: 11 },
     ],
     turbos: [
       { at: 0.138, side: -9 },
@@ -1336,7 +1147,7 @@ export interface Place {
   side: number;
 }
 
-export interface Course {
+export interface Course extends Relief {
   track: Track;
   samples: Sample[];
   /** Wielkość rampy przy każdym punkcie, od -1 do 1: dodatnia stoi po prawej stronie, ujemna po lewej. */
@@ -1344,9 +1155,6 @@ export interface Course {
   length: number;
   /** Miejsca, w których trasa przecina samą siebie. Każde przecięcie jest tu dwa razy, po razie dla każdej z dróg. */
   crossings: number[];
-  /** Łagodne pofałdowanie drogi przy każdym punkcie: jej wysokość i nachylenie na boki, dodatnie w górę w prawo. */
-  swell: Float32Array;
-  camber: Float32Array;
   /** Środki strzałek, które przed każdym przecięciem i za nim pokazują kierunek jazdy. */
   arrows: number[];
 }
@@ -1382,84 +1190,19 @@ export function buildCourse(track: Track): Course {
   });
   const crossings = findCrossings(samples, length);
   const ramps = findRamps(samples);
-  const course = { track, samples, ramps, length, crossings, arrows: placeArrows(crossings, samples, length, track), ...foldGround(track, ramps, length, crossings) };
-  const valleys = digValleys(course);
-  const obstacles = spreadObstacles(course, floodValleys(track, valleys));
-  return { ...course, track: { ...track, humps: [...track.humps, ...valleys], obstacles } };
-}
-
-/** Losowe liczby od 0 do 1, dla tej samej trasy zawsze takie same. */
-function randomFor(id: Track['id'], start: number): () => number {
-  let seed = [...id].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 233280, start);
-  return () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const relief = shapeRelief({ track, samples, ramps, length, crossings }, CROSSING + (track.wider ?? 0));
+  const course = { track, samples, ramps, length, crossings, arrows: placeArrows(crossings, samples, length, track), ...relief };
+  return { ...course, track: { ...track, obstacles: spreadObstacles(course, floodValleys(track, relief.humps)) } };
 }
 
 const isRaining = ({ surface, weather }: Track): boolean => surface === 'wet' || weather === 'rain' || weather === 'storm';
 
-/** Najkrótsza droga między dwoma miejscami okrążenia. */
-function gapBetween(length: number, a: number, b: number): number {
-  const gap = Math.abs(a - b) % length;
-  return Math.min(gap, length - gap);
-}
-
-/** Fale wzdłuż drogi i jej nachylenie na boki. Płasko jest na starcie, przy przecięciach i na rampach. */
-function foldGround({ id, wider = 0 }: Track, ramps: Float32Array, length: number, crossings: number[]): Pick<Course, 'swell' | 'camber'> {
-  const SWELL = 2.4;
-  const CAMBER = 0.15;
-  const random = randomFor(id, 101);
-  // Pełna liczba fal na okrążenie, żeby na mecie wszystko się zeszło.
-  const wave = (long: number) => {
-    const count = Math.max(1, Math.round(length / long));
-    const start = random() * Math.PI * 2;
-    return (part: number) => Math.sin(part * count * Math.PI * 2 + start);
-  };
-  const [rise, ripple, lean, sway] = [wave(260), wave(150), wave(520), wave(290)] as const;
-  const swell = new Float32Array(ramps.length);
-  const camber = new Float32Array(ramps.length);
-  ramps.forEach((ramp, i) => {
-    const part = i / ramps.length;
-    const along = part * length;
-    const fromStart = (gapBetween(length, along, 0) - 60) / 90;
-    const fromCrossing = Math.min(1, ...crossings.map((at) => (gapBetween(length, along, at) - CROSSING - wider) / 80));
-    const open = Math.max(0, Math.min(1, fromStart, fromCrossing));
-    const strength = open * open * (3 - 2 * open) * (1 - Math.abs(ramp));
-    swell[i] = SWELL * (rise(part) * 0.6 + ripple(part) * 0.4) * strength;
-    camber[i] = CAMBER * (lean(part) * 0.6 + sway(part) * 0.4) * strength;
-  });
-  return { swell, camber };
-}
-
-/** Tyle dolin ma trasa każdej klasy. */
-const VALLEYS: Record<Level, number> = { 1: 2, 2: 3, 3: 3, 4: 4, 5: 4 };
-
-/** Doliny leżą z dala od garbów, pól turbo, przecięć i startu. */
-function digValleys({ track, ramps, length, crossings }: Course): Hump[] {
-  const { id, level, wider = 0, humps, turbos } = track;
-  const random = randomFor(id, 53);
-  const valleys: Hump[] = [];
-  for (let attempt = 0; attempt < 300 && valleys.length < VALLEYS[level]; attempt++) {
-    const at = random();
-    const along = at * length;
-    // Łagodne zbocza: przy zwykłej prędkości auto zjeżdża na dno, zamiast przeskoczyć dolinę.
-    const valley = { at, length: 180 + random() * 40, height: -(13 + random() * 3) };
-    const half = valley.length / 2;
-    const isFree =
-      along > 130 + half &&
-      along < length - 60 - half &&
-      Math.abs(ramps[Math.floor(at * ramps.length)]!) < 0.4 &&
-      turbos.every((turbo) => gapBetween(length, along, turbo.at * length) > half + TURBO.length) &&
-      crossings.every((crossing) => gapBetween(length, along, crossing) > half + CROSSING + wider) &&
-      [...humps, ...valleys].every((hump) => gapBetween(length, along, hump.at * length) > half + hump.length / 2 + 10);
-    if (isFree) valleys.push(valley);
-  }
-  return valleys;
-}
-
 /** Na dnie większości dolin stoi woda, a na trudniejszych trasach także olej. */
-function floodValleys(track: Track, valleys: Hump[]): Obstacle[] {
+function floodValleys(track: Track, humps: Hump[]): Obstacle[] {
   const random = randomFor(track.id, 211);
   const obstacles = [...(track.obstacles ?? [])];
-  for (const { at } of valleys) {
+  for (const { at, height } of humps) {
+    if (height > -5) continue;
     const isDry = random() > 0.8 && !isRaining(track);
     const kind = track.level > 1 && random() < 0.4 ? 'oil' : 'puddle';
     const side = (random() < 0.5 ? -1 : 1) * Math.round(9 + random() * 5);
@@ -1477,8 +1220,8 @@ const CLEAR_START = 170;
 
 /** Do przeszkód wpisanych w trasie i w dolinach dokłada dziury, a na mokrej drodze także kałuże. Na tej samej trasie leżą zawsze tak samo. */
 function spreadObstacles(course: Course, obstacles: Obstacle[]): Obstacle[] {
-  const { track, length, crossings, arrows } = course;
-  const { id, level, wider = 0, turbos, humps } = track;
+  const { track, length, crossings, arrows, humps } = course;
+  const { id, level, wider = 0, turbos } = track;
   const random = randomFor(id, 7);
   const awayFrom = (along: number, at: number) => gapBetween(length, along, at);
   const isFree = (along: number, kind: ObstacleKind) => {
@@ -1487,7 +1230,7 @@ function spreadObstacles(course: Course, obstacles: Obstacle[]): Obstacle[] {
       along > CLEAR_START &&
       along < length - 60 &&
       turbos.every(({ at }) => awayFrom(along, at * length) > TURBO.length + reach + 30) &&
-      humps.every((hump) => awayFrom(along, hump.at * length) > hump.length / 2 + reach) &&
+      humps.every((hump) => !hump.isJump || awayFrom(along, hump.at * length) > hump.length / 2 + reach) &&
       arrows.every((at) => awayFrom(along, at) > ARROW + reach + 4) &&
       crossings.every((at) => awayFrom(along, at) > CROSSING / 2 + wider + reach)
     );
@@ -1645,9 +1388,9 @@ function valueAt(values: Float32Array, length: number, along: number): number {
 }
 
 /** Wysokość samych garbów, dolin i fal na środku drogi. */
-function humpAt({ track, length, swell }: Course, along: number): number {
+function humpAt({ humps, length, swell }: Course, along: number): number {
   let height = valueAt(swell, length, along);
-  for (const hump of track.humps) {
+  for (const hump of humps) {
     const away = Math.abs(along - hump.at * length);
     if (away < hump.length / 2) height += ((HUMP * hump.height) / 2) * (1 + Math.cos((2 * Math.PI * away) / hump.length));
   }

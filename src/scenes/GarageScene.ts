@@ -3,8 +3,8 @@ import { COMMON, t } from '../language';
 import { PIXEL } from '../pixels';
 import { paintPortrait, PORTRAIT, portraitImage, Showroom } from '../race/carArt';
 import { chooseCar, chosenCar, CUP_TRACKS, giftLevel, isAvailable, loadSeason } from '../race/championship';
-import { CLASSES, LEVELS } from '../race/classes';
-import { isHopeless, MODELS, terrainRating, type CarModel } from '../race/garage';
+import { CAR_TYPES, CLASSES, LEVELS, type CarType } from '../race/classes';
+import { isHopeless, MODELS, type CarModel } from '../race/garage';
 import { addPanel, paintPodium } from '../race/hud';
 import { SURFACES, TRACKS, type Track } from '../race/tracks';
 import { fitScreen } from '../screen';
@@ -12,6 +12,9 @@ import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { addButton, onResize } from '../ui';
 
 const CELL_WIDTH = 200;
+/** Najwyższa ocena auta. */
+const SCALE = 20;
+const TYPES = Object.keys(CAR_TYPES) as CarType[];
 /** Obrót auta na podeście w radianach na sekundę. */
 const SPIN = 0.7;
 /** Przygotowanie i malowanie auta zajmują najwyżej taką część czasu, żeby ekran się nie zacinał. */
@@ -91,7 +94,7 @@ export class GarageScene extends Phaser.Scene {
         color: isBad ? '#ff8a9c' : COLORS.text,
       })
       .setOrigin(0.5, 0);
-    this.addBars(carX, info + 158);
+    this.addBars(isWide ? carX - 45 : carX, info + 150);
 
     const y = height - 110 - spare * 0.08;
     this.addCars(listX, isWide ? 40 : info + 344, y - 80);
@@ -152,43 +155,44 @@ export class GarageScene extends Phaser.Scene {
   }
 
   private addBars(x: number, top: number): void {
-    const { speed, acceleration, grip } = this.model;
+    const { speed, acceleration, grip, terrain, mass } = this.model;
     const bars: [string, number, number][] = [
       [t({ en: 'Speed', pl: 'Prędkość' }), speed, 0xf0506a],
       [t({ en: 'Acceleration', pl: 'Przyspieszenie' }), acceleration, 0xffc23c],
       [t({ en: 'Grip', pl: 'Przyczepność' }), grip, COLORS.stripes[3]!],
-      [t({ en: 'Off-road', pl: 'Teren' }), terrainRating(this.model), 0x9ad84c],
+      [t({ en: 'Off-road', pl: 'Teren' }), terrain, 0x9ad84c],
+      [t({ en: 'Weight', pl: 'Masa' }), mass, 0xb484f8],
     ];
     const left = x - 470;
     const graphics = this.add.graphics();
     bars.forEach(([label, value, color], i) => {
-      const y = top + i * 52;
-      this.add.text(left, y, label, { fontFamily: TEXT_FONT, fontSize: 52, color: COLORS.text }).setOrigin(0, 0.5);
-      for (let step = 0; step < 10; step++) {
-        const cell = left + 370 + step * 59;
+      const y = top + i * 44;
+      this.add.text(left, y, label, { fontFamily: TEXT_FONT, fontSize: 48, color: COLORS.text }).setOrigin(0, 0.5);
+      for (let step = 0; step < SCALE; step++) {
+        const cell = left + 370 + step * 29.5;
         const isFull = step < value;
-        graphics.fillStyle(isFull ? color : COLORS.floor).fillRect(cell, y - 17, 51, 34);
-        if (isFull) graphics.fillStyle(0xffffff, 0.45).fillRect(cell, y - 17, 51, 6).fillStyle(0x000000, 0.3).fillRect(cell, y + 9, 51, 8);
+        graphics.fillStyle(isFull ? color : COLORS.floor).fillRect(cell, y - 15, 24, 30);
+        if (isFull) graphics.fillStyle(0xffffff, 0.45).fillRect(cell, y - 15, 24, 5).fillStyle(0x000000, 0.3).fillRect(cell, y + 8, 24, 7);
       }
     });
   }
 
-  /** Wszystkie auta między podanymi wysokościami. Każda klasa to kolumna. */
+  /** Wszystkie auta między podanymi wysokościami. Każdy typ to kolumna, a kreski na dole mówią, z której klasy jest auto. */
   private addCars(center: number, from: number, to: number): void {
     const LABEL = 56;
-    const rows = Math.max(...LEVELS.map((level) => MODELS.filter((model) => model.level === level).length));
+    const rows = Math.max(...TYPES.map((type) => MODELS.filter((model) => model.type === type).length));
     const cellHeight = Math.min(180, (to - from - LABEL) / rows);
     const top = (from + to + LABEL - rows * cellHeight) / 2;
-    const columnX = (level: number) => center + (level - 3) * CELL_WIDTH;
-    LEVELS.forEach((level) => {
-      const { name, color } = CLASSES[level];
+    const columnX = (type: CarType) => center + (TYPES.indexOf(type) - 2) * CELL_WIDTH;
+    TYPES.forEach((type) => {
+      const { name, color } = CAR_TYPES[type];
       const style = { fontFamily: TEXT_FONT, fontSize: 48, color: Phaser.Display.Color.IntegerToColor(color).rgba };
-      this.add.text(columnX(level), top - LABEL / 2, t(name), style).setOrigin(0.5);
-      this.add.graphics().fillStyle(color).fillRect(columnX(level) - CELL_WIDTH / 2 + 6, top - 6, CELL_WIDTH - 12, 6);
+      this.add.text(columnX(type), top - LABEL / 2, t(name), style).setOrigin(0.5);
+      this.add.graphics().fillStyle(color).fillRect(columnX(type) - CELL_WIDTH / 2 + 6, top - 6, CELL_WIDTH - 12, 6);
     });
     MODELS.forEach((model, i) => {
-      const row = MODELS.filter(({ level }) => level === model.level).indexOf(model);
-      const x = columnX(model.level);
+      const row = MODELS.filter(({ type }) => type === model.type).indexOf(model);
+      const x = columnX(model.type);
       const y = top + (row + 0.5) * cellHeight + 4;
       const isOpen = isAvailable(model, this.isCup);
       const isChosen = model.id === this.model.id;
@@ -199,6 +203,7 @@ export class GarageScene extends Phaser.Scene {
         .fillRect(-w / 2, -h / 2, w, h)
         .fillStyle(isChosen ? 0x3a3478 : COLORS.button)
         .fillRect(-w / 2 + 6, -h / 2 + 6, w - 12, h - 12);
+      for (const level of LEVELS) cell.fillStyle(level <= model.level ? CLASSES[level].color : COLORS.boardLine, level <= model.level ? 1 : 0.4).fillRect(-w / 2 + 14 + (level - 1) * 20, h / 2 - 16, 15, 5);
       const button = this.add.container(x, y, [cell]).setSize(w, h).setInteractive();
       button.on('pointerup', () => {
         if (!isChosen) this.show(model);

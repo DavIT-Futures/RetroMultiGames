@@ -12,3 +12,14 @@ export const CLASSES: Record<Level, { name: Words; color: number }> = {
   4: { name: { en: 'Expert', pl: 'Ekspert' }, color: 0xb484f8 },
   5: { name: { en: 'Master', pl: 'Mistrz' }, color: 0xf884c4 },
 };
+
+/** Typ auta. Mówi, do czego ono się nadaje. */
+export type CarType = 'sport' | 'race' | 'offroad' | 'suv' | 'other';
+
+export const CAR_TYPES: Record<CarType, { name: Words; color: number }> = {
+  sport: { name: { en: 'Sport', pl: 'Sportowe' }, color: 0xffc23c },
+  race: { name: { en: 'Racing', pl: 'Wyścigowe' }, color: 0xf0506a },
+  offroad: { name: { en: 'Off-road', pl: 'Terenowe' }, color: 0x7ad858 },
+  suv: { name: { en: 'SUV', pl: 'SUV-y' }, color: 0x4ab4f4 },
+  other: { name: { en: 'Other', pl: 'Inne' }, color: 0xb484f8 },
+};
