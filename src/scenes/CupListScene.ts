@@ -58,7 +58,7 @@ export class CupListScene extends Phaser.Scene {
     const [left, top, bottom] = [-width / 2, -height / 2, height / 2];
     const details = left + width * DETAILS;
     const track = TRACKS.find(({ id }) => id === tracks.at(-1))!;
-    const image = addCardImage(this, track, width, height);
+    const image = addCardImage(this, track.id, width, height, () => track);
     const words = fitText(addLabel(this, left + 18, bottom - 38, t(name), 46, isOpen ? TEXT_COLORS.plain : TEXT_COLORS.soft).setOrigin(0, 0.5), width - 36);
     const card = this.add.container(x, y, [image, words]).setSize(width, height);
     if (!isOpen) {

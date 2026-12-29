@@ -144,7 +144,7 @@ function insideCard(x: number, y: number, w: number, h: number): number {
 }
 
 const WAITING = 'cards';
-const cardName = ({ id }: Track, width: number, height: number): string => `race-card-${id}-${width}x${height}`;
+const cardName = ({ id }: Pick<Track, 'id'>, width: number, height: number): string => `race-card-${id}-${width}x${height}`;
 
 /** Kafelek trasy: jej teren i cały przebieg drogi z lotu ptaka. */
 export function cardImage(scene: Phaser.Scene, track: Track, width: number, height: number): string {
@@ -197,8 +197,8 @@ export function cardImage(scene: Phaser.Scene, track: Track, width: number, heig
 }
 
 /** Kafelek, który pojawia się od razu pusty, a jego obrazek maluje się w wolnej chwili. W jednej klatce powstaje najwyżej jeden, żeby ekran się nie zacinał. */
-export function addCardImage(scene: Phaser.Scene, track: Track, width: number, height: number): Phaser.GameObjects.Image {
-  const name = cardName(track, width, height);
+export function addCardImage(scene: Phaser.Scene, id: Track['id'], width: number, height: number, find: () => Track): Phaser.GameObjects.Image {
+  const name = cardName({ id }, width, height);
   if (scene.textures.exists(name)) return scene.add.image(0, 0, name);
   const image = scene.add.image(0, 0, plateImage(scene, width, height, 'quiet'));
   const waiting = (scene.data.get(WAITING) as (() => void)[] | undefined) ?? [];
@@ -214,8 +214,45 @@ export function addCardImage(scene: Phaser.Scene, track: Track, width: number, h
       scene.events.off('update', paintNext);
     });
   }
-  waiting.push(() => image.setTexture(cardImage(scene, track, width, height)));
+  waiting.push(() => image.setTexture(cardImage(scene, find(), width, height)));
   return image;
+}
+
+/** Mgła na kafelku nieodkrytej trasy: gęste kłęby, przez które ledwo widać, co jest pod spodem. */
+export function fogImage(scene: Phaser.Scene, width: number, height: number): string {
+  const name = `race-fog-${width}x${height}`;
+  if (scene.textures.exists(name)) return name;
+  const picture = new Picture(width, height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const inside = insideCard(x, y, width, height);
+      if (inside < 0) continue;
+      const bend = noise(x / 90 + 7, y / 60 + 3) * 2.4;
+      const cloud = noise(x / 110 + bend, y / 52 + bend) * 0.65 + noise(x / 38 + bend, y / 24) * 0.35;
+      const light = 0.45 + cloud * 0.55 - (y / height) * 0.12;
+      picture.set(x, y, [150 * light + 26, 152 * light + 30, 214 * light + 34], Math.min(1, inside + 0.4) * (0.74 + smoothstep(0.35, 0.75, cloud) * 0.24));
+    }
+  }
+  picture.addTo(scene, name);
+  return name;
+}
+
+export const FILM_IMAGE = 'race-film';
+/** Płytka, połyskująca woda na drodze, półprzezroczysta. */
+export function paintFilm(scene: Phaser.Scene): void {
+  if (scene.textures.exists(FILM_IMAGE)) return;
+  const [w, h] = [150, 84];
+  const film = new Picture(w, h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const away = Math.hypot((x - w / 2) / (w / 2), (y - h / 2) / (h / 2)) + (noise(x / 22, y / 14) - 0.5) * 0.7;
+      const edge = smoothstep(1, 0.35, away);
+      if (edge <= 0) continue;
+      const sheen = noise(x / 34, y / 13 + 5);
+      film.set(x, y, [176, 206, 236], edge * (0.12 + 0.3 * smoothstep(0.35, 0.8, sheen)));
+    }
+  }
+  film.addTo(scene, FILM_IMAGE);
 }
 
 /** Podest, na którym kręci się auto. */

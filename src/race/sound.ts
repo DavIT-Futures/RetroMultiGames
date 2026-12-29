@@ -66,7 +66,6 @@ export class RaceSound {
     this.squeal = this.addHiss('bandpass', 1500, 3);
     this.gravel = this.addHiss('lowpass', 620, 0.6);
     this.rain = isRaining ? [this.addHiss('highpass', 3200, 0.5), this.addHiss('bandpass', 520, 0.4)] : [];
-    this.rain.forEach(({ gain }, i) => this.fade(gain.gain, i ? 0.05 : 0.035, 0.4));
     const [player] = cars;
     this.last = { vx: player!.vx, vy: player!.vy, flying: player!.flying, wet: !!player!.stain };
   }
@@ -91,6 +90,11 @@ export class RaceSound {
     else if (last.flying && !player.flying) this.thump(0.45, false);
     if (player.stain === 'puddle' && !last.wet) this.splash(speed);
     this.last = { vx: player.vx, vy: player.vy, flying: player.flying, wet: !!player.stain };
+  }
+
+  /** Głośność deszczu, od 0 do 1. */
+  setRain(strength: number): void {
+    this.rain.forEach(({ gain }, i) => this.fade(gain.gain, strength * (i ? 0.05 : 0.035), 0.4));
   }
 
   /** Krótka melodia na mecie: w górę za wygraną, a za resztę spokojniejsza. */

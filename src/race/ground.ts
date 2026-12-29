@@ -2,7 +2,7 @@ import type * as Phaser from 'phaser';
 import { noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ramp, type Rgb } from './paint';
 import { drawFan, drawLitter, LIT, streetLamp, type Prop } from './props';
 import { bakeTexture, groveAt, growProps, patchAt, LAVA, RAMP_COLORS, TILE, type Scenery } from './scenery';
-import { ARROW, DECK_END, FENCE, heightAt, isAtCrossing, LIP, OBSTACLES, rampAt, ROAD, sampleAt, TURBO, type Course, type Obstacle, type Surface, type Track } from './tracks';
+import { ARROW, DECK_END, FENCE, heightAt, isAtCrossing, LIP, locate, OBSTACLES, rampAt, ROAD, sampleAt, TURBO, type Course, type Obstacle, type Surface, type Track } from './tracks';
 import { lookOf, type Look } from './weather';
 import { DETAIL, flatY, imageSize, screenY, VIEW, viewHeight } from './view';
 
@@ -375,6 +375,34 @@ function paintObstacle(picture: Picture, column: number, row: number, course: Co
   const rim = depth > 0.9 ? 0.4 : depth > 0.78 ? 0.14 : 0;
   picture.set(column, row, shade(PUDDLE_COLORS, 0.32 + rim + (waves > 0.7 ? 0.36 : 0) + (waves - 0.5) * 0.2 + grain, column, row));
   return true;
+}
+
+/** Obrazek kałuży, która robi się w trakcie wyścigu, i jego lewy górny róg w pikselach obrazka trasy. */
+export function paintLatePuddle(scene: Phaser.Scene, course: Course, puddle: Obstacle, name: string): { x: number; y: number } {
+  const { at, side } = puddle;
+  const along = at * course.length;
+  const middle = sampleAt(course, along);
+  const [x, y] = [middle.x - middle.dy * side, middle.y + middle.dx * side];
+  const reach = OBSTACLES.puddle.length * 1.6;
+  const left = Math.round((x - reach) * DETAIL);
+  const top = Math.round((screenY(y, heightAt(course, { along, side })) - reach) * DETAIL);
+  const size = Math.round(2 * reach * DETAIL);
+  if (scene.textures.exists(name)) return { x: left, y: top };
+  const picture = new Picture(size, size);
+  for (let row = 0; row < size; row++) {
+    for (let column = 0; column < size; column++) {
+      const px = (left + column + 0.5) / DETAIL;
+      let place = { along, side };
+      // Miejsce na drodze zależy od wysokości, a wysokość od miejsca, więc trzeba je przybliżyć w kilku krokach.
+      for (let step = 0; step < 3; step++) {
+        const py = flatY((top + row + 0.5) / DETAIL) + heightAt(course, place);
+        place = locate(course, px, py, along, 14);
+      }
+      paintObstacle(picture, column, row, course, puddle, place.along, place.side, PUDDLE_COLORS, 0);
+    }
+  }
+  picture.smooth().addTo(scene, name);
+  return { x: left, y: top };
 }
 
 /** Głębokość dziury w jednostkach trasy. */

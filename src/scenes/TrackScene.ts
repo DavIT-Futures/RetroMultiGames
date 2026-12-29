@@ -3,16 +3,16 @@ import { t } from '../language';
 import { paintPortrait, portraitImage } from '../race/carArt';
 import { CLASSES, LEVELS } from '../race/classes';
 import { MODELS } from '../race/garage';
-import { addCardImage, addPanel, cupImage } from '../race/hud';
+import { addCardImage, addPanel, cupImage, fogImage } from '../race/hud';
 import { surfaceName } from '../race/conditions';
 import { countNewTracks, MODE_NAMES, trackToRace } from '../race/modes';
-import { newTrackId } from '../race/newTracks';
+import { newTrack, newTrackId, newTrackNumber } from '../race/newTracks';
 import { AI_LEVELS, DIFFICULTIES, loadOptions, saveOptions } from '../race/options';
 import { countWonNewTracks, formatTime, isUnlocked, loadResult } from '../race/results';
 import { SCENERY } from '../race/scenery';
 import { TERRAINS, tracksIn, type Terrain } from '../race/terrains';
 import type { Track } from '../race/tracks';
-import { addButton, addLabel, addLock, addPlate, addTitle, fitText, pressable, TEXT_COLORS } from '../race/ui';
+import { addButton, addLabel, addPlate, addTitle, fitText, pressable, TEXT_COLORS } from '../race/ui';
 import { WEATHER_NAMES, WEATHERS, type Weather } from '../race/weather';
 import { fitScreen } from '../screen';
 import { COLORS } from '../theme';
@@ -31,6 +31,8 @@ const CARD_ROWS = 5;
 /** Ciemne pole z opisem trasy zaczyna się za mapą. */
 const DETAILS = 0.58;
 
+/** Wysokość rzędu zamglonych kafelków pod trasami terenu. */
+const STRIP = 100;
 const PAGE = CARDS_IN_ROW * CARD_ROWS;
 
 /** Ostatnia zakładka: nowe trasy, które odkrywa się bez końca. */
@@ -38,6 +40,8 @@ const NEW_TAB = 'new';
 const TABS = [...TERRAINS, NEW_TAB] as const;
 /** Zakładka wybrana ostatnio. Po wyścigu gracz wraca do tych samych tras. */
 let chosenTab: Terrain | typeof NEW_TAB = TERRAINS[0]!;
+/** Tyle zamglonych tras widać najmniej za ostatnią odkrytą. */
+const FOGGY = 3;
 /** Strona nowych tras, a bez wyboru ostatnia. */
 let chosenPage: number | null = null;
 
@@ -85,29 +89,31 @@ export class TrackScene extends Phaser.Scene {
     const from = isWide ? 30 : menuEnd + 8;
     const cardsLeft = isWide ? left + layout.menu + 30 : left;
     const cardsWidth = isWide ? width - cardsLeft - 40 : ROW_WIDTH;
-    const rowHeight = Math.min(340, (height - (isWide ? 18 : 184) - from) / CARD_ROWS);
+    // Pod każdym terenem widać we mgle, że to jeszcze nie wszystkie trasy.
+    const hasStrip = chosenTab !== NEW_TAB;
+    const rowHeight = Math.min(340, (height - (isWide ? 18 : 184) - from - (hasStrip ? STRIP : 0)) / CARD_ROWS);
     const cardWidth = 2 * Math.floor(((cardsWidth + GAP) / CARDS_IN_ROW - GAP) / 2);
     const cardHeight = 2 * Math.floor((rowHeight - GAP) / 2);
     this.trackIds().forEach((id, i) => {
       const [row, column] = [Math.floor(i / CARDS_IN_ROW), i % CARDS_IN_ROW];
       const [x, y] = [cardsLeft + column * (cardWidth + GAP) + cardWidth / 2, from + row * rowHeight + cardHeight / 2];
-      if (id) this.addCard(trackToRace(id, 'single'), x, y, cardWidth, cardHeight);
-      else this.addHidden(x, y, cardWidth, cardHeight);
+      if (newTrackNumber(id) <= countNewTracks()) this.addCard(trackToRace(id, 'single'), x, y, cardWidth, cardHeight);
+      else this.addHidden(id, x, y, cardWidth, cardHeight);
     });
+    if (hasStrip) this.addFoggyStrip(cardsLeft, from + CARD_ROWS * rowHeight, cardsWidth, STRIP - GAP);
     this.addMenu(isWide, left, layout.menu, height);
     onResize(this, () => this.scene.restart());
   }
 
-  /** Trasy na ekranie. Pusta nazwa to nowa trasa, która jeszcze czeka na odkrycie. */
-  private trackIds(): (Track['id'] | null)[] {
+  /** Trasy na ekranie, także nowe, które dopiero czekają na odkrycie. */
+  private trackIds(): Track['id'][] {
     if (chosenTab !== NEW_TAB) return tracksIn(chosenTab).map(({ id }) => id);
     const from = this.page() * PAGE;
-    const known = countNewTracks();
-    return Array.from({ length: Math.min(PAGE, known + 1 - from) }, (_, i) => (from + i < known ? newTrackId(from + i + 1) : null));
+    return Array.from({ length: PAGE }, (_, i) => newTrackId(from + i + 1));
   }
 
   private pages(): number {
-    return chosenTab === NEW_TAB ? Math.ceil((countNewTracks() + 1) / PAGE) : 1;
+    return chosenTab === NEW_TAB ? Math.ceil((countNewTracks() + FOGGY) / PAGE) : 1;
   }
 
   private page(): number {
@@ -170,20 +176,37 @@ export class TrackScene extends Phaser.Scene {
     ]);
     tab.setSize(width, height);
     pressable(tab, () => {
-      if (isChosen) return;
-      chosenTab = choice;
-      chosenPage = null;
-      this.scene.restart();
+      if (!isChosen) this.openTab(choice);
     });
   }
 
-  /** Następna nowa trasa, jeszcze nieznana. */
-  private addHidden(x: number, y: number, width: number, height: number): void {
+  /** Nowa trasa, jeszcze nieznana: jej kształt i okolica ledwo prześwitują przez mgłę. */
+  private addHidden(id: Track['id'], x: number, y: number, width: number, height: number): void {
     this.add.container(x, y, [
-      addPlate(this, 0, 0, width, height, 'quiet'),
-      addLock(this, 0, -36),
-      fitText(addLabel(this, 0, 44, t({ en: 'Win a new track to see it', pl: 'Wygraj nową trasę, żeby ją odkryć' }), 40, TEXT_COLORS.soft), width - 40),
+      addCardImage(this, id, width, height, () => newTrack(newTrackNumber(id))),
+      this.add.image(0, 0, fogImage(this, width, height)),
+      addTitle(this, 0, 0, '?', Math.min(120, height * 0.6), 'silver').setAlpha(0.9),
     ]);
+  }
+
+  /** Rząd zamglonych kafelków. Prowadzi do nowych tras. */
+  private addFoggyStrip(left: number, top: number, width: number, height: number): void {
+    const COUNT = 4;
+    const cardWidth = Math.floor((width + GAP) / COUNT - GAP);
+    for (let i = 0; i < COUNT; i++) {
+      const card = this.add.container(left + i * (cardWidth + GAP) + cardWidth / 2, top + height / 2, [
+        this.add.image(0, 0, fogImage(this, cardWidth, height)),
+        addTitle(this, 0, 0, '?', 62, 'silver').setAlpha(0.9),
+      ]);
+      card.setSize(cardWidth, height);
+      pressable(card, () => this.openTab(NEW_TAB));
+    }
+  }
+
+  private openTab(tab: typeof chosenTab): void {
+    chosenTab = tab;
+    chosenPage = null;
+    this.scene.restart();
   }
 
   private addCard(track: Track, x: number, y: number, width: number, height: number): void {
@@ -194,7 +217,7 @@ export class TrackScene extends Phaser.Scene {
     const strip = bottom - 38;
     const details = left + width * DETAILS;
     const { name, color } = CLASSES[track.level];
-    const image = addCardImage(this, track, width, height).setTint(TINTS[weather]);
+    const image = addCardImage(this, track.id, width, height, () => track).setTint(TINTS[weather]);
     const words = fitText(addLabel(this, left + 18, strip, t(track.name), 46, TEXT_COLORS.plain).setOrigin(0, 0.5), width * (best === null && height > 200 ? 0.9 : 0.6));
     const card = this.add.container(x, y, [image, words]).setSize(width, height);
     const box = this.add

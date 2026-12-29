@@ -1,6 +1,7 @@
 import type { Words } from '../language';
 import { pond } from './figures';
 import { ramp } from './paint';
+import { WET_GRIP } from './rules';
 import { SCENERY, type Scenery } from './scenery';
 import type { Track } from './tracks';
 
@@ -18,8 +19,6 @@ export const WEATHER_NAMES: Record<Weather, Words> = {
 /** Jaką część każdej barwy zostawia pora dnia i pogoda. */
 type Shade = readonly [number, number, number];
 const SHADES: Record<Exclude<Weather, 'clear'>, Shade> = { night: [0.3, 0.37, 0.62], rain: [0.74, 0.82, 0.92], storm: [0.36, 0.43, 0.62] };
-/** O tyle słabiej trzyma mokra droga, która nie jest z asfaltu. */
-const WET_GRIP = 0.86;
 
 /** Wygląd trasy razem z pogodą. */
 export interface Look extends Scenery {
@@ -37,6 +36,17 @@ export function inWeather(track: Track, weather: Weather): Track {
   const isSoaked = (weather === 'rain' || weather === 'storm') && track.surface !== 'wet';
   if (!isSoaked) return { ...track, weather };
   return track.surface === 'asphalt' ? { ...track, weather, surface: 'wet' } : { ...track, weather, grip: WET_GRIP };
+}
+
+/** Czy wyścig jest po ciemku: w nocy albo na trasie, która zawsze jest nocna. */
+export const isDark = ({ theme, weather }: Track): boolean => weather === 'night' || !!SCENERY[theme].night;
+
+/** Barwa, którą deszcz albo burza w trakcie wyścigu przyciemnia świat, od 0 do 1. */
+export function frontTint(kind: 'rain' | 'storm', strength: number, dark: boolean): number {
+  // Po ciemku nie ma już czego mocno przyciemniać.
+  const shade = kind === 'storm' && !dark ? [0.5, 0.57, 0.74] : [0.76, 0.84, 0.93];
+  const [r, g, b] = shade.map((part) => Math.round(255 * (1 - (1 - part) * strength)));
+  return (r! << 16) | (g! << 8) | b!;
 }
 
 export function lookOf({ theme, weather = 'clear' }: Track): Look {

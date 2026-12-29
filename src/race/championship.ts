@@ -6,8 +6,8 @@ import { newTrackNumber } from './newTracks';
 import { AI_LEVELS, loadOptions, type Difficulty } from './options';
 import { isUnlocked, loadCar, saveCar } from './results';
 import type { Rivals } from './rules';
-import { TRACKS, type Track } from './tracks';
-import { inWeather, type Weather } from './weather';
+import { TRACKS, type Forecast, type Front, type Track } from './tracks';
+import { inWeather } from './weather';
 
 /**
  * Mistrzostwa: osobne serie wyścigów, każda w innym terenie, od najłatwiejszej do najtrudniejszej.
@@ -64,8 +64,15 @@ export interface Season {
   /** Auto gracza. */
   car: CarModel['id'];
   difficulty: Difficulty;
-  /** Pogoda na kolejnych wyścigach, wylosowana na początku. */
-  weathers: Weather[];
+  /** Pora dnia i prognoza kolejnych wyścigów, wylosowane na początku razem z tym, co się sprawdzi. */
+  skies: Sky[];
+}
+
+/** Warunki jednego wyścigu. Gracz zna porę dnia i szanse, a reszty dowiaduje się na trasie. */
+interface Sky {
+  isNight: boolean;
+  forecast: Forecast;
+  front?: Front;
 }
 
 interface Saved {
@@ -93,26 +100,36 @@ export function isChampionshipOpen(championship: Championship): boolean {
 
 export const nextChampionship = (): Championship | undefined => CHAMPIONSHIPS[CHAMPIONSHIPS.indexOf(current) + 1];
 
-/** Szansa na deszcz i na burzę w każdym wyścigu. */
-const CHANCES = { rain: 0.26, storm: 0.14 };
+/** Szanse w procentach, z których losuje się prognozę. Im częściej się powtarzają, tym częściej wypadają. */
+const RAIN_CHANCES = [10, 10, 20, 20, 30, 40, 50, 60];
+const STORM_CHANCES = [0, 0, 10, 10, 20, 30];
+/** Szansa na wyścig w nocy. */
+const NIGHTS = 0.35;
+/** Deszcz zaczyna się między tymi częściami wyścigu, żeby gracz zdążył pojechać i po suchym, i po mokrym. */
+const FRONT_FROM = 0.12;
+const FRONT_TO = 0.62;
 
-function drawWeathers({ tracks }: Championship): Weather[] {
-  const weathers = tracks.map<Weather>((_, i) => {
-    const luck = Math.random();
-    return !i || luck > CHANCES.rain + CHANCES.storm ? 'clear' : luck < CHANCES.storm ? 'storm' : 'rain';
+const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
+
+function drawSkies({ tracks }: Championship): Sky[] {
+  return tracks.map((_, i) => {
+    // Na początek spokojnie: dzień i mała szansa na deszcz.
+    const forecast = i ? { rain: pick(RAIN_CHANCES), storm: pick(STORM_CHANCES) } : { rain: 10, storm: 0 };
+    const luck = Math.random() * 100;
+    const kind = luck < forecast.storm ? 'storm' : luck < forecast.storm + forecast.rain ? 'rain' : null;
+    return { isNight: !!i && Math.random() < NIGHTS, forecast, front: kind ? { kind, at: FRONT_FROM + Math.random() * (FRONT_TO - FRONT_FROM) } : undefined };
   });
-  // Pierwszy wyścig jest zawsze suchy, ale chociaż raz musi popadać.
-  if (!weathers.some((weather) => weather !== 'clear')) weathers[1 + Math.floor(Math.random() * (tracks.length - 1))] = 'rain';
-  return weathers;
 }
 
-/** Sezon tych mistrzostw, który trwa albo właśnie się skończył. Nowy od razu się zapisuje, żeby pogoda się nie zmieniała. */
+/** Sezon tych mistrzostw, który trwa albo właśnie się skończył. Nowy od razu się zapisuje, żeby prognoza się nie zmieniała. */
 export function loadSeason(championship = current): Season {
-  const season = load().seasons[championship.id];
-  if (season?.weathers.length === championship.tracks.length) return season;
-  const fresh = newSeason(championship);
-  save({ seasons: { ...load().seasons, [championship.id]: fresh } });
-  return fresh;
+  const { seasons } = load();
+  const season = seasons[championship.id];
+  if (season?.skies?.length === championship.tracks.length) return season;
+  // Sezon zaczęty w wersji 1.30 zachowuje punkty, a dostaje tylko prognozę.
+  const next = season ? { ...season, skies: drawSkies(championship) } : newSeason(championship);
+  save({ seasons: { ...seasons, [championship.id]: next } });
+  return next;
 }
 
 /** Czy w tych mistrzostwach trwa sezon. */
@@ -127,7 +144,7 @@ export function newSeason(championship = current): Season {
   const surface = trackOf(championship.tracks[0]!).surface;
   const cars = LOANED[championship.level].map((id) => MODELS.find((model) => model.id === id)!);
   const car = SOFT.has(surface) ? cars[1]! : cars[0]!;
-  return { round: 0, points: [0, 0, 0, 0], gained: [], car: car.id, difficulty: loadOptions().difficulty, weathers: drawWeathers(championship) };
+  return { round: 0, points: [0, 0, 0, 0], gained: [], car: car.id, difficulty: loadOptions().difficulty, skies: drawSkies(championship) };
 }
 
 /** Na tych nawierzchniach lepsze jest auto terenowe. */
@@ -145,10 +162,11 @@ export function restartSeasons(): void {
   save({ seasons: {} });
 }
 
-/** Trasa następnego wyścigu razem z pogodą, a po sezonie trasa ostatniego. */
+/** Trasa następnego wyścigu razem z porą dnia i prognozą, a po sezonie trasa ostatniego. */
 export function raceTrack(season = loadSeason()): Track {
   const round = Math.min(season.round, current.tracks.length - 1);
-  return inWeather(trackOf(current.tracks[round]!), season.weathers[round]!);
+  const { isNight, forecast, front } = season.skies[round]!;
+  return { ...inWeather(trackOf(current.tracks[round]!), isNight ? 'night' : 'clear'), forecast, front };
 }
 
 /** Zapisuje wyścig. Kolejność na mecie to numery aut z wyścigu, w którym gracz ma numer 0. */

@@ -60,6 +60,16 @@ export const OBSTACLES: Record<ObstacleKind, { name: Words; length: number; widt
   hole: { name: { en: 'potholes', pl: 'dziury' }, length: 8, width: 8 },
 };
 
+export interface Forecast {
+  rain: number;
+  storm: number;
+}
+
+export interface Front {
+  kind: 'rain' | 'storm';
+  at: number;
+}
+
 export interface Track {
   /** Od tej nazwy zależy zapis rekordu w telefonie, więc nie wolno jej zmieniać. */
   id: string;
@@ -77,6 +87,10 @@ export interface Track {
   roadside: Surface;
   /** Warunki jazdy inne niż zwykłe, zob. weather.ts. */
   weather?: 'clear' | 'night' | 'rain' | 'storm';
+  /** Prognoza: szansa na deszcz i na burzę w procentach. Mają ją tylko wyścigi mistrzostw. */
+  forecast?: Forecast;
+  /** Deszcz, który spadnie w trakcie wyścigu, gdy gracz przejedzie taką jego część. */
+  front?: Front;
   /** Jaka część przyczepności zostaje na mokrej drodze. */
   grip?: number;
   /** Siła ciążenia: mniejsza daje dłuższe skoki. */
@@ -1159,6 +1173,8 @@ export interface Course extends Relief {
   crossings: number[];
   /** Środki strzałek, które przed każdym przecięciem i za nim pokazują kierunek jazdy. */
   arrows: number[];
+  /** Kałuże, które robią się dopiero, gdy w trakcie wyścigu zacznie padać. */
+  latePuddles: Obstacle[];
 }
 
 export function buildCourse(track: Track): Course {
@@ -1193,8 +1209,9 @@ export function buildCourse(track: Track): Course {
   const crossings = findCrossings(samples, length);
   const ramps = findRamps(samples);
   const relief = shapeRelief({ track, samples, ramps, length, crossings }, CROSSING + (track.wider ?? 0));
-  const course = { track, samples, ramps, length, crossings, arrows: placeArrows(crossings, samples, length, track), ...relief };
-  return { ...course, track: { ...track, obstacles: spreadObstacles(course, floodValleys(track, relief.humps)) } };
+  const course: Course = { latePuddles: [], track, samples, ramps, length, crossings, arrows: placeArrows(crossings, samples, length, track), ...relief };
+  const obstacles = spreadObstacles(course, floodValleys(track, relief.humps));
+  return { ...course, track: { ...track, obstacles }, latePuddles: track.front ? findLatePuddles(course, obstacles) : [] };
 }
 
 const isRaining = ({ surface, weather }: Track): boolean => surface === 'wet' || weather === 'rain' || weather === 'storm';
@@ -1216,17 +1233,34 @@ function floodValleys(track: Track, humps: Hump[]): Obstacle[] {
 /** Tyle dziur ma trasa każdej klasy, a w deszczu tyle kałuż. */
 const HOLES: Record<Level, number> = { 1: 2, 2: 3, 3: 4, 4: 5, 5: 6 };
 const RAIN_PUDDLES: Record<Level, number> = { 1: 8, 2: 9, 3: 10, 4: 11, 5: 12 };
+const LATE_PUDDLES = 6;
 /** Najmniejszy odstęp między przeszkodami i wolna droga zaraz po starcie. */
 const OBSTACLE_GAP = 110;
 const CLEAR_START = 170;
 
 /** Do przeszkód wpisanych w trasie i w dolinach dokłada dziury, a na mokrej drodze także kałuże. Na tej samej trasie leżą zawsze tak samo. */
 function spreadObstacles(course: Course, obstacles: Obstacle[]): Obstacle[] {
-  const { track, length, crossings, arrows, humps } = course;
-  const { id, level, wider = 0, turbos } = track;
+  const { id, level } = course.track;
   const random = randomFor(id, 7);
+  addObstacles(course, obstacles, 'hole', HOLES[level], random);
+  if (isRaining(course.track)) addObstacles(course, obstacles, 'puddle', RAIN_PUDDLES[level], random);
+  return obstacles;
+}
+
+/** Kałuże z deszczu, który spadnie w trakcie wyścigu. Leżą z dala od przeszkód, które są na trasie od początku. */
+function findLatePuddles(course: Course, obstacles: Obstacle[]): Obstacle[] {
+  const all = [...obstacles];
+  const already = obstacles.filter(({ kind }) => kind === 'puddle').length;
+  addObstacles(course, all, 'puddle', already + LATE_PUDDLES, randomFor(course.track.id, 71));
+  return all.slice(obstacles.length);
+}
+
+/** Dokłada przeszkody, aż będzie ich tyle, ile trzeba, albo aż skończy się miejsce. */
+function addObstacles(course: Course, obstacles: Obstacle[], kind: ObstacleKind, wanted: number, random: () => number): void {
+  const { track, length, crossings, arrows, humps } = course;
+  const { wider = 0, turbos } = track;
   const awayFrom = (along: number, at: number) => gapBetween(length, along, at);
-  const isFree = (along: number, kind: ObstacleKind) => {
+  const isFree = (along: number) => {
     const reach = OBSTACLES[kind].length;
     return (
       along > CLEAR_START &&
@@ -1237,24 +1271,19 @@ function spreadObstacles(course: Course, obstacles: Obstacle[]): Obstacle[] {
       crossings.every((at) => awayFrom(along, at) > CROSSING / 2 + wider + reach)
     );
   };
-  const add = (kind: ObstacleKind, wanted: number) => {
-    for (let count = obstacles.filter((other) => other.kind === kind).length; count < wanted; count++) {
-      // Z wielu wylosowanych miejsc wygrywa to, które ma najdalej do innych przeszkód.
-      let [best, bestGap] = [0, OBSTACLE_GAP];
-      for (let attempt = 0; attempt < 60; attempt++) {
-        const along = random() * length;
-        const gap = Math.min(length, ...obstacles.map(({ at }) => awayFrom(along, at * length)));
-        if (gap > bestGap && isFree(along, kind)) [best, bestGap] = [along, gap];
-      }
-      if (!best) return;
-      const ramp = rampAt(course, best);
-      const sign = ramp ? -Math.sign(ramp) : random() < 0.5 ? -1 : 1;
-      obstacles.push({ kind, at: best / length, side: sign * Math.round(11 + random() * (3 + wider * 0.8)) });
+  for (let count = obstacles.filter((other) => other.kind === kind).length; count < wanted; count++) {
+    // Z wielu wylosowanych miejsc wygrywa to, które ma najdalej do innych przeszkód.
+    let [best, bestGap] = [0, OBSTACLE_GAP];
+    for (let attempt = 0; attempt < 60; attempt++) {
+      const along = random() * length;
+      const gap = Math.min(length, ...obstacles.map(({ at }) => awayFrom(along, at * length)));
+      if (gap > bestGap && isFree(along)) [best, bestGap] = [along, gap];
     }
-  };
-  add('hole', HOLES[level]);
-  if (isRaining(track)) add('puddle', RAIN_PUDDLES[level]);
-  return obstacles;
+    if (!best) return;
+    const ramp = rampAt(course, best);
+    const sign = ramp ? -Math.sign(ramp) : random() < 0.5 ? -1 : 1;
+    obstacles.push({ kind, at: best / length, side: sign * Math.round(11 + random() * (3 + wider * 0.8)) });
+  }
 }
 
 /** Trzy pola turbo na prostych, daleko od siebie, od startu, ramp i przecięć. Gdy prostych brakuje, jest ich mniej. */

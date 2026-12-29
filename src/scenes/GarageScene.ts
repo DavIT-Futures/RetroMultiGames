@@ -6,7 +6,7 @@ import { chooseCar, chosenCar, currentChampionship, isAvailable, lockOf } from '
 import { CAR_TYPES, CLASSES, LEVELS, type CarType } from '../race/classes';
 import { isHopeless, MODELS, type CarModel } from '../race/garage';
 import { addPanel, paintPodium } from '../race/hud';
-import { surfaceName, weatherName } from '../race/conditions';
+import { forecastText, surfaceName, weatherName } from '../race/conditions';
 import { trackToRace, type Mode } from '../race/modes';
 import { SURFACES, TRACKS, type Track } from '../race/tracks';
 import { addButton, addLabel, addLock, addPlate, addTitle, fitText, TEXT_COLORS } from '../race/ui';
@@ -65,7 +65,9 @@ export class GarageScene extends Phaser.Scene {
     addPanel(this);
     const track = trackToRace(this.trackId, this.mode);
     addTitle(this, carX, top + 30, t({ en: 'Choose a car', pl: 'Wybierz auto' }), 84);
-    fitText(addLabel(this, carX, top + 106, `${t(track.name)}: ${surfaceName(track).toLowerCase()}, ${weatherName(track).toLowerCase()}`, 46, TEXT_COLORS.accent), 900);
+    const { forecast } = track;
+    const conditions = [surfaceName(track), weatherName(track), ...(forecast ? [forecastText(forecast)] : [])].join(', ').toLowerCase();
+    fitText(addLabel(this, carX, top + 106, `${t(track.name)}: ${conditions}`, 46, TEXT_COLORS.accent), 900);
 
     const stage = top + 400 + spare * 0.12;
     this.add.image(carX, stage + 60, paintPodium(this)).setScale(PIXEL);
