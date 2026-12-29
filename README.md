@@ -21,6 +21,7 @@ npm run dev
 
 - `src/scenes/`: ekrany: tytułowy i ekrany gier.
 - `src/title/posters.ts`: plakaty gier na przewijany ekran tytułowy. Nową grę dopisz też do listy `GAMES` w `src/scenes/TitleScene.ts` i do `GAME_NAMES` w `src/language.ts`.
+- `src/title/planes.ts`: minigierka z samolotami na ekranie tytułowym.
 - `src/ticTacToe/`: kółko i krzyżyk: zasady i ruchy komputera.
 - `src/gomoku/`: gomoku: zasady i ruchy komputera.
 - `src/levels.ts`, `src/scores.ts` i `src/marks.ts`: poziomy, wyniki i znaki wspólne dla obu tych gier.

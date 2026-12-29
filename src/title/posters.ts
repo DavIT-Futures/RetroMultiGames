@@ -2,7 +2,7 @@ import { blockColors, paintBlock } from '../blocks/art';
 import type { Kind } from '../blocks/rules';
 import { clamp, dither, lightOn, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ramp, type Rgb } from '../pixels';
 import { carPicture } from '../race/carArt';
-import { MODELS } from '../race/garage';
+import { MODELS, type CarModel } from '../race/garage';
 
 /**
  * Plakaty gier na ekran tytułowy. Każdy maluje się po kawałku, żeby przewijanie się nie zacinało.
@@ -615,6 +615,8 @@ function windows(x: number, y: number, width: number, top: number, wall: Rgb, la
   return inks(wall, toRgb(lamp), isLit ? 0.85 : 0.1);
 }
 
+const model = (id: string): CarModel => MODELS.find((one) => one.id === id) ?? MODELS[0]!;
+
 /** Auto wychodzi bokiem z zakrętu, a rywal siedzi mu na ogonie. */
 function* race(picture: Picture): Generator<void> {
   const { height } = picture;
@@ -678,7 +680,7 @@ function* race(picture: Picture): Generator<void> {
   const carX = MIDDLE - 4;
   const carY = NAME + room * 0.72;
   const [rivalX] = road(NAME + room * 0.42);
-  const rival = yield* carPicture(MODELS[2]!, 1.05, scale * 0.42);
+  const rival = yield* carPicture(model('burr'), 1.05, scale * 0.42);
   shadowUnder(picture, rivalX + 8, NAME + room * 0.43, scale * 5);
   picture.paste(rival, Math.round(rivalX - rival.width / 2), Math.round(NAME + room * 0.42 - rival.height * 0.6));
   yield;
@@ -691,7 +693,7 @@ function* race(picture: Picture): Generator<void> {
     if (i % 6 === 0) yield;
   }
   shadowUnder(picture, carX + 6, carY + scale, scale * 11.5);
-  const car = yield* carPicture(MODELS[0]!, 0.62, scale);
+  const car = yield* carPicture(model('arrow'), 0.62, scale);
   yield;
   picture.paste(car, Math.round(carX - car.width / 2), Math.round(carY - car.height * 0.6));
   for (let i = 0; i < 7; i++) puff(picture, carX - scale * 9.5 + random(i, 4) * 44, carY - 4 + random(i, 5) * 34, 13 + random(i, 6) * 9, i + 40, 0.6);

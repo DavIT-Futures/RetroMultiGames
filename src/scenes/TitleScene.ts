@@ -11,6 +11,7 @@ import { loadRecord } from '../records';
 import { loadScore, type LevelGame } from '../scores';
 import { fitScreen } from '../screen';
 import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
+import { PlaneHunt } from '../title/planes';
 import { paintPoster, POSTER_WIDTH, type PosterName } from '../title/posters';
 import { addButton, onResize } from '../ui';
 import { confirmStarted, type Update } from '../updates';
@@ -59,6 +60,11 @@ const WORK_TIME = 13;
 /** Na plakat, na który ktoś właśnie patrzy, idzie więcej czasu. */
 const URGENT_WORK_TIME = 40;
 const MAX_TILT = 24;
+/** Obrót kółka lub gest na touchpadzie: tyle pikseli na pierwszą zmianę gry i tyle na każdą kolejną. */
+const WHEEL_FIRST = 30;
+const WHEEL_NEXT = 280;
+/** Po takiej przerwie w milisekundach zaczyna się nowy gest. */
+const WHEEL_PAUSE = 180;
 const PAGE_KEY = 'retromultigames.lastGame';
 const SWIPED_KEY = 'retromultigames.swiped';
 
@@ -83,12 +89,16 @@ interface Drag {
 export class TitleScene extends Phaser.Scene {
   private cards: Card[] = [];
   private dots: Phaser.GameObjects.Rectangle[] = [];
-  private arrows: Phaser.GameObjects.Container[] = [];
   private work: { page: number; steps: Generator<void> }[] = [];
   private stick!: Phaser.GameObjects.Image;
-  /** Miejsce przewinięcia: 0 to pierwsza gra, 1 to druga. */
+  /**
+   * Miejsce przewinięcia: 0 to pierwsza gra, 1 to druga. Gry tworzą koło, więc za ostatnią znowu jest pierwsza,
+   * a liczba może rosnąć bez końca. Numer gry daje indexOf.
+   */
   private readonly scroll = { at: 0 };
   private page = 0;
+  private readonly wheel = { time: 0, sum: 0, steps: 0 };
+  private planes!: PlaneHunt;
   private drag: Drag | null = null;
 
   constructor() {
@@ -99,7 +109,6 @@ export class TitleScene extends Phaser.Scene {
     fitScreen(this, false);
     this.cards = [];
     this.dots = [];
-    this.arrows = [];
     this.drag = null;
     this.page = clamp(GAMES.findIndex(({ poster }) => poster === load(PAGE_KEY)), 0, GAMES.length - 1);
     this.scroll.at = this.page;
@@ -110,6 +119,7 @@ export class TitleScene extends Phaser.Scene {
     this.addCards();
     this.addPager();
     this.addFooter();
+    this.planes = new PlaneHunt(this, { bottom: CARD_TOP - 14, ground: this.scale.height });
     this.listen();
     this.place();
     if (!load(SWIPED_KEY)) this.showHint();
@@ -127,12 +137,17 @@ export class TitleScene extends Phaser.Scene {
     confirmStarted();
   }
 
+  override update(_time: number, delta: number): void {
+    this.paintPosters();
+    this.planes.update(Math.min(delta, 50) / 1000);
+  }
+
   /** Maluje plakaty, zaczynając od najbliższego. W czasie przewijania czeka, żeby ruch był płynny. */
-  override update(): void {
+  private paintPosters(): void {
     if (!this.work.length || this.drag?.moved || !Number.isInteger(this.scroll.at)) return;
-    this.work.sort((a, b) => Math.abs(a.page - this.page) - Math.abs(b.page - this.page));
+    this.work.sort((a, b) => Math.abs(distance(a.page, this.page)) - Math.abs(distance(b.page, this.page)));
     const { page, steps } = this.work[0]!;
-    const end = performance.now() + (page === this.page ? URGENT_WORK_TIME : WORK_TIME);
+    const end = performance.now() + (page === indexOf(this.page) ? URGENT_WORK_TIME : WORK_TIME);
     while (performance.now() < end) {
       if (steps.next().done) {
         this.work.shift();
@@ -147,7 +162,7 @@ export class TitleScene extends Phaser.Scene {
     graphics.fillGradientStyle(0x2a2466, 0x2a2466, COLORS.floor, COLORS.floor).fillRect(0, 0, width, height);
   }
 
-  /** Joystick i nazwa, a za nią pasy biegnące do prawego brzegu. */
+  /** Joystick i nazwa, a po bokach pasy biegnące do brzegów ekranu. */
   private addHeader(): void {
     const { width } = this.scale;
     const left = width / 2 - 490;
@@ -156,6 +171,7 @@ export class TitleScene extends Phaser.Scene {
     const stripes = this.add.graphics();
     COLORS.stripes.forEach((color, i) => {
       stripes.fillStyle(color).fillRect(textLeft + 5 * size + 28, 146 + i * 14, width, 14);
+      stripes.fillRect(0, 146 + i * 14, left - 28, 14);
     });
     ['RETRO MULTI', 'GAMES'].forEach((line, i) => {
       this.add
@@ -294,7 +310,7 @@ export class TitleScene extends Phaser.Scene {
       this.add
         .zone(x, y, 84, 110)
         .setInteractive()
-        .on('pointerup', () => this.isTap() && this.goTo(i));
+        .on('pointerup', () => this.isTap() && this.goTo(this.page + distance(i, this.page)));
     });
     for (const side of [-1, 1]) {
       const graphics = this.add.graphics().fillStyle(COLORS.buttonBorder);
@@ -302,7 +318,6 @@ export class TitleScene extends Phaser.Scene {
       for (let i = 0; i < 5; i++) graphics.fillRect(side > 0 ? -20 + i * 8 : 12 - i * 8, -40 + i * 8, 8, 80 - i * 16);
       const arrow = this.add.container(width / 2 + side * 380, y, [graphics]).setSize(170, 120).setInteractive();
       arrow.on('pointerup', () => this.isTap() && this.goTo(this.page + side));
-      this.arrows.push(arrow);
       this.tweens.add({ targets: graphics, x: side * 12, duration: 520, yoyo: true, repeat: -1, ease: 'Stepped', easeParams: [3] });
     }
   }
@@ -319,33 +334,34 @@ export class TitleScene extends Phaser.Scene {
       addButton(this, { x: width / 2 + 245, y, width: 460, height: 108, label: 'DavIT Futures', onPress: open(PUBLISHER_URL) });
     }
     this.add
-      .text(width / 2, height - 42, `${t({ en: 'Version', pl: 'Wersja' })} ${version}`, { fontFamily: TEXT_FONT, fontSize: 48, color: COLORS.text })
+      .text(width / 2 - 296, height - 42, `${t({ en: 'Version', pl: 'Wersja' })} ${version}`, { fontFamily: TEXT_FONT, fontSize: 48, color: COLORS.text })
       .setOrigin(0.5);
   }
 
   private listen(): void {
-    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer, touched: Phaser.GameObjects.GameObject[]) => {
       this.tweens.killTweensOf(this.scroll);
+      this.planes.tap(pointer.worldX, pointer.worldY, touched.length > 0);
       this.drag = { x: pointer.worldX, at: this.scroll.at, moved: false, lastX: pointer.worldX, lastTime: pointer.downTime, speed: 0 };
     });
     this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
       const { drag } = this;
-      if (!pointer.isDown || !drag) return;
+      if (!pointer.isDown || !drag) {
+        this.showCursor(pointer.worldX, pointer.worldY);
+        return;
+      }
       const now = pointer.moveTime;
       drag.speed = drag.speed * 0.4 + ((pointer.worldX - drag.lastX) / Math.max(1, now - drag.lastTime)) * 0.6;
       drag.lastX = pointer.worldX;
       drag.lastTime = now;
-      const distance = pointer.worldX - drag.x;
-      if (!drag.moved && Math.abs(distance) < DRAG) return;
+      const shift = pointer.worldX - drag.x;
+      if (!drag.moved && Math.abs(shift) < DRAG) return;
       if (!drag.moved) {
         drag.moved = true;
         for (const { button } of this.cards) button.setScale(1);
       }
       // Bez skoku o próg na początku ruchu.
-      const at = drag.at - (distance - Math.sign(distance) * DRAG) / STEP;
-      const last = GAMES.length - 1;
-      // Za pierwszą i ostatnią grą plakat stawia opór.
-      this.scroll.at = at < 0 ? at * 0.3 : at > last ? last + (at - last) * 0.3 : at;
+      this.scroll.at = drag.at - (shift - Math.sign(shift) * DRAG) / STEP;
       this.place();
     });
     const release = (pointer: Phaser.Input.Pointer, touched: Phaser.GameObjects.GameObject[] = []) => {
@@ -373,26 +389,48 @@ export class TitleScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown', (event: KeyboardEvent) => {
       if (event.key === 'ArrowLeft') this.goTo(this.page - 1);
       else if (event.key === 'ArrowRight') this.goTo(this.page + 1);
-      else if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) this.play(this.page);
+      else if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) this.play(indexOf(this.page));
     });
-    this.input.on('wheel', (_pointer: unknown, _over: unknown, deltaX: number, deltaY: number) => {
-      const delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
-      if (Math.abs(delta) > 8 && !this.tweens.isTweening(this.scroll)) this.goTo(this.page + Math.sign(delta));
-    });
+    this.input.on('wheel', (pointer: Phaser.Input.Pointer, _over: unknown, deltaX: number, deltaY: number) => this.turnWheel(pointer.event as Event, deltaX, deltaY));
+  }
+
+  /** Jeden ząbek kółka albo jeden gest na touchpadzie to jedna gra. Dopiero długie kręcenie przewija dalej. */
+  private turnWheel(event: Event, deltaX: number, deltaY: number): void {
+    const { wheel } = this;
+    // Czas zdarzenia, a nie jego obsługi, bo przy wolnym rysowaniu zdarzenia czekają w kolejce.
+    const now = event.timeStamp;
+    // Firefox liczy kółko w wierszach, a nie w pikselach.
+    const unit = 'deltaMode' in event && event.deltaMode ? 33 : 1;
+    const delta = (Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY) * unit;
+    if (now - wheel.time > WHEEL_PAUSE || delta * wheel.sum < 0) Object.assign(wheel, { sum: 0, steps: 0 });
+    wheel.time = now;
+    wheel.sum += delta;
+    const size = Math.abs(wheel.sum);
+    const steps = size < WHEEL_FIRST ? 0 : 1 + Math.floor((size - WHEEL_FIRST) / WHEEL_NEXT);
+    if (steps <= wheel.steps) return;
+    this.goTo(this.page + Math.sign(wheel.sum));
+    wheel.steps = steps;
+  }
+
+  /** Myszą: celownik na niebie, a na plakatach łapka. */
+  private showCursor(x: number, y: number): void {
+    const isOnCard = this.cardAt(x, y) !== null;
+    this.input.manager.canvas.style.cursor = y < CARD_TOP ? 'crosshair' : isOnCard ? 'pointer' : 'default';
+  }
+
+  /** Miejsce plakatu pod palcem na przewijanej taśmie albo null. */
+  private cardAt(x: number, y: number): number | null {
+    if (y < CARD_TOP || y > this.scale.height - BELOW_CARD) return null;
+    const at = this.scroll.at + (x - this.scale.width / 2) / STEP;
+    const page = Math.round(at);
+    return Math.abs(at - page) * STEP < CARD_WIDTH / 2 ? page : null;
   }
 
   /** Dotknięcie wybranego plakatu włącza grę, a sąsiedniego przewija do niego. */
   private tapAt(x: number, y: number): void {
-    if (y > CARD_TOP && y < this.scale.height - BELOW_CARD) {
-      const at = this.scroll.at + (x - this.scale.width / 2) / STEP;
-      const page = Math.round(at);
-      if (GAMES[page] && Math.abs(at - page) * STEP < CARD_WIDTH / 2) {
-        if (page === this.page && Math.abs(this.scroll.at - page) < 0.05) this.play(page);
-        else this.goTo(page);
-        return;
-      }
-    }
-    this.goTo(this.page);
+    const page = this.cardAt(x, y);
+    if (page !== null && page === this.page && Math.abs(this.scroll.at - page) < 0.05) this.play(indexOf(page));
+    else this.goTo(page ?? this.page);
   }
 
   private isTap(): boolean {
@@ -400,23 +438,25 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private goTo(page: number): void {
-    const next = clamp(page, 0, GAMES.length - 1);
-    if (next !== this.page) save(SWIPED_KEY, '1');
-    this.page = next;
-    save(PAGE_KEY, GAMES[this.page]!.poster);
+    if (page !== this.page) save(SWIPED_KEY, '1');
+    this.page = page;
+    save(PAGE_KEY, GAMES[indexOf(page)]!.poster);
     this.tweens.killTweensOf(this.scroll);
     const duration = 260 + Math.min(3, Math.abs(this.scroll.at - this.page)) * 110;
     this.tweens.add({ targets: this.scroll, at: this.page, duration, ease: 'Cubic.easeOut', onUpdate: () => this.place() });
   }
 
-  private play(page: number): void {
-    if (page !== this.page) {
-      this.goTo(page);
+  /** Włącza grę o podanym numerze, a jeśli jest obok, najpierw do niej przewija. */
+  private play(index: number): void {
+    const away = distance(index, this.page);
+    if (away) {
+      this.goTo(this.page + away);
       return;
     }
-    save(PAGE_KEY, GAMES[page]!.poster);
+    save(PAGE_KEY, GAMES[index]!.poster);
+    this.input.manager.canvas.style.cursor = 'default';
     // Puste dane są potrzebne, bo bez nich Phaser oddaje ekranowi gry dane z poprzedniej partii.
-    this.scene.start(GAMES[page]!.scene, {});
+    this.scene.start(GAMES[index]!.scene, {});
   }
 
   /** Ustawia plakaty, kropki i joystick do miejsca przewinięcia. */
@@ -424,28 +464,25 @@ export class TitleScene extends Phaser.Scene {
     const { width } = this.scale;
     const { at } = this.scroll;
     this.cards.forEach(({ container, shade }, i) => {
-      const away = i - at;
+      const away = distance(i, at);
       container.x = Math.round(width / 2 + away * STEP);
       container.setVisible(Math.abs(away) * STEP < width / 2 + CARD_WIDTH / 2);
       shade.setAlpha(clamp(Math.abs(away)) * 0.4);
     });
     this.dots.forEach((dot, i) => {
-      const near = clamp(1 - Math.abs(i - at));
+      const near = clamp(1 - Math.abs(distance(i, at)));
       dot.setSize(24 + near * 32, 24).setOrigin(0.5);
       dot.setFillStyle(near > 0.5 ? GAMES[i]!.color : COLORS.boardLine);
     });
-    this.arrows[0]!.setVisible(at > 0.5);
-    this.arrows[1]!.setVisible(at < GAMES.length - 1.5);
     // Gałka joysticka wychyla się w stronę, w którą jedzie ekran.
     this.stick.setAngle(clamp((at - Math.round(at)) * 2, -1, 1) * MAX_TILT);
   }
 
   /** Przy pierwszych uruchomieniach plakat sam lekko się przesuwa i pokazuje, że obok jest następna gra. */
   private showHint(): void {
-    const at = this.page < GAMES.length - 1 ? this.page + 0.16 : this.page - 0.16;
     this.tweens.add({
       targets: this.scroll,
-      at,
+      at: this.page + 0.16,
       delay: 1400,
       duration: 380,
       yoyo: true,
@@ -455,6 +492,15 @@ export class TitleScene extends Phaser.Scene {
       onUpdate: () => this.place(),
     });
   }
+}
+
+/** Numer gry w danym miejscu przewinięcia. */
+const indexOf = (page: number): number => ((page % GAMES.length) + GAMES.length) % GAMES.length;
+
+/** O ile miejsc od danego przewinięcia leży gra, najkrótszą drogą po kole. */
+function distance(index: number, at: number): number {
+  const away = index - at;
+  return away - Math.round(away / GAMES.length) * GAMES.length;
 }
 
 function shadeOf(color: number, part: number): number {
