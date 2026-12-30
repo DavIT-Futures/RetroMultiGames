@@ -2,12 +2,13 @@ import * as Phaser from 'phaser';
 import { COMMON, t } from '../language';
 import { PIXEL } from '../pixels';
 import { paintPortrait, PORTRAIT, portraitImage, Showroom } from '../race/carArt';
-import { chooseCar, chosenCar, currentChampionship, isAvailable, lockOf } from '../race/championship';
+import { chooseCar, chosenCar, currentChampionship, isAvailable, lockOf, rivalsFor } from '../race/championship';
 import { CAR_TYPES, CLASSES, LEVELS, type CarType } from '../race/classes';
 import { isHopeless, MODELS, type CarModel } from '../race/garage';
 import { addPanel, paintPodium } from '../race/hud';
 import { forecastText, surfaceName, weatherName } from '../race/conditions';
 import { trackToRace, type Mode } from '../race/modes';
+import { startCars, startGround } from '../race/studio';
 import { SURFACES, TRACKS, type Track } from '../race/tracks';
 import { addButton, addLabel, addLock, addPlate, addTitle, fitText, TEXT_COLORS } from '../race/ui';
 import { fitScreen } from '../screen';
@@ -64,6 +65,9 @@ export class GarageScene extends Phaser.Scene {
     const top = isWide ? Math.max(24, (height - 1080) / 2) : 50 + spare * 0.15;
     addPanel(this);
     const track = trackToRace(this.trackId, this.mode);
+    // Trasa i auta malują się w tle, zanim gracz wybierze auto.
+    startGround(this, track);
+    if (isOpen) startCars(this, [model, ...rivalsFor(track, model, this.mode).models]);
     addTitle(this, carX, top + 30, t({ en: 'Choose a car', pl: 'Wybierz auto' }), 84);
     const { forecast } = track;
     const conditions = [surfaceName(track), weatherName(track), ...(forecast ? [forecastText(forecast)] : [])].join(', ').toLowerCase();

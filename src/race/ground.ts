@@ -1,4 +1,5 @@
 import type * as Phaser from 'phaser';
+import { LINEAR } from '../pixels';
 import { noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ramp, type Rgb } from './paint';
 import { drawFan, drawLitter, LIT, streetLamp, type Prop } from './props';
 import { bakeTexture, groveAt, growProps, patchAt, LAVA, RAMP_COLORS, TILE, type Scenery } from './scenery';
@@ -21,18 +22,51 @@ export const groundKey = ({ id, weather = 'clear', isNight, front }: Track): str
 
 export const isGroundReady = (scene: Phaser.Scene, track: Track): boolean => painted === groundKey(track) && scene.textures.exists(GROUND_IMAGE);
 
-/**
- * Maluje całą trasę na jednym obrazku. Robi to po kawałku i oddaje postęp od 0 do 1, żeby ekran ładowania żył.
- * W pamięci zostaje tylko ostatnia trasa.
- */
-export function* paintGround(scene: Phaser.Scene, course: Course): Generator<number> {
+/** Wstawia gotowy obrazek trasy. W pamięci zostaje tylko ostatnia trasa. */
+export function addGround(scene: Phaser.Scene, track: Track, canvas: HTMLCanvasElement): void {
+  forgetGroundImage(scene);
+  scene.textures.addCanvas(GROUND_IMAGE, canvas)!.setFilter(LINEAR);
+  painted = groundKey(track);
+}
+
+export function forgetGroundImage(scene: Phaser.Scene): void {
+  if (scene.textures.exists(GROUND_IMAGE)) scene.textures.remove(GROUND_IMAGE);
+  painted = null;
+}
+
+/** Pionowy pas dużego obrazka. Miejsca podaje się tak, jakby malowało się po całości, a to, co wypada poza pas, znika. */
+class Strip extends Picture {
+  constructor(
+    readonly left: number,
+    width: number,
+    height: number,
+  ) {
+    super(width, height);
+  }
+
+  override set(x: number, y: number, color: Rgb, alpha = 1): void {
+    super.set(x - this.left, y, color, alpha);
+  }
+}
+
+export interface GroundPainter {
+  width: number;
+  height: number;
+  /** Maluje pas od jednej kolumny do drugiej i oddaje postęp od 0 do 1. Pas ma po jednej kolumnie zapasu z każdej strony. */
+  paint: (from: number, to: number) => Generator<number, ImageData>;
+}
+
+/** Zapas po bokach pasa, bo wygładzanie krawędzi zagląda do sąsiednich kolumn. */
+export const STRIP_MARGIN = 2;
+
+/** Przygotowuje teren trasy, a potem maluje ją dowolnymi pasami, więc kilka wątków może malować naraz. */
+export function prepareGround(course: Course): GroundPainter {
   const { track, samples, length } = course;
+  const [fullWidth, fullHeight] = [imageSize(track.width), imageSize(viewHeight(track.height))];
   const { width, height, wider = 0 } = track;
   const scenery = lookOf(track);
-  const picture = new Picture(imageSize(width), imageSize(viewHeight(height)));
 
   const nearest = findNearest(course);
-  yield 0.1;
   const groundTile = bakeTexture(scenery.groundTexture);
   const look: RoadLook = {
     colors: scenery.road,
@@ -41,7 +75,6 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
     ruts: RUTS[track.surface] ?? 0,
   };
   const rampColors = track.surface === 'asphalt' || track.surface === 'wet' || track.surface === 'dust' ? RAMP_COLORS.concrete : RAMP_COLORS.wood;
-  yield 0.15;
 
   /** Najbliższe miejsce trasy albo null z dala od niej. */
   const place = { along: 0, side: 0 };
@@ -82,55 +115,10 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
     const i = top * width + left;
     return (land[i]! * (1 - u) + land[i + 1]! * u) * (1 - v) + (land[i + width]! * (1 - u) + land[i + width + 1]! * u) * v;
   };
-  yield 0.2;
 
   const water = floodPools(scenery, nearest, course);
   const relief = bumpLand(scenery, width, height);
   const poolAt = (x: number, y: number): number => (water ? between(water, width, height, x, y) : -1);
-  yield 0.24;
-
-  // Każda kolumna obrazu idzie z głębi do przodu, a bliższe zbocza zasłaniają to, co za nimi.
-  const seen = new Float32Array(picture.height);
-  for (let column = 0; column < picture.width; column++) {
-    const x = (column + 0.5) / DETAIL;
-    let lastY = flatY(0);
-    let lastRow = 0;
-    for (let y = lastY; lastRow < picture.height && y < height + 60; y += 0.4) {
-      const row = screenY(y, landAt(x, y)) * DETAIL;
-      for (let r = Math.max(0, Math.ceil(lastRow - 0.5)); r < Math.min(picture.height, row - 0.5); r++) {
-        seen[r] = lastY + ((y - lastY) * (r + 0.5 - lastRow)) / (row - lastRow);
-      }
-      [lastY, lastRow] = [y, row];
-    }
-    for (let row = 0; row < picture.height; row++) {
-      const y = seen[row]!;
-      const z = landAt(x, y);
-      // Zbocza zwrócone w lewo i w głąb ekranu są jasne, a przeciwne ciemne.
-      // Na dno doliny dociera mniej światła.
-      const slope = Math.abs(z) > 0.05 ? Math.max(-0.34, Math.min(0.28, (landAt(x + 2, y) - z + landAt(x, y + 2) - z) * 0.3)) + Math.max(-0.24, Math.min(0, z * 0.013)) : 0;
-      const at = y >= 0 ? placeAt(x, y) : null;
-      // Odległości od drogi liczą się jak na wąskiej trasie.
-      const away = at ? Math.abs(at.side) - wider : Infinity;
-      if (at && away <= DECK_END + 3) {
-        const ramp = rampAt(course, at.along);
-        const outward = at.side * Math.sign(ramp) - wider;
-        // Rampa zaczyna się tam, gdzie wyrasta z drogi, a jej początek i koniec są ścięte.
-        if (Math.abs(ramp) > 0.12 && outward > ROAD - 12 * Math.abs(ramp)) {
-          paintRamp(picture, scenery, rampColors, column, row, at.along, outward, slope);
-          continue;
-        }
-      }
-      if (at && away <= ROAD) {
-        paintRoad(picture, scenery, look, column, row, at.along, at.side, course, slope);
-      } else if (at && away <= ROAD + CURB) paintCurb(picture, scenery, column, row, at.along, (away - ROAD) / CURB, slope);
-      else {
-        const depth = away > FENCE + 6 ? poolAt(x, y) : -1;
-        if (depth > 0) paintPool(picture, scenery, column, row, depth);
-        else paintLand(picture, scenery, groundTile, column, row, x, y, away, slope + between(relief, width, height, x, y), depth);
-      }
-    }
-    if (column % 40 === 39) yield 0.24 + 0.61 * (column / picture.width);
-  }
 
   const clearance = clearanceIn(nearest, course);
   /** Czy to miejsce zasłania rampa albo garb, który stoi bliżej patrzącego. */
@@ -141,22 +129,66 @@ export function* paintGround(scene: Phaser.Scene, course: Course): Generator<num
   things.push(...lamps.map(({ thing }) => thing));
   // Od najdalszych do najbliższych, żeby bliższe zasłaniały dalsze.
   things.sort((a, b) => a.y - b.y);
-  for (let i = 0; i < things.length; i++) {
-    things[i]!.draw(picture);
-    if (i % 4000 === 3999) yield 0.85 + 0.15 * (i / things.length);
-  }
-  for (const progress of picture.smoothEdges()) yield 0.98 + 0.01 * progress;
-  if (scenery.shade) {
-    const light = shineLamps(lamps, width, viewHeight(height));
-    for (let row = 0; row < picture.height; row++) {
-      const from = Math.floor(row / DETAIL) * width;
-      picture.darken(row, scenery.shade, (x) => light[from + Math.floor(x / DETAIL)] ?? 0, GLOWING);
-      if (row % 200 === 199) yield 0.99;
+  const light = scenery.shade ? shineLamps(lamps, width, viewHeight(height)) : null;
+
+  function* paint(start: number, end: number): Generator<number, ImageData> {
+    const [from, to] = [Math.max(0, start - STRIP_MARGIN), Math.min(fullWidth, end + STRIP_MARGIN)];
+    const picture = new Strip(start - STRIP_MARGIN, end - start + 2 * STRIP_MARGIN, fullHeight);
+    // Każda kolumna obrazu idzie z głębi do przodu, a bliższe zbocza zasłaniają to, co za nimi.
+    const seen = new Float32Array(fullHeight);
+    for (let column = from; column < to; column++) {
+      const x = (column + 0.5) / DETAIL;
+      let lastY = flatY(0);
+      let lastRow = 0;
+      for (let y = lastY; lastRow < fullHeight && y < height + 60; y += 0.4) {
+        const row = screenY(y, landAt(x, y)) * DETAIL;
+        for (let r = Math.max(0, Math.ceil(lastRow - 0.5)); r < Math.min(fullHeight, row - 0.5); r++) {
+          seen[r] = lastY + ((y - lastY) * (r + 0.5 - lastRow)) / (row - lastRow);
+        }
+        [lastY, lastRow] = [y, row];
+      }
+      for (let row = 0; row < fullHeight; row++) {
+        const y = seen[row]!;
+        const z = landAt(x, y);
+        // Zbocza zwrócone w lewo i w głąb ekranu są jasne, a przeciwne ciemne.
+        // Na dno doliny dociera mniej światła.
+        const slope = Math.abs(z) > 0.05 ? Math.max(-0.34, Math.min(0.28, (landAt(x + 2, y) - z + landAt(x, y + 2) - z) * 0.3)) + Math.max(-0.24, Math.min(0, z * 0.013)) : 0;
+        const at = y >= 0 ? placeAt(x, y) : null;
+        // Odległości od drogi liczą się jak na wąskiej trasie.
+        const away = at ? Math.abs(at.side) - wider : Infinity;
+        if (at && away <= DECK_END + 3) {
+          const ramp = rampAt(course, at.along);
+          const outward = at.side * Math.sign(ramp) - wider;
+          // Rampa zaczyna się tam, gdzie wyrasta z drogi, a jej początek i koniec są ścięte.
+          if (Math.abs(ramp) > 0.12 && outward > ROAD - 12 * Math.abs(ramp)) {
+            paintRamp(picture, scenery, rampColors, column, row, at.along, outward, slope);
+            continue;
+          }
+        }
+        if (at && away <= ROAD) {
+          paintRoad(picture, scenery, look, column, row, at.along, at.side, course, slope);
+        } else if (at && away <= ROAD + CURB) paintCurb(picture, scenery, column, row, at.along, (away - ROAD) / CURB, slope);
+        else {
+          const depth = away > FENCE + 6 ? poolAt(x, y) : -1;
+          if (depth > 0) paintPool(picture, scenery, column, row, depth);
+          else paintLand(picture, scenery, groundTile, column, row, x, y, away, slope + between(relief, width, height, x, y), depth);
+        }
+      }
+      if ((column - from) % 40 === 39) yield (0.9 * (column - from)) / (to - from);
     }
+
+    for (const { left, right, draw } of things) if (right >= from && left < to) draw(picture);
+    yield 0.94;
+    for (const progress of picture.smoothEdges()) yield 0.94 + 0.04 * progress;
+    if (scenery.shade) {
+      for (let row = 0; row < fullHeight; row++) {
+        const line = Math.floor(row / DETAIL) * width;
+        picture.darken(row, scenery.shade, (x) => light![line + Math.floor((x + picture.left) / DETAIL)] ?? 0, GLOWING);
+      }
+    }
+    return picture.image;
   }
-  picture.addTo(scene, GROUND_IMAGE);
-  painted = groundKey(track);
-  yield 1;
+  return { width: fullWidth, height: fullHeight, paint };
 }
 
 interface Lamp {
@@ -189,7 +221,7 @@ function placeLamps(course: Course): Lamp[] {
     const [foot, pool] = [at(FENCE + wider + 3), at(ROAD + wider - 14)];
     const lamp = streetLamp(foot.x < pool.x ? 1 : -1);
     const [left, top] = [Math.round(foot.x * DETAIL) - lamp.baseX, Math.round(screenY(foot.y, foot.z) * DETAIL) - lamp.baseY];
-    lamps.push({ x: pool.x, row: screenY(pool.y, pool.z), thing: { y: foot.y, draw: (picture) => picture.paste(lamp.picture, left, top) } });
+    lamps.push({ x: pool.x, row: screenY(pool.y, pool.z), thing: { y: foot.y, left, right: left + lamp.picture.width, draw: (picture) => picture.paste(lamp.picture, left, top) } });
   }
   return lamps;
 }
@@ -656,6 +688,9 @@ type CanStand = (x: number, y: number, room: number) => boolean;
 interface Thing {
   /** Miejsce w głąb trasy, od którego zależy kolejność rysowania. */
   y: number;
+  /** Od której do której kolumny obrazka sięga. */
+  left: number;
+  right: number;
   draw: (picture: Picture) => void;
 }
 
@@ -673,6 +708,8 @@ function fenceStrips(course: Course, { fence }: Scenery, clearance: Clearance): 
     const isPost = at % 16 < 1.4;
     things.push({
       y,
+      left: px - 1,
+      right: px + 5,
       draw: (picture) => {
         for (let i = -1; i <= 1; i++) {
           picture.set(px + 4 + i, py + 1, BLACK, 0.22);
@@ -766,7 +803,8 @@ function fans(course: Course, clearance: Clearance): Thing[] {
         const fy = y + dx * away + dy * step;
         if (!onRamp && clearance(fx, fy) < 4) continue;
         const row = Math.round(screenY(fy, heightAt(course, { along, side: away })) * DETAIL);
-        things.push({ y: fy, draw: (picture) => drawFan(picture, Math.round(fx * DETAIL), row, index) });
+        const left = Math.round(fx * DETAIL);
+        things.push({ y: fy, left: left - 12, right: left + 24, draw: (picture) => drawFan(picture, left, row, index) });
       }
     }
   });
@@ -811,9 +849,10 @@ function scatter(scenery: Look, course: Course, poolAt: Clearance, clearance: Cl
     const deep = half * 0.8;
     if (taken.some((other) => Math.abs(other.x - x) < (other.half + half) * overlap && Math.abs(other.y - y) < (other.deep + deep) * overlap)) return false;
     taken.push({ x, y, half, deep });
-    const px = Math.round(x * DETAIL) - prop.baseX;
-    const py = Math.round(screenY(y, 0) * DETAIL) - prop.baseY;
-    things.push({ y, draw: (picture) => picture.paste(prop.picture, Math.round(px), Math.round(py)) });
+    // Środek wzgórza bywa w połowie piksela.
+    const px = Math.round(Math.round(x * DETAIL) - prop.baseX);
+    const py = Math.round(Math.round(screenY(y, 0) * DETAIL) - prop.baseY);
+    things.push({ y, left: px, right: px + prop.picture.width, draw: (picture) => picture.paste(prop.picture, px, py) });
     return true;
   };
 
@@ -864,7 +903,8 @@ function strewLitter({ litter }: Scenery, course: Course, poolAt: Clearance, can
     // Drobiazgi leżą kępami, a nie równo wszędzie.
     if (noise(x / 24, y / 20 + 60) < 0.45 || poolAt(x, y) > -0.12 || !canStand(x, y, 3)) continue;
     const kind = litter[Math.floor(random(i, 613) * litter.length)]!;
-    things.push({ y, draw: (picture) => drawLitter(picture, kind, Math.round(x * DETAIL), Math.round(screenY(y, 0) * DETAIL), i) });
+    const left = Math.round(x * DETAIL);
+    things.push({ y, left: left - 30, right: left + 45, draw: (picture) => drawLitter(picture, kind, left, Math.round(screenY(y, 0) * DETAIL), i) });
   }
   return things;
 }

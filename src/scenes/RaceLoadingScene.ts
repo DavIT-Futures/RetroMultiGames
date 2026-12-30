@@ -1,30 +1,47 @@
 import * as Phaser from 'phaser';
-import { bringsSnow } from '../race/tracks';
 import { t } from '../language';
-import { forgetOtherCars, paintCar, paintPortrait, paintShadow, portraitImage } from '../race/carArt';
-import { chosenCar, rivalsFor } from '../race/championship';
-import { MODELS } from '../race/garage';
-import { ghostOf } from '../race/ghost';
-import { paintGround } from '../race/ground';
-import { addPanel, paintBeam, paintFlame, paintPuffs, paintRain, paintSnow } from '../race/hud';
-import { buildCourse, TRACKS, type Track } from '../race/tracks';
-import { trackToRace, type Mode } from '../race/modes';
+import { CAR_DETAIL, carFrame, carImage, carPose, forgetOtherCars, paintPortrait, paintShadow, portraitImage } from '../race/carArt';
+import { chosenCar, DRIVERS, rivalsFor } from '../race/championship';
 import { addConditions } from '../race/conditions';
-import { addLabel, addTitle, fitText } from '../race/ui';
+import { MODELS, type CarModel } from '../race/garage';
+import { ghostOf } from '../race/ghost';
+import { isGroundReady } from '../race/ground';
+import { addPanel, paintBeam, paintFlame, paintPuffs, paintRain, paintSnow } from '../race/hud';
+import { trackToRace, type Mode } from '../race/modes';
+import { collectCars, collectGround, groundSoFar, lendHand, startCars, startGround } from '../race/studio';
+import { bringsSnow, buildCourse, heightAt, sampleAt, TRACKS, type Course, type Track } from '../race/tracks';
+import { addLabel, addPlate, addTitle, fitText, TEXT_COLORS } from '../race/ui';
+import { screenY, viewHeight } from '../race/view';
 import { fitScreen } from '../screen';
-import { COLORS } from '../theme';
 
-const BAR_WIDTH = 800;
-/** Tyle czasu w jednej klatce zajmuje malowanie, żeby pasek ruszał się płynnie. */
-const WORK_TIME = 24;
+const MAP = 'race-loading-map';
+/** Plan trasy: tło, kratka i kreska. Kolejne pasy planu zmieniają się w gotową trasę. */
+const PLAN = { paper: '#17204e', fine: 'rgba(120,170,255,0.10)', thick: 'rgba(120,170,255,0.20)', road: 'rgba(92,232,208,0.16)', edge: '#5ce8d0', step: 24 };
+const BAR = { height: 26, from: 0x1c9cb0, to: 0x9cfff0 };
+/** Tyle milisekund ekran widać co najmniej, żeby nie mignął, gdy trasa jest już gotowa. */
+const SHORTEST = 500;
+/** Ile sekund auto na planie jedzie całe okrążenie. */
+const LAP = 5;
 
-/** Maluje trasę i auta kawałek po kawałku, a potem włącza wyścig. */
+/** Pokazuje plan trasy, który na oczach gracza zmienia się w gotową trasę, i włącza wyścig, gdy wszystko jest namalowane. */
 export class RaceLoadingScene extends Phaser.Scene {
   private trackId!: Track['id'];
   private mode: Mode = 'single';
-  private work!: Generator<number>;
-  private bar!: Phaser.GameObjects.Graphics;
+  private track!: Track;
+  private course!: Course;
+  /** Auta, które będzie widać na trasie. Pierwsze jest gracza. */
+  private models: CarModel[] = [];
+  private map!: { texture: Phaser.Textures.CanvasTexture; scale: number; left: number; top: number };
+  private drawn = 0;
   private car!: Phaser.GameObjects.Image;
+  private bar!: Phaser.GameObjects.Graphics;
+  private barPlace = { x: 0, y: 0, width: 0 };
+  private percent!: Phaser.GameObjects.Text;
+  private shown = 0;
+  private started = 0;
+  /** Drobne obrazki do wyścigu i portrety, po jednym na klatkę. */
+  private chores: (() => void)[] = [];
+  private choreCount = 0;
 
   constructor() {
     super('raceLoading');
@@ -33,62 +50,179 @@ export class RaceLoadingScene extends Phaser.Scene {
   init(data: { trackId?: Track['id']; mode?: Mode }): void {
     this.trackId = data.trackId ?? TRACKS[0]!.id;
     this.mode = data.mode ?? 'single';
+    this.shown = 0;
+    this.drawn = 0;
+    this.started = performance.now();
   }
 
   create(): void {
-    fitScreen(this, true);
+    const isWide = fitScreen(this, true);
     const { width, height } = this.scale;
-    const track = trackToRace(this.trackId, this.mode);
-    addPanel(this);
-    const top = height * 0.24;
-    fitText(addTitle(this, width / 2, top, t(track.name), 130), 1000);
-    addLabel(this, width / 2, top + 116, t({ en: 'Preparing the track', pl: 'Szykuję trasę' }), 58);
-    addConditions(this, width / 2, top + 230, 900, track);
-    this.bar = this.add.graphics({ x: width / 2 - BAR_WIDTH / 2, y: height * 0.62 });
-    const model = chosenCar(this.mode);
-    paintPortrait(this, model);
-    this.car = this.add.image(0, height * 0.62 - 70, portraitImage(model));
-    this.work = this.prepare(track);
-    this.showProgress(0);
-  }
-
-  override update(): void {
-    const end = performance.now() + WORK_TIME;
-    while (performance.now() < end) {
-      const { done, value } = this.work.next();
-      if (done) {
-        this.scene.start('race', { trackId: this.trackId, mode: this.mode });
-        return;
-      }
-      this.showProgress(value);
-    }
-  }
-
-  private *prepare(track: Track): Generator<number> {
-    yield 0;
-    paintShadow(this);
-    paintPuffs(this);
-    paintBeam(this);
-    paintRain(this);
-    if (bringsSnow(track.front)) paintSnow(this);
-    paintFlame(this);
+    this.track = trackToRace(this.trackId, this.mode);
+    this.course = buildCourse(this.track);
     const player = chosenCar(this.mode);
-    const models = [player, ...rivalsFor(track, player, this.mode).models];
-    const ghost = ghostOf(track)?.model;
-    if (ghost && !models.includes(ghost)) models.push(ghost);
-    forgetOtherCars(this, models, MODELS);
-    for (const [i, model] of models.entries()) {
-      paintCar(this, model);
-      yield ((i + 1) / models.length) * 0.3;
-    }
-    for (const progress of paintGround(this, buildCourse(track))) yield 0.3 + progress * 0.7;
+    const racing = [player, ...rivalsFor(this.track, player, this.mode).models];
+    const ghost = ghostOf(this.track)?.model;
+    this.models = ghost && !racing.includes(ghost) ? [...racing, ghost] : racing;
+    forgetOtherCars(this, this.models, MODELS);
+    startGround(this, this.track);
+    startCars(this, this.models);
+
+    addPanel(this);
+    // W poziomie mapa jest z lewej, a reszta z prawej.
+    const spare = isWide ? 0 : height - 1920;
+    const x = isWide ? width - 60 - 440 : width / 2;
+    const column = isWide ? 880 : 960;
+    const top = isWide ? 60 : 70 + spare * 0.2;
+    fitText(addTitle(this, x, top + 60, t(this.track.name), 120), column);
+    addConditions(this, x, top + 210, column, this.track);
+    const box = isWide ? { x: (width - 60 - column) / 2 + 10, y: height / 2, width: width - column - 180, height: height - 120 } : { x, y: top + 710 + spare * 0.15, width: column, height: 820 };
+    this.addMap(box);
+    const barY = isWide ? top + 350 : top + 1190 + spare * 0.3;
+    this.addBar(x - column / 2, barY, column);
+    this.chores = [
+      () => paintShadow(this),
+      () => paintPuffs(this),
+      () => paintBeam(this),
+      () => paintRain(this),
+      () => bringsSnow(this.track.front) && paintSnow(this),
+      () => paintFlame(this),
+    ];
+    this.addDrivers(racing, x, barY + 90, column, isWide);
+    this.choreCount = this.chores.length;
+    this.revealMap();
   }
 
-  private showProgress(progress: number): void {
-    const { bar } = this;
-    const height = 14;
-    bar.clear().fillStyle(COLORS.floor).fillRect(-8, -8, BAR_WIDTH + 16, COLORS.stripes.length * height + 16);
-    COLORS.stripes.forEach((color, i) => bar.fillStyle(color).fillRect(0, i * height, BAR_WIDTH * progress, height));
-    this.car.x = bar.x + BAR_WIDTH * progress;
+  override update(_time: number, delta: number): void {
+    this.chores.shift()?.();
+    lendHand();
+    const cars = collectCars(this, this.models);
+    this.revealMap();
+    const soFar = groundSoFar(this.track);
+    const ground = isGroundReady(this, this.track) ? 1 : soFar ? soFar.painted.length / soFar.strips : 0;
+    const goal = ground * 0.8 + (0.15 * cars) / this.models.length + 0.05 * (1 - this.chores.length / this.choreCount);
+    // Pasek płynie do celu, zamiast skakać.
+    this.shown = Math.min(goal, this.shown + Math.max(0.0004 * delta, (goal - this.shown) * Math.min(1, delta / 110)));
+    this.drawBar();
+    this.moveCar();
+    if (goal < 1 || this.shown < 0.995 || performance.now() - this.started < SHORTEST) return;
+    if (collectGround(this, this.track)) this.scene.start('race', { trackId: this.trackId, mode: this.mode });
+    else startGround(this, this.track);
+  }
+
+  /** Granatowy plan z kratką i obrysem drogi. */
+  private addMap(box: { x: number; y: number; width: number; height: number }): void {
+    const { track, samples, length } = this.course;
+    const [wide, high] = [track.width, viewHeight(track.height)];
+    const FRAME = 14;
+    const scale = Math.min((box.width - 2 * FRAME) / wide, (box.height - 2 * FRAME) / high);
+    const [w, h] = [Math.round(wide * scale), Math.round(high * scale)];
+    addPlate(this, box.x, box.y, w + 2 * FRAME, h + 2 * FRAME, 'quiet');
+    if (this.textures.exists(MAP)) this.textures.remove(MAP);
+    const texture = this.textures.createCanvas(MAP, w, h)!;
+    const { context } = texture;
+    context.fillStyle = PLAN.paper;
+    context.fillRect(0, 0, w, h);
+    for (const [step, color] of [[PLAN.step, PLAN.fine], [PLAN.step * 5, PLAN.thick]] as const) {
+      context.fillStyle = color;
+      for (let x = step; x < w; x += step) context.fillRect(x, 0, 2, h);
+      for (let y = step; y < h; y += step) context.fillRect(0, y, w, 2);
+    }
+    const spacing = length / samples.length;
+    const spotAt = (i: number, side: number) => {
+      const { x, y, dx, dy } = samples[i % samples.length]!;
+      return [(x - dy * side) * scale, screenY(y + dx * side, heightAt(this.course, { along: (i % samples.length) * spacing, side })) * scale] as const;
+    };
+    const road = 30 + (track.wider ?? 0);
+    const trace = (side: number) => {
+      context.beginPath();
+      for (let i = 0; i <= samples.length; i++) context.lineTo(...spotAt(i, side));
+    };
+    context.lineJoin = context.lineCap = 'round';
+    context.strokeStyle = PLAN.road;
+    context.lineWidth = 2 * road * scale;
+    trace(0);
+    context.stroke();
+    context.strokeStyle = PLAN.edge;
+    context.lineWidth = 3;
+    for (const side of [-road, road]) {
+      trace(side);
+      context.stroke();
+    }
+    context.setLineDash([12, 14]);
+    context.lineWidth = 2;
+    trace(0);
+    context.stroke();
+    context.setLineDash([]);
+    texture.refresh();
+    this.add.image(box.x, box.y, MAP);
+    this.map = { texture, scale, left: box.x - w / 2, top: box.y - h / 2 };
+    this.car = this.add.image(0, 0, '').setVisible(false);
+  }
+
+  /** Przerysowuje na plan pasy trasy, które doszły od ostatniej klatki. */
+  private revealMap(): void {
+    const soFar = groundSoFar(this.track);
+    const { texture } = this.map;
+    if (isGroundReady(this, this.track) || !soFar || soFar.painted.length === this.drawn) return;
+    const part = texture.width / soFar.canvas.width;
+    texture.context.imageSmoothingQuality = 'high';
+    for (const { from, to } of soFar.painted.slice(this.drawn)) {
+      texture.context.drawImage(soFar.canvas, from, 0, to - from, soFar.canvas.height, from * part, 0, (to - from) * part, texture.height);
+    }
+    this.drawn = soFar.painted.length;
+    texture.refresh();
+  }
+
+  /** Auto gracza jeździ w kółko po planie. */
+  private moveCar(): void {
+    const player = this.models[0]!;
+    if (!this.textures.exists(carImage(player))) return;
+    const { length } = this.course;
+    const along = (((performance.now() - this.started) / 1000 / LAP) * length) % length;
+    const { x, y, dx, dy } = sampleAt(this.course, along);
+    const { scale, left, top } = this.map;
+    // Na zmniejszonej trasie prawdziwe auto byłoby kropką, więc jest większe.
+    if (!this.car.visible) this.car.setTexture(carImage(player)).setScale(Math.max(1.9 * scale, 0.95) / CAR_DETAIL * 1.6).setVisible(true);
+    this.car.setPosition(left + x * scale, top + screenY(y, heightAt(this.course, { along, side: 0 })) * scale).setFrame(carFrame(Math.atan2(dy, dx), carPose(0, 0)));
+  }
+
+  private addBar(x: number, y: number, width: number): void {
+    this.barPlace = { x, y, width: width - 130 };
+    this.add.graphics().fillStyle(0x0b0920, 0.9).fillRoundedRect(x, y - BAR.height / 2, this.barPlace.width, BAR.height, BAR.height / 2).lineStyle(3, 0x5c5890).strokeRoundedRect(x, y - BAR.height / 2, this.barPlace.width, BAR.height, BAR.height / 2);
+    this.bar = this.add.graphics();
+    this.percent = addLabel(this, x + width, y, '0%', 56, TEXT_COLORS.accent).setOrigin(1, 0.5);
+  }
+
+  private drawBar(): void {
+    const { x, y, width } = this.barPlace;
+    const inner = BAR.height - 10;
+    const filled = Math.max(inner, (width - 10) * this.shown);
+    this.bar.clear().fillStyle(BAR.from).fillRoundedRect(x + 5, y - inner / 2, filled, inner, inner / 2);
+    // Jaśniejsza góra i świecący koniec.
+    this.bar.fillStyle(BAR.to, 0.45).fillRoundedRect(x + 8, y - inner / 2 + 2, Math.max(4, filled - 6), inner * 0.38, 3);
+    this.bar.fillStyle(BAR.to).fillCircle(x + 5 + filled - inner / 2, y, inner / 2);
+    this.percent.setText(`${Math.round(this.shown * 100)}%`);
+  }
+
+  /** Kto stanie na starcie i czym pojedzie. */
+  private addDrivers(models: CarModel[], x: number, top: number, width: number, isWide: boolean): void {
+    const GAP = 16;
+    const columns = isWide ? 2 : 4;
+    const [cell, high] = [(width - (columns - 1) * GAP) / columns, isWide ? 270 : 250];
+    models.forEach((model, i) => {
+      const cx = x - width / 2 + cell / 2 + (i % columns) * (cell + GAP);
+      const cy = top + high / 2 + Math.floor(i / columns) * (high + GAP);
+      addPlate(this, cx, cy, cell, high, i ? 'quiet' : 'chosen');
+      fitText(addLabel(this, cx, cy - high / 2 + 38, i ? DRIVERS[i - 1]! : t({ en: 'You', pl: 'Ty' }), 48, i ? TEXT_COLORS.plain : TEXT_COLORS.accent), cell - 20);
+      fitText(addLabel(this, cx, cy + high / 2 - 34, t(model.name), 42, TEXT_COLORS.soft), cell - 20);
+      const image = this.add.image(cx, cy, '').setVisible(false);
+      const show = () => {
+        paintPortrait(this, model);
+        image.setTexture(portraitImage(model)).setVisible(true);
+      };
+      if (this.textures.exists(portraitImage(model))) show();
+      else this.chores.push(show);
+    });
   }
 }

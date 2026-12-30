@@ -8,6 +8,7 @@ import { CLASSES } from '../race/classes';
 import { addConditions, carAdvice } from '../race/conditions';
 import { addPanel, cardImage, cupImage } from '../race/hud';
 import { AI_LEVELS, DIFFICULTIES } from '../race/options';
+import { startGround } from '../race/studio';
 import { addButton, addLabel, addPlate, addTitle, fitText, TEXT_COLORS } from '../race/ui';
 import { fitScreen } from '../screen';
 import { onResize } from '../ui';
@@ -46,7 +47,10 @@ export class ChampionshipScene extends Phaser.Scene {
     const below = isWide ? from : from + 4 * (ROW.height + ROW.gap);
     const middle = (below + height - 180) / 2;
     if (over) this.addVerdict(season, nextX, middle);
-    else this.addNextTrack(season, nextX, middle);
+    else {
+      this.addNextTrack(season, nextX, middle);
+      startGround(this, raceTrack(season));
+    }
 
     // Po pucharze gracz idzie dalej, a bez niego próbuje jeszcze raz.
     const next = cupFor(championship) && placeOf(season) <= METALS.length ? nextChampionship() : undefined;

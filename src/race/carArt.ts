@@ -1,4 +1,5 @@
 import type * as Phaser from 'phaser';
+import { LINEAR } from '../pixels';
 import { clamp, lightOn, Picture, ramp, shade, smoothstep, toRgb, type Ramp } from './paint';
 import type { Body, CarModel } from './garage';
 import { VIEW } from './view';
@@ -686,9 +687,7 @@ function draw(picture: Picture, surface: Surface, colors: Record<Part, Ramp>, { 
 }
 
 /** Arkusz auta na trasę: po kolei wszystkie kierunki w każdym ustawieniu. */
-export function paintCar(scene: Phaser.Scene, model: CarModel): void {
-  const name = carImage(model);
-  if (scene.textures.exists(name)) return;
+export function drawCar(model: CarModel): ImageData {
   const surface = surfaceOf(model.body, 0.72 / CAR_DETAIL);
   const colors = colorsOf(model);
   const sheet = new Picture(COLUMNS * FRAME, ((POSES.length * DIRECTIONS) / COLUMNS) * FRAME);
@@ -700,10 +699,15 @@ export function paintCar(scene: Phaser.Scene, model: CarModel): void {
       frame.finish(INK, { x: 0, y: 0, alpha: 0 });
       frame.smooth();
       const { x, y } = frameCorner(row * DIRECTIONS + direction);
-      sheet.paste(frame, x, y);
+      sheet.copy(frame, x, y);
     }
   });
-  addFrames(scene, sheet, name, POSES.length);
+  return sheet.image;
+}
+
+/** Wstawia gotowy arkusz auta. */
+export function addCar(scene: Phaser.Scene, model: CarModel, image: ImageData): void {
+  addFrames(scene, image, carImage(model), POSES.length);
 }
 
 /** Miękki cień w kształcie nadwozia, wspólny dla wszystkich aut. */
@@ -724,14 +728,17 @@ export function paintShadow(scene: Phaser.Scene): void {
       }
     }
   }
-  addFrames(scene, sheet, SHADOW_IMAGE, 1);
+  addFrames(scene, sheet.image, SHADOW_IMAGE, 1);
 }
 
 const frameCorner = (index: number) => ({ x: (index % COLUMNS) * FRAME, y: Math.floor(index / COLUMNS) * FRAME });
 
-function addFrames(scene: Phaser.Scene, sheet: Picture, name: string, rows: number): void {
-  sheet.addTo(scene, name);
-  const texture = scene.textures.get(name);
+function addFrames(scene: Phaser.Scene, sheet: ImageData, name: string, rows: number): void {
+  if (scene.textures.exists(name)) scene.textures.remove(name);
+  const texture = scene.textures.createCanvas(name, sheet.width, sheet.height)!;
+  texture.context.putImageData(sheet, 0, 0);
+  texture.refresh();
+  texture.setFilter(LINEAR);
   for (let i = 0; i < rows * DIRECTIONS; i++) {
     const { x, y } = frameCorner(i);
     texture.add(i, 0, x, y, FRAME, FRAME);

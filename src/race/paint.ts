@@ -1,5 +1,5 @@
-import * as Phaser from 'phaser';
-import { drawBalls as drawPixelBalls, Picture as PixelPicture, toRgb, type Ball, type Ramp, type Rgb } from '../pixels';
+import type * as Phaser from 'phaser';
+import { drawBalls as drawPixelBalls, LINEAR, Picture as PixelPicture, toRgb, type Ball, type Ramp, type Rgb } from '../pixels';
 
 /**
  * Malowanie Skid Kings. Różni się od reszty gier tym, że nie ma rastra ani ostrych pikseli: barwy przechodzą płynnie,
@@ -53,6 +53,9 @@ export class Picture extends PixelPicture {
     // Dwa rzędy sprzed zmian, bo wygładzony piksel nie może wpływać na następne.
     let above = new Uint8ClampedArray(row);
     let here = data.slice(0, row);
+    // Całe piksele jako jedna liczba: takie same w pionie to prawie zawsze środek plamy albo puste tło, więc nie trzeba liczyć różnic.
+    let [above32, here32] = [new Uint32Array(above.buffer), new Uint32Array(here.buffer)];
+    const data32 = new Uint32Array(data.buffer, data.byteOffset, width * height);
     const differ = (a: Uint8ClampedArray, i: number, b: Uint8ClampedArray, j: number): number => {
       const [alphaA, alphaB] = [a[i + 3]!, b[j + 3]!];
       if (!alphaA && !alphaB) return 0;
@@ -62,6 +65,7 @@ export class Picture extends PixelPicture {
       const from = y * row;
       const isLast = y === height - 1;
       for (let i = y && !isLast ? 4 : row; i < row - 4; i += 4) {
+        if (here32[i >> 2] === above32[i >> 2] && here32[i >> 2] === data32[(from + row + i) >> 2]) continue;
         const down = from + row + i;
         // Większość pikseli leży w środku plamy i nic się w nich nie zmienia.
         const [up, low] = [differ(here, i, above, i), differ(here, i, data, down)];
@@ -92,6 +96,7 @@ export class Picture extends PixelPicture {
         data[from + i + 3] = total / 4;
       }
       [above, here] = [here, above];
+      [above32, here32] = [here32, above32];
       if (!isLast) here.set(data.subarray(from + row, from + 2 * row));
       if (y % rowsAtOnce === rowsAtOnce - 1) yield y / height;
     }
@@ -110,7 +115,7 @@ export class Picture extends PixelPicture {
 
   override addTo(scene: Phaser.Scene, name: string): void {
     super.addTo(scene, name);
-    scene.textures.get(name).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    scene.textures.get(name).setFilter(LINEAR);
   }
 }
 

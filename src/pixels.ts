@@ -1,9 +1,13 @@
-import * as Phaser from 'phaser';
+import type * as Phaser from 'phaser';
 
 /**
  * Malowanie grafiki w stylu Amigi 1200: małe piksele, płynne przejścia barw z rastrem i światło z lewej od góry.
  * Obrazki powstają przy starcie gry, więc nie ma żadnych plików do pobrania.
  */
+
+/** Filtry obrazków z Phasera. Same liczby, bo malowanie działa też w tle, gdzie Phasera nie ma. */
+export const LINEAR = 0;
+export const NEAREST = 1;
 
 /** Bok jednego piksela rysunku na ekranie. */
 export const PIXEL = 2;
@@ -83,7 +87,7 @@ export function lightOn(x: number, y: number, z: number): number {
 
 /** Obrazek malowany piksel po pikselu. */
 export class Picture {
-  protected readonly image: ImageData;
+  readonly image: ImageData;
 
   constructor(
     readonly width: number,
@@ -175,7 +179,7 @@ export class Picture {
     canvas.context.putImageData(this.image, 0, 0);
     canvas.refresh();
     // Bez wygładzania piksele zostają ostre po powiększeniu.
-    canvas.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    canvas.setFilter(NEAREST);
   }
 
   /** Podmienia zawartość obrazka tego samego rozmiaru, na przykład w animacji. */
@@ -190,6 +194,12 @@ export class Picture {
     this.addTo(scene, name);
     const texture = scene.textures.get(name);
     for (let i = 0; i * frameWidth < this.width; i++) texture.add(i, 0, i * frameWidth, 0, frameWidth, this.height);
+  }
+
+  /** Przenosi cały obrazek bez mieszania barw. Musi się tu zmieścić. */
+  copy(other: Picture, left: number, top: number): void {
+    const { width, height } = other;
+    for (let y = 0; y < height; y++) this.image.data.set(other.image.data.subarray(y * width * 4, (y + 1) * width * 4), ((top + y) * this.width + left) * 4);
   }
 
   paste(other: Picture, left: number, top: number): void {
