@@ -1,5 +1,5 @@
-/** Rekordy gier na punkty, każda gra pod własnym kluczem. */
-type ScoredGame = 'snake' | 'mole' | 'blocks' | 'planes';
+/** Rekordy gier na punkty, każda gra pod własnym kluczem. `blocksLevel` to najwyższy poziom, do którego gracz doszedł w Klockach. */
+type ScoredGame = 'snake' | 'mole' | 'blocks' | 'blocksLevel' | 'planes';
 
 const key = (game: ScoredGame) => `retromultigames.${game}`;
 

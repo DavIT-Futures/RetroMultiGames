@@ -3,19 +3,20 @@ import { keepOne, type Box } from '../boards';
 import { PIXEL, type Picture as PixelPicture } from '../pixels';
 import { clamp, noise, Picture, ramp, shade, smoothstep, toRgb, type Ramp } from '../race/paint';
 import { COLORS } from '../theme';
-import type { Kind } from './rules';
+import type { Block, Kind } from './rules';
 
 export const BLOCKS_IMAGE = 'blocks';
 const BACKDROP_IMAGE = 'blocks-backdrop';
-const KINDS = Object.keys(COLORS.blocks) as Kind[];
+const KINDS: Block[] = [...(Object.keys(COLORS.blocks) as Kind[]), 'stone'];
+const STONE = ramp(0x07070e, 0x2a2a36, 0x62626e, 0x9c9ca8, 0xe8e8f0);
 /** Tyle klatek ma znikający klocek. */
 export const VANISH_FRAMES = 6;
 /** Klatki jednego koloru: klocek, obrys i znikanie. */
 const FRAMES_OF_KIND = 2 + VANISH_FRAMES;
 
-export const blockFrame = (kind: Kind) => KINDS.indexOf(kind) * FRAMES_OF_KIND;
-export const outlineFrame = (kind: Kind) => blockFrame(kind) + 1;
-export const vanishFrame = (kind: Kind, step: number) => blockFrame(kind) + 2 + step;
+export const blockFrame = (kind: Block) => KINDS.indexOf(kind) * FRAMES_OF_KIND;
+export const outlineFrame = (kind: Block) => blockFrame(kind) + 1;
+export const vanishFrame = (kind: Block, step: number) => blockFrame(kind) + 2 + step;
 
 /** Rysuje klocki wszystkich kolorów. Bok klocka jest podany w pikselach ekranu. */
 export function drawBlocks(scene: Phaser.Scene, side: number): void {
@@ -28,14 +29,15 @@ export function drawBlocks(scene: Phaser.Scene, side: number): void {
   };
   for (const kind of KINDS) {
     const colors = blockColors(kind);
-    add(blockFrame(kind), (picture) => paintBlock(picture, 0, side, colors, side * 0.15));
+    add(blockFrame(kind), (picture) => (kind === 'stone' ? paintStone(picture, side) : paintBlock(picture, 0, side, colors, side * 0.15)));
     add(outlineFrame(kind), (picture) => paintOutline(picture, side, colors));
     for (let step = 0; step < VANISH_FRAMES; step++) add(vanishFrame(kind, step), (picture) => paintVanishing(picture, side, colors, step));
   }
   sheet.addFramesTo(scene, BLOCKS_IMAGE, side);
 }
 
-export function blockColors(kind: Kind): Ramp {
+export function blockColors(kind: Block): Ramp {
+  if (kind === 'stone') return STONE;
   const base = COLORS.blocks[kind];
   return ramp(mix(base, 0x0a0420, 0.82), mix(base, 0x1a0838, 0.45), base, mix(base, 0xffffff, 0.45), 0xffffff);
 }
@@ -67,6 +69,25 @@ export function paintBlock(sheet: PixelPicture, left: number, size: number, colo
         light += clamp(1 - Math.hypot(u - 0.2, v - 0.2) / 0.16) * 0.16;
       }
       sheet.set(left + x, y, shade(colors, light), cover);
+    }
+  }
+}
+
+/** Chropowaty głaz z pęknięciem, żeby nie mylił się z klockami. */
+function paintStone(picture: Picture, size: number): void {
+  const height = (x: number, y: number) => noise(x / 11, y / 11) * 0.6 + noise(x / 4 + 40, y / 4) * 0.3 + noise(x / 1.7, y / 1.7 + 80) * 0.1;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const cover = roundedCover(x, y, size, 1, size * 0.2);
+      if (!cover) continue;
+      const edge = Math.min(x, y, size - 1 - x, size - 1 - y);
+      const slope = height(x - 1, y - 1) - height(x + 1, y + 1);
+      let light = 0.52 - ((x + y) / size - 1) * 0.2 - slope * 1.1 + (height(x, y) - 0.5) * 0.3;
+      light -= smoothstep(0, 1, 1 - edge / (size * 0.13)) * (x + y > size ? 0.32 : -0.08);
+      // Pęknięcie od góry w dół, z jasnym brzegiem.
+      const crack = x - size * 0.56 - (noise(y / 7, 5) - 0.5) * size * 0.42;
+      if (y < size * 0.72) light += Math.abs(crack) < 1.3 ? -0.4 : crack > 0 && crack < 3 ? 0.14 : 0;
+      picture.set(x, y, shade(STONE, light), cover);
     }
   }
 }

@@ -14,9 +14,9 @@ import {
   COLUMNS,
   drop,
   fallTime,
+  isPictureDone,
   isResting,
   landing,
-  levelOf,
   lower,
   newGame,
   rotate,
@@ -26,6 +26,7 @@ import {
   shift,
   type Game,
 } from '../blocks/rules';
+import { pictureOf } from '../blocks/pictures';
 import { addBoard } from '../boards';
 import { addJoystick } from '../joystick';
 import { COMMON, GAME_NAMES, t } from '../language';
@@ -42,6 +43,12 @@ const REST_TIME = 500;
 /** Po tylu ruchach leżący klocek nie zyskuje już czasu, więc nie da się nim kręcić bez końca. */
 const MAX_DELAYS = 15;
 const CLEAR_TIME = 420;
+/** Tak długo spada kamień. */
+const STONE_TIME = 260;
+/** Przez tyle od odkrycia obrazka spacja nic nie robi, żeby seria zrzutów go nie pominęła. */
+const PICTURE_TIME = 1000;
+/** W trakcie gry obrazek jest przygaszony, żeby było dobrze widać klocki. */
+const PICTURE_SHADE = 0.42;
 /** Okienka obok planszy: górna krawędź i wysokość. */
 const PANEL_WIDTH = 280;
 const WINDOWS = {
@@ -49,6 +56,7 @@ const WINDOWS = {
   score: { y: 286, height: 150 },
   record: { y: 472, height: 150 },
   level: { y: 658, height: 150 },
+  picture: { y: 844, height: 150 },
 };
 /** Dotknięcie krótsze i spokojniejsze od tych wartości to obrót. */
 const TAP_TIME = 300;
@@ -57,7 +65,7 @@ const TAP_MOVE = 30;
 const FLICK_TIME = 260;
 const FLICK_MOVE = 130;
 
-type Phase = 'ready' | 'playing' | 'paused' | 'over';
+type Phase = 'ready' | 'playing' | 'paused' | 'picture' | 'over';
 
 interface Round {
   game: Game;
@@ -78,7 +86,7 @@ interface Gesture {
   pieceNumber: number;
 }
 
-/** Spadające klocki: pełne rzędy znikają, a gra przyspiesza co dziesięć rzędów. */
+/** Spadające klocki: każdy skasowany rząd odkrywa rząd obrazka, a cały obrazek kończy poziom. */
 export class BlocksScene extends Phaser.Scene {
   private round!: Round;
   /** Panel obok planszy w poziomym oknie. W pionie null. */
@@ -87,12 +95,17 @@ export class BlocksScene extends Phaser.Scene {
   private restingFor = 0;
   private delays = 0;
   private clearingFor = 0;
+  /** Ile już spada kamień. Po STONE_TIME leży. */
+  private stoneFor = STONE_TIME;
+  private shownAt = 0;
   private gesture: Gesture | null = null;
   private blocks!: Phaser.GameObjects.Blitter;
   private nextBlock!: Phaser.GameObjects.Blitter;
   private scoreText!: Phaser.GameObjects.Text;
   private recordText!: Phaser.GameObjects.Text;
-  private levelText!: Phaser.GameObjects.Text;
+  private pictureText!: Phaser.GameObjects.Text;
+  private picture!: Phaser.GameObjects.Image;
+  private pictureShade!: Phaser.GameObjects.Rectangle;
 
   constructor() {
     super('blocks');
@@ -103,10 +116,20 @@ export class BlocksScene extends Phaser.Scene {
     this.round = data.game ? (data as Round) : newRound();
     this.gesture = null;
     this.clearingFor = 0;
+    this.stoneFor = STONE_TIME;
     this.resetFall();
   }
 
+  preload(): void {
+    const { key, url } = pictureOf(this.round.game.level);
+    if (this.textures.exists(key)) return;
+    // Wystarczy jeden obrazek naraz, więc poprzedni nie zajmuje pamięci.
+    for (const old of this.textures.getTextureKeys()) if (old.startsWith('blocks-picture-')) this.textures.remove(old);
+    this.load.image(key, url);
+  }
+
   create(): void {
+    this.shownAt = this.time.now;
     // Okienka z następnym klockiem i wynikami są zawsze tuż przy planszy.
     this.side = besideBoard(this, { width: COLUMNS * CELL + 184 + PANEL_WIDTH / 2, height: ROWS * CELL });
     drawBlocks(this, CELL);
@@ -128,6 +151,10 @@ export class BlocksScene extends Phaser.Scene {
     const { game, phase } = this.round;
     if (phase !== 'playing') return;
 
+    if (this.stoneFor < STONE_TIME) {
+      this.stoneFor += delta;
+      this.drawGame();
+    }
     if (game.fullRows.length) {
       this.clearingFor += delta;
       if (this.clearingFor < CLEAR_TIME) {
@@ -146,7 +173,7 @@ export class BlocksScene extends Phaser.Scene {
       return;
     }
     this.sinceFall += delta;
-    const time = fallTime(levelOf(game));
+    const time = fallTime(game.level);
     if (this.sinceFall < time) return;
     this.sinceFall = Math.min(this.sinceFall - time, time);
     this.change(lower(game));
@@ -164,6 +191,7 @@ export class BlocksScene extends Phaser.Scene {
     if (game === previous) return;
     this.round.game = game;
     if (game.pieceNumber !== previous.pieceNumber || !game.piece) this.resetFall();
+    if (game.stone && game.stone !== previous.stone) this.stoneFor = 0;
     if (game.score > this.round.record) {
       this.round.record = game.score;
       this.round.newRecord = true;
@@ -174,10 +202,40 @@ export class BlocksScene extends Phaser.Scene {
       this.show('over');
       return;
     }
+    if (isPictureDone(game)) {
+      saveRecord('blocksLevel', Math.max(loadRecord('blocksLevel'), game.level + 1));
+      this.show('picture');
+      return;
+    }
     fitWindow(this.scoreText.setText(`${game.score}`));
     fitWindow(this.recordText.setText(`${this.round.record}`));
-    this.levelText.setText(`${levelOf(game)}`);
+    if (previous.fullRows.length && previous.fullRows !== game.fullRows) this.uncover(previous);
     this.drawGame();
+  }
+
+  /** Pokazuje nowe rzędy obrazka z błyskiem albo mówi, dlaczego żaden się nie pojawił. */
+  private uncover(previous: Game): void {
+    const { uncovered } = this.round.game;
+    const { left, top } = this.boardPlace();
+    const width = COLUMNS * CELL;
+    const added = uncovered - previous.uncovered;
+    this.showPicture();
+    if (added) {
+      const flash = this.add.rectangle(left, top + previous.uncovered * CELL, width, added * CELL, 0xffffff, 0.9).setOrigin(0);
+      this.tweens.add({ targets: flash, alpha: 0, duration: 600, onComplete: () => flash.destroy() });
+      return;
+    }
+    const words = t({ en: 'Clear two rows at once!', pl: 'Skasuj dwa rzędy naraz!' });
+    const hint = addCaption(this, left + width / 2, top + 5 * CELL, words, 60, TEXT_COLORS.accent);
+    this.tweens.add({ targets: hint, y: hint.y - CELL, alpha: 0, delay: 700, duration: 700, onComplete: () => hint.destroy() });
+  }
+
+  /** Odsłania tyle rzędów obrazka, ile gracz już zdobył. */
+  private showPicture(): void {
+    const { uncovered } = this.round.game;
+    this.picture.setCrop(0, 0, COLUMNS * CELL, uncovered * CELL).setVisible(uncovered > 0);
+    this.pictureShade.setSize(COLUMNS * CELL, uncovered * CELL).setVisible(uncovered > 0);
+    this.pictureText.setText(`${uncovered}/${ROWS}`);
   }
 
   /** Ruch gracza: klocek, który już leży, dostaje jeszcze chwilę. */
@@ -293,7 +351,8 @@ export class BlocksScene extends Phaser.Scene {
   private pressKey({ key, repeat }: KeyboardEvent): void {
     const { game, phase } = this.round;
     if (phase !== 'playing') {
-      if (key === ' ' && !repeat) this.pressMainButton();
+      const isTooSoon = phase === 'picture' && this.time.now - this.shownAt < PICTURE_TIME;
+      if (key === ' ' && !repeat && !isTooSoon) this.pressMainButton();
       return;
     }
     if (key === 'ArrowLeft') this.steer(shift(game, -1));
@@ -306,7 +365,9 @@ export class BlocksScene extends Phaser.Scene {
 
   private pressMainButton(): void {
     const { phase } = this.round;
-    if (phase === 'over') this.scene.restart(newRound());
+    const { level, score } = this.round.game;
+    if (phase === 'over') this.scene.restart(newRound(level));
+    else if (phase === 'picture') this.scene.restart(newRound(level + 1, score));
     else this.show(phase === 'playing' ? 'paused' : 'playing');
   }
 
@@ -333,6 +394,9 @@ export class BlocksScene extends Phaser.Scene {
     addWall(this, board);
     addBoard(this, { ...board, columns: COLUMNS, rows: ROWS });
     for (const { y, height } of Object.values(WINDOWS)) addBoard(this, { x, y: top + y, width: PANEL_WIDTH, height, border: 7 });
+    this.picture = this.add.image(left, top, pictureOf(this.round.game.level).key).setOrigin(0);
+    this.pictureShade = this.add.rectangle(left, top, board.width, 1, 0x050414, PICTURE_SHADE).setOrigin(0);
+    if (this.round.phase === 'picture') this.tweens.add({ targets: this.pictureShade, alpha: 0, duration: 900 });
     this.blocks = this.add.blitter(left, top, BLOCKS_IMAGE);
   }
 
@@ -352,20 +416,26 @@ export class BlocksScene extends Phaser.Scene {
     this.nextBlock = this.add.blitter(x, top + 154, BLOCKS_IMAGE);
     this.scoreText = addNumber(WINDOWS.score, t(COMMON.score), game.score);
     this.recordText = addNumber(WINDOWS.record, t(COMMON.record), record, TEXT_COLORS.accent);
-    this.levelText = addNumber(WINDOWS.level, t(COMMON.level), levelOf(game));
-    addJoystick(this, x, top + ROWS * CELL + FRAME, 256).setOrigin(0.5, 1);
+    addNumber(WINDOWS.level, t(COMMON.level), game.level);
+    this.pictureText = addNumber(WINDOWS.picture, t({ en: 'Picture', pl: 'Obrazek' }), game.uncovered);
+    this.showPicture();
+    addJoystick(this, x, top + ROWS * CELL + FRAME, 218).setOrigin(0.5, 1);
   }
 
   private drawGame(): void {
-    const { game } = this.round;
+    const { game, phase } = this.round;
     this.blocks.clear();
+    this.nextBlock.clear();
+    // Gotowego obrazka nic nie zasłania.
+    if (phase === 'picture') return;
     const addBlock = (layer: Phaser.GameObjects.Blitter, x: number, y: number, frame: number) =>
       layer.create(x * CELL, y * CELL, frame);
     game.board.forEach((row, y) =>
       row.forEach((kind, x) => {
         if (!kind) return;
         if (!game.fullRows.includes(y)) {
-          addBlock(this.blocks, x, y, blockFrame(kind));
+          const isFalling = this.stoneFor < STONE_TIME && game.stone?.x === x && game.stone.y === y;
+          addBlock(this.blocks, x, isFalling ? y * (this.stoneFor / STONE_TIME) ** 2 : y, blockFrame(kind));
           return;
         }
         // Pełne rzędy rozsypują się od środka do brzegów.
@@ -382,7 +452,6 @@ export class BlocksScene extends Phaser.Scene {
       for (const { x, y } of cellsOf(game.piece)) if (y >= 0) addBlock(this.blocks, x, y, blockFrame(kind));
     }
 
-    this.nextBlock.clear();
     const shape = shapeOf(game.next);
     const middle = (values: number[]) => (Math.min(...values) + Math.max(...values) + 1) / 2;
     const middleX = middle(shape.map(({ x }) => x));
@@ -394,19 +463,22 @@ export class BlocksScene extends Phaser.Scene {
   private addSpeech(): void {
     const { side } = this;
     const y = side ? side.y : (this.boardPlace().top + ROWS * CELL + FRAME + this.footerY() - 62) / 2;
-    addCaption(this, side?.x ?? this.scale.width / 2, y, this.speech(), 54, this.round.phase === 'over' ? TEXT_COLORS.accent : TEXT_COLORS.plain);
+    addCaption(this, side?.x ?? this.scale.width / 2, y, this.speech(), 54, this.round.phase === 'over' || this.round.phase === 'picture' ? TEXT_COLORS.accent : TEXT_COLORS.plain);
   }
 
   private speech(): string {
-    switch (this.round.phase) {
+    const { phase, game, newRecord } = this.round;
+    switch (phase) {
       case 'ready':
-        return t({ en: 'Fill whole rows to clear them.\nTap the board to start', pl: 'Ułóż pełne rzędy, a znikną.\nDotknij planszy, żeby zacząć' });
+        return `${levelRule(game.level)}\n${t({ en: 'Tap the board to start', pl: 'Dotknij planszy, żeby zacząć' })}`;
       case 'playing':
         return t({ en: 'Tap: rotate. Drag: move.\nFlick down: drop', pl: 'Dotknij: obrót. Przesuń: ruch.\nMachnij w dół: zrzut' });
       case 'paused':
         return t({ en: 'Paused.\nTap the board to keep playing', pl: 'Pauza.\nDotknij planszy, by grać dalej' });
+      case 'picture':
+        return `${t({ en: 'Picture complete!', pl: 'Cały obrazek odkryty!' })}\n${t(pictureOf(game.level).name)}`;
       case 'over':
-        return t(this.round.newRecord ? COMMON.gameOverRecord : COMMON.gameOver).replace('\n', ' ');
+        return t(newRecord ? COMMON.gameOverRecord : COMMON.gameOver).replace('\n', ' ');
     }
   }
 
@@ -417,18 +489,34 @@ export class BlocksScene extends Phaser.Scene {
   private addFooter(): void {
     const { phase } = this.round;
     const menu = { label: t(COMMON.menu), onPress: () => this.scene.start('title') };
-    const main = {
-      label: t(phase === 'playing' ? COMMON.pause : phase === 'over' ? COMMON.playAgain : COMMON.resume),
-      highlighted: phase !== 'playing',
-      onPress: () => this.pressMainButton(),
+    const labels = {
+      ready: { en: 'From level 1', pl: 'Od poziomu 1' },
+      playing: COMMON.pause,
+      paused: COMMON.resume,
+      picture: { en: 'Next level', pl: 'Następny poziom' },
+      over: COMMON.playAgain,
     };
-    addFooter(this, this.side, this.footerY(), menu, phase !== 'ready' ? main : undefined);
+    const main = {
+      label: t(labels[phase]),
+      highlighted: phase !== 'playing' && phase !== 'ready',
+      onPress: () => (phase === 'ready' ? this.scene.restart(newRound(1)) : this.pressMainButton()),
+    };
+    addFooter(this, this.side, this.footerY(), menu, phase === 'ready' && this.round.game.level === 1 ? undefined : main);
   }
+}
+
+/** Co jest nowego albo najważniejszego na tym poziomie. */
+function levelRule(level: number): string {
+  if (level === 1) return t({ en: 'Each full row uncovers the picture.', pl: 'Każdy pełny rząd odkrywa obrazek.' });
+  if (level === 2) return t({ en: 'Watch out for falling stones!', pl: 'Uwaga, spadają kamienie!' });
+  if (level === 3) return t({ en: 'Clear the rubble. Stones still fall!', pl: 'Gruz na dole i kamienie z góry!' });
+  return t({ en: 'Only 2 rows at once count!', pl: 'Liczą się tylko dwa rzędy naraz!' });
 }
 
 /** Wielkie wyniki muszą zmieścić się w okienku. */
 const fitWindow = (text: Phaser.GameObjects.Text) => fitText(text.setScale(1), PANEL_WIDTH - 24);
 
-function newRound(): Round {
-  return { game: newGame(), phase: 'ready', record: loadRecord('blocks'), newRecord: false };
+/** Z menu gra zaczyna się od najwyższego poziomu, do którego gracz doszedł. */
+function newRound(level = Math.max(1, loadRecord('blocksLevel')), score = 0): Round {
+  return { game: newGame(level, score), phase: 'ready', record: loadRecord('blocks'), newRecord: false };
 }

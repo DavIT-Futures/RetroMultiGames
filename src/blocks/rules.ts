@@ -1,6 +1,8 @@
 import type { Cell } from '../grid';
 
 export type Kind = 'I' | 'O' | 'T' | 'S' | 'Z' | 'J' | 'L';
+/** To, co leży na planszy: pole ułożonego klocka albo kamień. */
+export type Block = Kind | 'stone';
 
 export interface Piece {
   kind: Kind;
@@ -12,18 +14,22 @@ export interface Piece {
 
 export interface Game {
   /** Rzędy od góry. Null to puste pole. */
-  board: (Kind | null)[][];
-  /** Null, gdy pełne rzędy czekają na usunięcie albo gra jest skończona. */
+  board: (Block | null)[][];
+  /** Null, gdy pełne rzędy czekają na usunięcie, obrazek jest odkryty albo gra jest skończona. */
   piece: Piece | null;
   next: Kind;
   /** Klocki, które zostały do rozdania z bieżącej siódemki. */
   bag: Kind[];
   /** Pełne rzędy do usunięcia. */
   fullRows: number[];
-  lines: number;
   score: number;
-  /** Który to klocek od początku gry. */
+  level: number;
+  /** Ile rzędów obrazka widać, licząc od góry. */
+  uncovered: number;
+  /** Który to klocek od początku poziomu. */
   pieceNumber: number;
+  /** Ostatni kamień, który spadł na planszę, i numer klocka, przed którym to się stało. */
+  stone: (Cell & { before: number }) | null;
   over: boolean;
 }
 
@@ -41,6 +47,17 @@ const SHAPES: Record<Kind, string[]> = {
 };
 
 const LINE_POINTS = [0, 100, 300, 500, 800];
+/** Premia za cały obrazek, mnożona przez numer poziomu. */
+const PICTURE_POINTS = 1000;
+/** Kamień nie spada na kolumnę, która sięga wyżej, żeby nie kończył gry. */
+const STONE_TOP = 5;
+
+/** Od czwartego poziomu obrazek odkrywają tylko co najmniej dwa rzędy skasowane naraz. */
+export const rowsNeeded = (level: number): number => (level < 4 ? 1 : 2);
+/** Co tyle klocków na planszę spada kamień. Na pierwszym poziomie nigdy. */
+export const stoneEvery = (level: number): number => (level < 2 ? Infinity : Math.max(6, 13 - level));
+/** Tyle rzędów gruzu leży na planszy na początku poziomu. */
+const rubbleRows = (level: number): number => (level < 3 ? 0 : Math.min(6, level - 1));
 
 /** Gdy obrócony klocek się nie mieści, próbuje kolejno tych przesunięć. */
 const KICKS: Cell[] = [
@@ -53,17 +70,19 @@ const KICKS: Cell[] = [
   { x: 0, y: -2 },
 ];
 
-export function newGame(): Game {
+export function newGame(level = 1, score = 0): Game {
   const [first, next, ...bag] = newBag();
   const game: Game = {
-    board: Array.from({ length: ROWS }, emptyRow),
+    board: startingBoard(level),
     piece: null,
     next: first!,
     bag: [next!, ...bag],
     fullRows: [],
-    lines: 0,
-    score: 0,
+    score,
+    level,
+    uncovered: 0,
     pieceNumber: 0,
+    stone: null,
     over: false,
   };
   return dealPiece(game);
@@ -130,33 +149,68 @@ export function settle(game: Game): Game {
   // Klocek, który nie zmieścił się cały na planszy, kończy grę.
   if (cells.some(({ y }) => y < 0)) return { ...game, board, piece: null, over: true };
 
-  const fullRows = board.flatMap((row, y) => (row.every(Boolean) ? [y] : []));
+  const fullRows = findFullRows(board);
   const settled = { ...game, board, piece: null, fullRows };
-  return fullRows.length ? settled : dealPiece(settled);
+  return fullRows.length ? settled : nextTurn(settled);
 }
 
-/** Usuwa pełne rzędy, dolicza punkty i wyciąga kolejny klocek. */
+/** Usuwa pełne rzędy, dolicza punkty, odkrywa tyle samo rzędów obrazka i wyciąga kolejny klocek. */
 export function clearRows(game: Game): Game {
+  const { level } = game;
   const count = game.fullRows.length;
   const kept = game.board.filter((_, y) => !game.fullRows.includes(y));
-  return dealPiece({
+  const uncovered = Math.min(ROWS, game.uncovered + (count >= rowsNeeded(level) ? count : 0));
+  const cleared = {
     ...game,
     board: [...Array.from({ length: count }, emptyRow), ...kept],
     fullRows: [],
-    lines: game.lines + count,
-    score: game.score + LINE_POINTS[count]! * levelOf(game),
-  });
+    uncovered,
+    score: game.score + LINE_POINTS[count]! * level,
+  };
+  return isPictureDone(cleared) ? { ...cleared, score: cleared.score + PICTURE_POINTS * level } : nextTurn(cleared);
 }
 
-/** Co dziesięć rzędów poziom rośnie o jeden. */
-export function levelOf(game: Game): number {
-  return Math.floor(game.lines / 10) + 1;
-}
+/** Cały obrazek widać, więc poziom jest skończony. */
+export const isPictureDone = (game: Game): boolean => game.uncovered === ROWS;
 
 /** Czas spadania o jedno pole. */
 export function fallTime(level: number): number {
-  return Math.max(70, 800 * 0.84 ** (level - 1));
+  return Math.max(90, 800 * 0.84 ** (level - 1));
 }
+
+/** Przed kolejnym klockiem co jakiś czas spada kamień. */
+function nextTurn(game: Game): Game {
+  const { pieceNumber } = game;
+  const isDue = pieceNumber % stoneEvery(game.level) === 0 && game.stone?.before !== pieceNumber;
+  const dropped = isDue ? dropStone(game) : game;
+  return dropped.fullRows.length ? dropped : dealPiece(dropped);
+}
+
+/** Kładzie kamień na szczycie losowej kolumny. Może przy tym dopełnić rząd. */
+function dropStone(game: Game): Game {
+  const places = Array.from({ length: COLUMNS }, (_, x) => {
+    const top = game.board.findIndex((row) => row[x]);
+    return { x, y: (top < 0 ? ROWS : top) - 1 };
+  }).filter(({ y }) => y >= STONE_TOP);
+  const place = places[Math.floor(Math.random() * places.length)];
+  if (!place) return game;
+  const board = game.board.map((row, y) => (y === place.y ? row.map((block, x) => (x === place.x ? 'stone' : block)) : row));
+  return { ...game, board, stone: { ...place, before: game.pieceNumber }, fullRows: findFullRows(board) };
+}
+
+/** Pusta plansza albo gruz na dole. Każde dwa rzędy mają wspólną lukę, więc można je skasować razem. */
+function startingBoard(level: number): Game['board'] {
+  const rubble = rubbleRows(level);
+  const gaps = Array.from({ length: Math.ceil(rubble / 2) }, () => Math.floor(Math.random() * (COLUMNS - 1)));
+  return Array.from({ length: ROWS }, (_, y) => {
+    const fromBottom = ROWS - 1 - y;
+    if (fromBottom >= rubble) return emptyRow();
+    const gap = gaps[Math.floor(fromBottom / 2)]!;
+    return Array.from({ length: COLUMNS }, (_, x) => (x === gap || x === gap + 1 ? null : 'stone'));
+  });
+}
+
+const findFullRows = (board: Game['board']): number[] => board.flatMap((row, y) => (row.every(Boolean) ? [y] : []));
 
 function dealPiece(game: Game): Game {
   const kind = game.next;
