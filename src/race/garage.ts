@@ -447,7 +447,7 @@ export const MODELS: CarModel[] = [
     body: 'plow',
     color: 0xff7a1a,
     accent: 0xffe9a8,
-    speed: 8,
+    speed: 5,
     acceleration: 8,
     grip: 12,
     terrain: 15,

@@ -1,7 +1,7 @@
 import type { Level } from './classes';
 import { MODELS, type CarModel } from './garage';
 import { testTime, type Going } from './rules';
-import { isShowery, type Track } from './tracks';
+import { isRaining, isShowery, type Track } from './tracks';
 
 /** Wybór aut dla rywali: zawsze dobrych na tę nawierzchnię i pogodę. */
 
@@ -31,9 +31,10 @@ export function rivalModels(player: CarModel, level: Level, shift: number, track
   const rated = MODELS.filter((model) => model.id !== player.id && ((model.level <= level && model.level >= level - 1) || model.body === 'plow'))
     .map((model) => ({ model, time: weathers.reduce((sum, { weight, ...going }) => sum + weight * testTime(model, track, going), 0) }))
     .sort((a, b) => a.time - b.time);
-  // Pług i traktor nie zajmują całej stawki: w deszczu ze śniegiem są najwyżej dwa, a poza tym jeden.
-  const isSlush = weathers.some(({ wetness, snow, weight }) => wetness && snow && weight > 0.35);
-  const winter = rated.filter(({ model: { body } }) => body === 'plow' || body === 'tractor').slice(isSlush ? 2 : 1);
+  // Pług i traktor są na deszcz ze śniegiem. W zwykłym śniegu tylko czasem jedzie jeden z nich, a bez śniegu żaden.
+  const isLikely = (matches: (going: Going) => boolean) => weathers.reduce((sum, going) => sum + (matches(going) ? going.weight : 0), 0) > 0.35;
+  const allowed = isLikely(({ wetness, snow }) => (!!wetness || isRaining(track)) && !!snow) ? 2 : isLikely(({ snow }) => !!snow) && shift % 3 === 0 ? 1 : 0;
+  const winter = rated.filter(({ model: { body } }) => body === 'plow' || body === 'tractor').slice(allowed);
   const good = rated.filter((car) => !winter.includes(car)).filter(({ time }, i) => i < 3 || (i < BEST.count && time < rated[0]!.time * BEST.slower)).map(({ model }) => model);
   return [0, 1, 2].map((i) => good[(i + shift) % good.length]!);
 }

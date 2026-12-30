@@ -32,7 +32,7 @@ export function carAdvice(track: Track): string {
   if ((forecast && forecast.snow >= 50) || (!forecast && front?.kind === 'snow')) {
     return (forecast && forecast.rain >= 50) || (!forecast && weather !== 'snow')
       ? t({ en: 'Sleet is likely: take the plow or the tractor', pl: 'Grozi deszcz ze śniegiem: weź pług albo traktor' })
-      : t({ en: 'Snow is likely: an off-road car or the plow', pl: 'Pewnie spadnie śnieg: weź terenowe albo pług' });
+      : t({ en: 'Snow is likely: take an off-road car', pl: 'Pewnie spadnie śnieg: weź terenowe' });
   }
   if (forecast?.storm === 100) {
     return isShowery(track)

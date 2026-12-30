@@ -100,8 +100,14 @@ const HYDROPLANE = { from: 7, range: 11, grip: 0.24 };
 const SNOW = { time: 12, growth: 32, most: 1.65, asphalt: 0.78, dirt: 0.88, frozen: 0.92, sleet: 0.5 };
 /** Zaspa: do jakiej części prędkości zwalnia auto, jak szybko i ile zabiera przyczepności. */
 const DRIFTED = { speed: 0.42, drag: 520, grip: 0.3 };
-/** Pług spycha zaspy i razem z traktorem prawie nie czuje śniegu: tyle działa na nie z tego, co na inne auta. */
-const WINTER = { plow: { snow: 0.1, drift: 0 }, tractor: { snow: 0.15, drift: 0.2 } };
+/**
+ * Pług i traktor prawie nie czują deszczu ze śniegiem, a w zwykłym śniegu ślizgają się trochę mniej niż inne auta: tyle działa na nie
+ * z tego, co na resztę. Pług spycha zaspy, a po każdej zostaje mu `PUSHED` prędkości.
+ */
+const WINTER = { plow: { sleet: 0.1, snow: 0.85, drift: 0 }, tractor: { sleet: 0.15, snow: 0.85, drift: 0.2 } };
+const PUSHED = 0.8;
+/** Na zamarzniętej kałuży ciężki pług i traktor obracają się słabiej niż inne auta. */
+const WINTER_ICE = 0.6;
 /** O tyle słabiej trzyma mokra droga, która nie jest z asfaltu. */
 export const WET_GRIP = 0.86;
 /** Kałuża: do jakiej części prędkości zwalnia auto, jak szybko, ile zabiera przyczepności i jak mocno ciągnie w stronę mokrych kół. */
@@ -432,7 +438,9 @@ function weatherGrip(track: Track, { wetness, snow }: Going, { hydroplane, winte
   const covered = surface === 'snow' || surface === 'ice' ? SNOW.frozen : surface === 'dirt' ? SNOW.dirt : SNOW.asphalt;
   // Deszcz ze śniegiem to lód: prawie nic się go nie trzyma.
   const cold = wet * (1 - (1 - covered) * snow) * (1 - (1 - SNOW.sleet) * Math.min(damp, snow));
-  return winter ? 1 - (1 - cold) * WINTER[winter].snow : cold;
+  if (!winter) return cold;
+  const slush = Math.min(1, 2 * Math.min(damp, snow));
+  return 1 - (1 - cold) * (WINTER[winter].snow + (WINTER[winter].sleet - WINTER[winter].snow) * slush);
 }
 
 const hydroplaneOf = ({ speed, acceleration }: CarModel): number => HYDROPLANE.grip * Math.max(0, Math.min(1, ((speed + acceleration) / 2 - HYDROPLANE.from) / HYDROPLANE.range));
@@ -624,10 +632,12 @@ function hitObstacle(race: Race, car: Car, time: number): void {
   if (snowy && car.winter === 'plow') {
     const drifts = under.filter((obstacle) => obstacle?.kind === 'drift');
     race.pushed.push(...new Set(drifts as Obstacle[]));
+    car.vx *= PUSHED;
+    car.vy *= PUSHED;
     course.track.obstacles = course.track.obstacles!.filter((obstacle) => !drifts.includes(obstacle));
   }
   // Zamarznięta kałuża nie hamuje, tylko znosi.
-  car.icy = Math.max(WET_WHEELS[wet]! * race.frozen * (car.winter ? 0.2 : 1), car.icy - time / ICE.after);
+  car.icy = Math.max(WET_WHEELS[wet]! * race.frozen * (car.winter ? WINTER_ICE : 1), car.icy - time / ICE.after);
   if (car.stain === 'puddle' && race.frozen > 0.5) car.stain = 'ice';
   car.wading = WET_WHEELS[wet]! * (1 - race.frozen);
   car.wadingSide = Number(isIn('puddle', true)) - Number(isIn('puddle', false));
