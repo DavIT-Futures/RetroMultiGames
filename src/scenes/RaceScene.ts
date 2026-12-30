@@ -26,7 +26,7 @@ import {
 } from '../race/rules';
 import { RaceSound } from '../race/sound';
 import { wearAt, wearKind } from '../race/wear';
-import { bringsRain, bringsSnow, FENCE, heightAt, isOffRoad, isRaining, obstacleNames, ROAD, sampleAt, type Obstacle, type Surface, type Track } from '../race/tracks';
+import { bringsRain, bringsSnow, FENCE, heightAt, isOffRoad, isRaining, obstacleNames, rampAt, ROAD, sampleAt, type Obstacle, type Surface, type Track } from '../race/tracks';
 import { DETAIL, imageSize, screenY, VIEW, viewHeight } from '../race/view';
 import { randomFor } from '../race/relief';
 import { findTrack, nextNewTrack, trackToRace, type Mode } from '../race/modes';
@@ -85,6 +85,8 @@ const BOOST_TINT = 0x5cf0f0;
 /** Barwa wody pryskającej z kałuży. */
 const SPLASH_TINT = 0x8cd8ff;
 const SNOW_TINT = 0xf0f6ff;
+/** Zaspa spychana przez pług: ile sekund zjeżdża, o ile dalej ląduje, jak daleko od brzegu drogi i jaka część z niej zostaje. */
+const PUSH = { time: 0.6, ahead: 24, beside: 15, size: 0.8 };
 /** Rozjeżdżanie plam: barwa smug, barwa kolein w samej plamie i jak daleko auto ciągnie smugi. */
 const SMEARS = { oil: { color: 0x060508, rut: 0x4c4858, reach: 190 }, puddle: { color: 0x4aa8dc, rut: 0x174a78, reach: 130 } };
 /** Smuga ma szerokość auta i składa się z wąskich pasów, z których każdy kończy się gdzie indziej. */
@@ -203,7 +205,7 @@ export class RaceScene extends Phaser.Scene {
   private grounds: Phaser.GameObjects.Image[] = [];
   private films: Phaser.GameObjects.Image[] = [];
   /** Kałuże i zaspy, które rosną. */
-  private growing: { image: Phaser.GameObjects.Image; obstacle: Obstacle; isLate: boolean }[] = [];
+  private growing: { image: Phaser.GameObjects.Image; obstacle: Obstacle; isLate: boolean; pushed: number }[] = [];
   /** Śnieg, który przykrywa ziemię, i płatki przed kamerą. */
   private cover?: Phaser.GameObjects.TileSprite;
   private flakes: Phaser.GameObjects.TileSprite[] = [];
@@ -474,7 +476,7 @@ export class RaceScene extends Phaser.Scene {
     this.growing = [...wet, ...late, ...icy].map((obstacle) => {
       const name = growingName(track.id, obstacle);
       const { x, y } = paintGrowing(this, race.course, obstacle, name);
-      return { image: this.add.image(x, y, name).setScale(1 / DETAIL).setTint(shadeTint(track)).setAlpha(0), obstacle, isLate: late.includes(obstacle) };
+      return { image: this.add.image(x, y, name).setScale(1 / DETAIL).setTint(shadeTint(track)).setAlpha(0), obstacle, isLate: late.includes(obstacle), pushed: race.pushed.includes(obstacle) ? 1 : 0 };
     });
     this.cover = undefined;
     if (bringsSnow(front)) {
@@ -562,14 +564,37 @@ export class RaceScene extends Phaser.Scene {
     return rain * (1 - 0.4 * snowfall);
   }
 
-  /** Kałuże namalowane na trasie zakrywa ich własny obrazek, który może rosnąć. Zaspa zepchnięta przez pług znika. */
-  private growObstacles(): void {
+  /** Kałuże namalowane na trasie zakrywa ich własny obrazek, który może rosnąć. */
+  private growObstacles(seconds: number): void {
     const { race } = this.round;
-    for (const { image, isLate, obstacle } of this.growing) {
+    for (const grown of this.growing) {
+      const { image, isLate, obstacle } = grown;
       image.setScale(growthOf(race, obstacle.kind) / DETAIL);
       if (!isLate && obstacle.kind === 'puddle') image.setAlpha(Math.min(1, (race.swell - 1) * 25));
-      if (race.pushed.includes(obstacle)) image.setVisible(false);
+      if (race.pushed.includes(obstacle)) this.pushAside(grown, seconds);
     }
+  }
+
+  /** Zaspa zepchnięta przez pług zjeżdża z drogi w tumanie śniegu i zostaje na poboczu. */
+  private pushAside(drift: RaceScene['growing'][number], seconds: number): void {
+    const { cars, course } = this.round.race;
+    const { image, obstacle } = drift;
+    const plow = cars.find((car) => car.winter === 'plow');
+    if (!drift.pushed && plow) for (let n = 0; n < 8; n++) this.addPuff(plow, SNOW_TINT);
+    drift.pushed = Math.min(1, drift.pushed + seconds / PUSH.time);
+    const along = (obstacle.at * course.length) % course.length;
+    // Na zewnątrz zakrętu bywa pochyła ściana, po której też się jeździ, a wtedy zaspa zjeżdża do środka.
+    const near = Math.sign(obstacle.side || 1);
+    const out = rampAt(course, along) * near > 0.3 ? -near : near;
+    const spotAt = (place: { along: number; side: number }) => {
+      const { x, y, dx, dy } = sampleAt(course, place.along);
+      return { x: x - dy * place.side, y: screenY(y + dx * place.side, heightAt(course, place)) };
+    };
+    const from = spotAt({ along, side: obstacle.side });
+    const to = spotAt({ along: (along + PUSH.ahead) % course.length, side: out * (ROAD + (course.track.wider ?? 0) + PUSH.beside) });
+    const part = 1 - (1 - drift.pushed) ** 2;
+    image.setPosition(from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part);
+    image.setScale(image.scale * (1 - (1 - PUSH.size) * part));
   }
 
   /** Deszcz pada nad całym ekranem, ale pod licznikami i przyciskami. */
@@ -610,7 +635,7 @@ export class RaceScene extends Phaser.Scene {
   private moveRain(seconds: number): void {
     const { phase } = this.round;
     this.showSky();
-    this.growObstacles();
+    this.growObstacles(phase === 'paused' ? 0 : seconds);
     if (!(this.rain.length + this.flakes.length) || phase === 'paused') return;
     this.sway += seconds;
     this.flakes.forEach((layer, i) => {
