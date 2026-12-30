@@ -25,7 +25,8 @@ export const forecastText = ({ rain, storm }: Forecast): string =>
   t({ en: `Rain ${rain}%, storm ${storm}%`, pl: `Deszcz ${rain}%, burza ${storm}%` });
 
 export function carAdvice({ surface, weather, forecast }: Track): string {
-  const mayRain = !!forecast && forecast.rain + forecast.storm >= 50;
+  const mayRain = !!forecast && forecast.rain >= 50;
+  if (forecast?.storm === 100) return t({ en: 'A storm is coming: pick a car with good grip', pl: 'Będzie burza: weź auto z dobrą przyczepnością' });
   const isWet = surface === 'wet' || weather === 'rain' || weather === 'storm';
   const isLoose = SURFACES[surface as Surface].loose >= 0.9;
   if (isLoose && isWet) return t({ en: 'Soft and slippery: take an off-road car', pl: 'Miękko i ślisko: weź terenowe' });
@@ -181,6 +182,6 @@ function addForecast(scene: Phaser.Scene, left: number, y: number, width: number
     const text = from + icon + 10;
     const room = left + (i + 1) * half - 8 - text;
     fitText(addLabel(scene, text, y - height * 0.23, t(name), 34, TEXT_COLORS.soft).setOrigin(0, 0.5), room);
-    fitText(addLabel(scene, text, y + height * 0.15, `${chance}%`, 46, chance >= 40 ? TEXT_COLORS.accent : TEXT_COLORS.plain).setOrigin(0, 0.5), room);
+    fitText(addLabel(scene, text, y + height * 0.15, `${chance}%`, 46, chance >= 50 ? TEXT_COLORS.accent : TEXT_COLORS.plain).setOrigin(0, 0.5), room);
   });
 }

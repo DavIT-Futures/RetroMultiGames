@@ -101,22 +101,25 @@ export function isChampionshipOpen(championship: Championship): boolean {
 export const nextChampionship = (): Championship | undefined => CHAMPIONSHIPS[CHAMPIONSHIPS.indexOf(current) + 1];
 
 /** Szanse w procentach, z których losuje się prognozę. Im częściej się powtarzają, tym częściej wypadają. */
-const RAIN_CHANCES = [10, 10, 20, 20, 30, 40, 50, 60];
-const STORM_CHANCES = [0, 0, 10, 10, 20, 30];
+const RAIN_CHANCES = [30, 40, 40, 50, 50, 60, 70, 80];
+const STORM_CHANCES = [10, 10, 20, 20, 30, 40];
 /** Szansa na wyścig w nocy. */
 const NIGHTS = 0.35;
 /** Deszcz zaczyna się między tymi częściami wyścigu, żeby gracz zdążył pojechać i po suchym, i po mokrym. */
-const FRONT_FROM = 0.12;
-const FRONT_TO = 0.62;
+const FRONT_FROM = 0.08;
+const FRONT_TO = 0.4;
 
 const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
 
-function drawSkies({ tracks }: Championship): Sky[] {
+/** Losuje pogodę na cały sezon. W wyścigu o numerze `sure` burza jest pewna. */
+function drawSkies({ tracks }: Championship, sure = 1 + Math.floor(Math.random() * (tracks.length - 1))): Sky[] {
   return tracks.map((_, i) => {
-    // Na początek spokojnie: dzień i mała szansa na deszcz.
-    const forecast = i ? { rain: pick(RAIN_CHANCES), storm: pick(STORM_CHANCES) } : { rain: 10, storm: 0 };
+    // Na początek spokojnie: dzień i mniejsza szansa na deszcz.
+    const usual = i ? { rain: pick(RAIN_CHANCES), storm: pick(STORM_CHANCES) } : { rain: 30, storm: 10 };
+    const forecast = i === sure ? { rain: 100, storm: 100 } : usual;
+    // Burza to też deszcz, więc jej szansa mieści się w szansie na deszcz.
     const luck = Math.random() * 100;
-    const kind = luck < forecast.storm ? 'storm' : luck < forecast.storm + forecast.rain ? 'rain' : null;
+    const kind = luck < forecast.storm ? 'storm' : luck < forecast.rain ? 'rain' : null;
     return { isNight: !!i && Math.random() < NIGHTS, forecast, front: kind ? { kind, at: FRONT_FROM + Math.random() * (FRONT_TO - FRONT_FROM) } : undefined };
   });
 }
@@ -125,9 +128,9 @@ function drawSkies({ tracks }: Championship): Sky[] {
 export function loadSeason(championship = current): Season {
   const { seasons } = load();
   const season = seasons[championship.id];
-  if (season?.skies?.length === championship.tracks.length) return season;
-  // Sezon zaczęty w wersji 1.30 zachowuje punkty, a dostaje tylko prognozę.
-  const next = season ? { ...season, skies: drawSkies(championship) } : newSeason(championship);
+  if (season?.skies?.some(({ forecast }) => forecast.storm === 100)) return season;
+  // Sezon zaczęty przed wersją 1.32 zachowuje punkty, a dostaje nową prognozę z pewną burzą w najbliższym wyścigu.
+  const next = season ? { ...season, skies: drawSkies(championship, season.round || undefined) } : newSeason(championship);
   save({ seasons: { ...seasons, [championship.id]: next } });
   return next;
 }

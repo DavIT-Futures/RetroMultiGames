@@ -87,7 +87,7 @@ export interface Track {
   roadside: Surface;
   /** Warunki jazdy inne niż zwykłe, zob. weather.ts. */
   weather?: 'clear' | 'night' | 'rain' | 'storm';
-  /** Prognoza: szansa na deszcz i na burzę w procentach. Mają ją tylko wyścigi mistrzostw. */
+  /** Prognoza w procentach: szansa na deszcz, także ten z burzą, i na samą burzę. Mają ją tylko wyścigi mistrzostw. */
   forecast?: Forecast;
   /** Deszcz, który spadnie w trakcie wyścigu, gdy gracz przejedzie taką jego część. */
   front?: Front;
