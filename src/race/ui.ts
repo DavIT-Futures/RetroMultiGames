@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { clamp, css } from './paint';
 
-/** Napisy, przyciski i ramki Poślizgu: gładkie, z przejściami barw jak w wyścigach na Amigę 1200. */
+/** Napisy, przyciski i ramki Skid Kings: gładkie, z przejściami barw jak w wyścigach na Amigę 1200. */
 
 export const TITLE_FONT = '"Russo One", sans-serif';
 export const TEXT_FONT = '"Saira Condensed", sans-serif';

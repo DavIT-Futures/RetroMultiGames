@@ -1,13 +1,9 @@
-import { blockColors, paintBlock } from '../blocks/art';
-import type { Kind } from '../blocks/rules';
-import { clamp, dither, lightOn, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ramp, type Rgb } from '../pixels';
-import { carPicture } from '../race/carArt';
-import { MODELS, type CarModel } from '../race/garage';
+import { blockColors, paintBlock } from '../../src/blocks/art';
+import type { Kind } from '../../src/blocks/rules';
+import { dither } from '../../src/pixels';
+import { clamp, lightOn, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ramp, type Rgb } from '../../src/race/paint';
 
-/**
- * Plakaty gier na ekran tytułowy. Każdy maluje się po kawałku, żeby przewijanie się nie zacinało.
- * U góry plakatu jest miejsce na nazwę gry, a na dole na opis i przycisk.
- */
+/** Rysunki gier, z których tiles.mjs wycina kafelki na ekran startowy. U góry i na dole jest zapas, który odpada. */
 export type Poster = (picture: Picture) => Generator<void>;
 
 /** Szerokość plakatu w pikselach rysunku. */
@@ -615,133 +611,12 @@ function windows(x: number, y: number, width: number, top: number, wall: Rgb, la
   return inks(wall, toRgb(lamp), isLit ? 0.85 : 0.1);
 }
 
-const model = (id: string): CarModel => MODELS.find((one) => one.id === id) ?? MODELS[0]!;
+/** Kafelek jest zmniejszonym środkiem dużego rysunku, więc wychodzi gładki. */
+const POSTERS = { snake, mole, gomoku, blocks, ticTacToe } satisfies Record<string, Poster>;
+export const NAMES = Object.keys(POSTERS) as (keyof typeof POSTERS)[];
 
-/** Auto wychodzi bokiem z zakrętu, a rywal siedzi mu na ogonie. */
-function* race(picture: Picture): Generator<void> {
-  const { height } = picture;
-  const room = height - BOTTOM - NAME;
-  const horizon = Math.round(NAME + room * 0.3);
-  const sky = ramp(0x1c58c0, 0x3c94e4, 0x84d0f8, 0xe4f8ff);
-  const cloudy = ramp(0x8cb4e0, 0xe4f0ff, 0xffffff);
-  const hills = ramp(0x1c5c5c, 0x3c9870, 0x9cd890);
-  const grass = ramp(0x0c4020, 0x2c8428, 0x6cc434, 0xc4f068);
-  const asphalt = ramp(0x1c1c2c, 0x44465c, 0x7c8098, 0xb8bccc);
-  const curb = [ramp(0x6c1428, 0xe83048, 0xff9890), ramp(0x8c90a8, 0xf0f2fc, 0xffffff)] as const;
-  yield* rows(picture, 0, horizon, (x, y) => {
-    const far = horizon - 22 - noise(x / 55, 6) * 62;
-    const near = horizon - 4 - noise(x / 34, 12) * 30;
-    if (y >= near) return shade(grass, 0.35 + (y - near) / 60 + (noise(x / 5, y / 3) - 0.5) * 0.4, x, y);
-    if (y >= far) return shade(hills, 0.75 - (y - far) / 90 + (noise(x / 12, y / 9) - 0.5) * 0.25, x, y);
-    const cover = noise(x / 62, y / 24 + 8) + noise(x / 18, y / 11) * 0.38;
-    if (cover > 0.86) return shade(cloudy, 0.35 + (cover - 0.86) * 2.4, x, y);
-    return shade(sky, (y / horizon) ** 1.2 * 0.95, x, y);
-  });
-  const depth = height - horizon;
-  /** Środek i połowa szerokości drogi w danym rzędzie. */
-  const road = (y: number): [number, number] => {
-    const near = (y - horizon) / depth;
-    return [MIDDLE + 150 * Math.sin((1 - near) ** 2.2 * 3.6) * (1 - near) ** 0.6 - 30 * near, 9 + near * 285];
-  };
-  yield* rows(picture, horizon, height, (x, y) => {
-    const near = (y - horizon) / depth;
-    const [center, half] = road(y);
-    const across = (x - center) / half;
-    const along = 34 / (near + 0.045);
-    if (Math.abs(across) < 1) {
-      const isLine = Math.abs(across) < 0.022 && along % 6 < 3;
-      const isEdge = Math.abs(Math.abs(across) - 0.93) < 0.016;
-      if (isLine || isEdge) return shade(curb[1], 0.55, x, y);
-      const tyres = Math.min(Math.abs(across + 0.3), Math.abs(across - 0.22)) < 0.06 ? -0.16 : 0;
-      return shade(asphalt, 0.5 + tyres + (random(x, y) - 0.5) * 0.16 + (noise(x / 30, y / 8) - 0.5) * 0.16, x, y);
-    }
-    if (Math.abs(across) < 1.13) return shade(curb[Math.floor(along * 0.9) % 2 === 0 ? 0 : 1], 0.62 - (Math.abs(across) - 1) * 2, x, y);
-    const mown = Math.floor(along / 3) % 2 ? 0.07 : 0;
-    return shade(grass, 0.5 + mown + (noise(x / (2 + near * 7), y / (1 + near * 5)) - 0.5) * 0.45, x, y);
-  });
-
-  // Drzewa wzdłuż drogi.
-  const leaves = ramp(0x0a3820, 0x1c7c34, 0x5cc040, 0xd0f47c);
-  const trees = new Sculpture(POSTER_WIDTH, height);
-  for (const [x, near, seed] of [[22, 0.06, 1], [70, 0.02, 2], [412, 0.12, 3], [16, 0.24, 4], [386, 0.03, 5], [120, 0.015, 6]] as const) {
-    const y = horizon + near * depth + 4;
-    const size = 11 + near * 105;
-    trees.tube([[x, y], [x, y - size]], size * 0.13, { z: near * 200, paint: ramp(0x34180c, 0x8c5830, 0xc89460) });
-    for (let i = 0; i < 26; i++) {
-      const angle = i * 2.4;
-      const away = Math.sqrt(i / 26) * size * 0.72;
-      trees.add({ x: x + Math.cos(angle) * away, y: y - size * 1.5 + Math.sin(angle) * away * 0.9, z: near * 200 + size - away * 0.6, rx: size * 0.3 * (0.8 + random(i, seed) * 0.5), paint: leaves, fur: 0.35 });
-    }
-  }
-  trees.pasteOn(picture, 0.25);
-  yield;
-
-  const scale = Math.min(14.5, room / 27);
-  const carX = MIDDLE - 4;
-  const carY = NAME + room * 0.72;
-  const [rivalX] = road(NAME + room * 0.42);
-  const rival = yield* carPicture(model('burr'), 1.05, scale * 0.42);
-  shadowUnder(picture, rivalX + 8, NAME + room * 0.43, scale * 5);
-  picture.paste(rival, Math.round(rivalX - rival.width / 2), Math.round(NAME + room * 0.42 - rival.height * 0.6));
-  yield;
-
-  // Dym spod tylnych kół.
-  for (let i = 0; i < 26; i++) {
-    const back = i / 25;
-    const [x, y] = [carX - scale * (8 + back * 8) + (random(i, 1) - 0.5) * 24, carY - scale * (1 + back * 3.4) + (random(i, 2) - 0.5) * 26];
-    puff(picture, x, y, 14 + back * 22 + random(i, 3) * 10, i, 0.75 - back * 0.45);
-    if (i % 6 === 0) yield;
-  }
-  shadowUnder(picture, carX + 6, carY + scale, scale * 11.5);
-  const car = yield* carPicture(model('arrow'), 0.62, scale);
-  yield;
-  picture.paste(car, Math.round(carX - car.width / 2), Math.round(carY - car.height * 0.6));
-  for (let i = 0; i < 7; i++) puff(picture, carX - scale * 9.5 + random(i, 4) * 44, carY - 4 + random(i, 5) * 34, 13 + random(i, 6) * 9, i + 40, 0.6);
-}
-
-function shadowUnder(picture: Picture, x: number, y: number, radius: number): void {
-  for (let py = Math.floor(y - radius * 0.5); py <= y + radius * 0.5; py++) {
-    for (let px = Math.floor(x - radius); px <= x + radius; px++) {
-      const inside = 1 - ((px - x) / radius) ** 2 - ((py - y) / (radius * 0.5)) ** 2;
-      if (inside > 0) picture.set(px, py, INK, smoothstep(0, 0.45, inside) * 0.55);
-    }
-  }
-}
-
-function puff(picture: Picture, x: number, y: number, radius: number, seed: number, strength: number): void {
-  const smoke = ramp(0x8c90b0, 0xd4d8ec, 0xffffff);
-  for (let py = Math.floor(y - radius); py <= y + radius; py++) {
-    for (let px = Math.floor(x - radius); px <= x + radius; px++) {
-      const [u, v] = [(px - x) / radius, (py - y) / radius];
-      const cover = 1 - Math.hypot(u, v) + (noise(px / 8 + seed * 5, py / 8) - 0.5) * 0.7;
-      if (cover > 0.1) picture.set(px, py, shade(smoke, 0.62 - (u + v) * 0.35, px, py), clamp(cover * 1.5) * strength);
-    }
-  }
-}
-
-const POSTERS = { ticTacToe, snake, mole, gomoku, blocks, race } satisfies Record<string, Poster>;
-export type PosterName = keyof typeof POSTERS;
-
-/** Maluje plakat razem z ramką. Dół ciemnieje, żeby opis był czytelny. */
-export function* paintPoster(name: PosterName, height: number, frame: Ramp, finish: (picture: Picture) => void): Generator<void> {
+export function paintPoster(name: keyof typeof POSTERS, height: number): Picture {
   const picture = new Picture(POSTER_WIDTH, height);
-  yield* POSTERS[name](picture);
-  const border = 5;
-  const corner = 9;
-  for (let y = 0; y < height; y++) {
-    const dark = Math.max(smoothstep(height - BOTTOM - 25, height - BOTTOM + 60, y) * 0.78, smoothstep(NAME, 20, y) * 0.3);
-    for (let x = 0; x < POSTER_WIDTH; x++) {
-      const [right, bottom] = [POSTER_WIDTH - 1 - x, height - 1 - y];
-      const slant = Math.min(x, right) + Math.min(y, bottom) - corner;
-      const edge = Math.min(x, y, right, bottom, slant);
-      if (slant < 0) picture.erase(x, y);
-      else if (edge === 0 || edge === border) picture.set(x, y, INK);
-      else if (edge < border) {
-        const isLit = Math.min(x, y) <= Math.min(right, bottom);
-        picture.set(x, y, shade(frame, (isLit ? 0.72 : 0.4) + (edge === 2 ? 0.18 : 0), x, y));
-      } else if (dark > 0) picture.set(x, y, INK, dark);
-    }
-    if (y % 16 === 0) yield;
-  }
-  finish(picture);
+  for (const _ of POSTERS[name](picture));
+  return picture;
 }

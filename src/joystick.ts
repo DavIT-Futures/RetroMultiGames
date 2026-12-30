@@ -1,6 +1,6 @@
 import type * as Phaser from 'phaser';
 import * as pixels from './pixels';
-import { clamp, lightOn, noise, PIXEL, ramp, toRgb } from './pixels';
+import { clamp, lightOn, noise, ramp, toRgb } from './pixels';
 import * as smooth from './race/paint';
 
 /** Rysunek ma 48 na 60 jednostek, tak jak mascot.svg. */
@@ -17,16 +17,9 @@ const GLINT = ramp(0x1f7a86, 0x8ff0dc, 0xffffff);
 const TEAL = ramp(0x1c5a58, 0x5cc4b4, 0xd8fff4);
 const INK = toRgb(0x0a0807);
 
-/** Joystick w okularach w wysokiej rozdzielczości, o szerokości podanej w pikselach ekranu. */
+/** Joystick w okularach o szerokości podanej w pikselach ekranu. */
 export function addJoystick(scene: Phaser.Scene, x: number, y: number, width: number): Phaser.GameObjects.Image {
   const name = `joystick-${width}`;
-  if (!scene.textures.exists(name)) paint(Math.round(width / PIXEL), pixels).addTo(scene, name);
-  return scene.add.image(x, y, name).setScale(PIXEL);
-}
-
-/** Ten sam joystick bez widocznych pikseli. */
-export function addSmoothJoystick(scene: Phaser.Scene, x: number, y: number, width: number): Phaser.GameObjects.Image {
-  const name = `joystick-smooth-${width}`;
   if (!scene.textures.exists(name)) {
     const picture = new smooth.Picture(width, Math.round((width / WIDTH) * HEIGHT));
     paint(width, smooth, picture);

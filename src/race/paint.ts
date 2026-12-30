@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { drawBalls as drawPixelBalls, Picture as PixelPicture, toRgb, type Ball, type Ramp, type Rgb } from '../pixels';
 
 /**
- * Malowanie Poślizgu. Różni się od reszty gier tym, że nie ma rastra ani ostrych pikseli: barwy przechodzą płynnie,
+ * Malowanie Skid Kings. Różni się od reszty gier tym, że nie ma rastra ani ostrych pikseli: barwy przechodzą płynnie,
  * krawędzie są wygładzone, a obrazki powiększają się miękko.
  */
 

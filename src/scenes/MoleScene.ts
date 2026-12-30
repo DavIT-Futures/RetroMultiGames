@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { SwipeControls } from '../controls';
 import type { Direction } from '../grid';
-import { addSmoothJoystick } from '../joystick';
+import { addJoystick } from '../joystick';
 import { COMMON, GAME_NAMES, t } from '../language';
 import {
   drawArt,
@@ -229,7 +229,7 @@ export class MoleScene extends Phaser.Scene {
   private addSpeech(): void {
     const x = this.scale.width / 2;
     const y = 1590 + this.spare() * 0.65;
-    addSmoothJoystick(this, x - 370, y, 176);
+    addJoystick(this, x - 370, y, 176);
     this.speechText = addCaption(this, x - 230, y, this.speech(), 70, this.round.phase === 'over' ? TEXT_COLORS.accent : TEXT_COLORS.plain).setOrigin(0, 0.5).setAlign('left');
   }
 

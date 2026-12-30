@@ -1,6 +1,6 @@
 # Retro Multi Games
 
-Kilka prostych gier retro w jednej aplikacji. Na razie jest ich sześć: kółko i krzyżyk oraz gomoku (pięć w rzędzie) z komputerem na czterech poziomach trudności, klasyczny Snake, Kret, czyli ucieczka przed łasicami w losowanych tunelach, Klocki, czyli układanie spadających klocków w pełne rzędy, oraz Poślizg, czyli wyścigi małych samochodzików na stu dziesięciu trasach i na nowych, losowanych bez końca, w dzień, w nocy, w deszczu, w burzy i w śniegu, pojedynczo albo w ośmiu mistrzostwach o puchary.
+Kilka prostych gier retro w jednej aplikacji. Na razie jest ich sześć: kółko i krzyżyk oraz gomoku (pięć w rzędzie) z komputerem na czterech poziomach trudności, klasyczny Snake, Kret, czyli ucieczka przed łasicami w losowanych tunelach, Klocki, czyli układanie spadających klocków w pełne rzędy, oraz Skid Kings, czyli wyścigi małych samochodzików na stu dziesięciu trasach i na nowych, losowanych bez końca, w dzień, w nocy, w deszczu, w burzy i w śniegu, pojedynczo albo w ośmiu mistrzostwach o puchary.
 
 - **Strona projektu:** https://rmg.davit.com.pl/
 - **Aplikacja na Androida:** [najnowszy plik APK](https://github.com/DavIT-Futures/RetroMultiGames/releases/latest/download/RetroMultiGames.apk)
@@ -20,8 +20,8 @@ npm run dev
 ## Gdzie co jest
 
 - `src/scenes/`: ekrany: tytułowy i ekrany gier.
-- `src/title/posters.ts`: plakaty gier na przewijany ekran tytułowy. Nową grę dopisz też do listy `GAMES` w `src/scenes/TitleScene.ts` i do `GAME_NAMES` w `src/language.ts`.
-- `src/title/planes.ts`: minigierka z samolotami na ekranie tytułowym.
+- `scripts/title/`: gotowe obrazy ekranu startowego w `src/title/*.webp` powstają na komputerze: `scripts/title/make.sh` liczy auto na torze (`scene.ts`) i kafelki małych gier (`posters.ts`), a `scripts/title/make.sh kafelki` same kafelki. Nową grę dopisz też do listy `GAMES` w `src/scenes/TitleScene.ts` i do `GAME_NAMES` w `src/language.ts`.
+- `src/title/planes.ts` i `src/title/ball.ts`: minigierka z samolotami i skacząca piłka na ekranie startowym.
 - `src/ticTacToe/`: kółko i krzyżyk: zasady i ruchy komputera.
 - `src/gomoku/`: gomoku: zasady i ruchy komputera.
 - `src/levels.ts`, `src/scores.ts` i `src/marks.ts`: poziomy, wyniki i znaki wspólne dla obu tych gier.
@@ -30,7 +30,7 @@ npm run dev
 - `src/blocks/`: zasady i rysunki Klocków.
 - `src/pixels.ts` i `src/joystick.ts`: malowanie grafiki w stylu Amigi 1200 (odcienie, raster, światło) i joystick w tej jakości.
 - `src/boards.ts`: gładkie plansze w ramach i tło ekranu dla małych gier, a `src/snake/art.ts`, `src/blocks/art.ts` i `src/mole/`: ich rysunki.
-- `src/race/`: Poślizg: trasy (`tracks.ts`), nowe trasy bez końca (`newTracks.ts`, kształty układa `trackMaker.ts`), mistrzostwa (`championship.ts`), gładkie rysowanie (`paint.ts`), napisy i przyciski (`ui.ts`), rzeźba terenu (`relief.ts`), koleiny i guma (`wear.ts`), auta (`garage.ts`), jazda i rywale (`rules.ts`), pora dnia i pogoda (`weather.ts`), rysunki tras, aut i pulpitu oraz zapis wyników.
+- `src/race/`: Skid Kings: trasy (`tracks.ts`), nowe trasy bez końca (`newTracks.ts`, kształty układa `trackMaker.ts`), mistrzostwa (`championship.ts`), gładkie rysowanie (`paint.ts`), napisy i przyciski (`ui.ts`), rzeźba terenu (`relief.ts`), koleiny i guma (`wear.ts`), auta (`garage.ts`), jazda i rywale (`rules.ts`), pora dnia i pogoda (`weather.ts`), rysunki tras, aut i pulpitu oraz zapis wyników.
 - `src/records.ts`: zapis rekordów w grach na punkty.
 - `src/controls.ts` i `src/grid.ts`: sterowanie przesunięciem palca i kierunki na planszy.
 - `src/language.ts`: języki. Każdy napis podaj w obu: `t({ en: 'Play', pl: 'Graj' })`. Domyślny jest angielski, a język zmienia przełącznik na ekranie tytułowym.

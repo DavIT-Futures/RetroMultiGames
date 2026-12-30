@@ -58,7 +58,7 @@ export const COMMON = {
 
 /** Nazwy gier. Tam, gdzie jest na to miejsce, znak nowego wiersza dzieli długą nazwę na dwa. */
 export const GAME_NAMES = {
-  race: { en: 'Skid', pl: 'Poślizg' },
+  race: { en: 'Skid\nKings', pl: 'Skid\nKings' },
   snake: { en: 'Snake', pl: 'Snake' },
   mole: { en: 'Mole', pl: 'Kret' },
   gomoku: { en: 'Gomoku', pl: 'Gomoku' },

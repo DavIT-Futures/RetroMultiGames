@@ -22,7 +22,7 @@ export class RaceModeScene extends Phaser.Scene {
     const { width, height } = this.scale;
     addPanel(this);
     const top = isWide ? 110 : 150 + (height - 1920) * 0.2;
-    addTitle(this, width / 2, top, t(GAME_NAMES.race), 150);
+    addTitle(this, width / 2, top, t(GAME_NAMES.race).replace('\n', ' '), 150);
 
     const from = top + 110;
     const to = height - 200;

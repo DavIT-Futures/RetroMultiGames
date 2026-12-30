@@ -1,5 +1,3 @@
-import '@fontsource/press-start-2p/400.css';
-import '@fontsource/vt323/400.css';
 import '@fontsource/russo-one/latin.css';
 import '@fontsource/russo-one/latin-ext.css';
 import '@fontsource/saira-condensed/latin-600.css';
@@ -23,8 +21,7 @@ import { TitleScene } from './scenes/TitleScene';
 import { TrackScene } from './scenes/TrackScene';
 import { loadOptions } from './race/options';
 import { lockScreen } from './screen';
-import * as raceFonts from './race/ui';
-import { TEXT_FONT, TITLE_FONT } from './theme';
+import { TEXT_FONT, TITLE_FONT } from './race/ui';
 import { watchForUpdates } from './updates';
 
 function start(): void {
@@ -61,4 +58,4 @@ function start(): void {
 // Phaser rysuje napisy raz, więc czcionki (także polskie litery) muszą być gotowe wcześniej.
 // Bez nich gra też ma się uruchomić, tylko ze zwykłą czcionką.
 const letters = 'Retro ąćęłńóśźż';
-Promise.all([TITLE_FONT, TEXT_FONT, raceFonts.TITLE_FONT, raceFonts.TEXT_FONT].map((font) => document.fonts.load(`100px ${font}`, letters))).then(start, start);
+Promise.all([TITLE_FONT, TEXT_FONT].map((font) => document.fonts.load(`100px ${font}`, letters))).then(start, start);

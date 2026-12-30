@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { addNightSky } from '../boards';
-import { addSmoothJoystick } from '../joystick';
+import { addJoystick } from '../joystick';
 import { COMMON, GAME_NAMES, t } from '../language';
 import { levelName, type Level } from '../levels';
 import { addMark, addBars } from '../marks';
@@ -122,7 +122,7 @@ export class TicTacToeScene extends Phaser.Scene {
   private addSpeech(): void {
     const x = this.scale.width / 2;
     const y = 1540 + this.spare() * 0.6;
-    addSmoothJoystick(this, x - 330, y, 192);
+    addJoystick(this, x - 330, y, 192);
     addCaption(this, x - 190, y, this.speech(), 76, this.isOver() ? TEXT_COLORS.accent : TEXT_COLORS.plain).setOrigin(0, 0.5).setAlign('left');
   }
 

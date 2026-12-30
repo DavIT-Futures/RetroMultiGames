@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { addBoard, addNightSky } from '../boards';
 import { chooseMove } from '../gomoku/computer';
 import { emptyBoard, SIZE, winningCells } from '../gomoku/rules';
-import { addSmoothJoystick } from '../joystick';
+import { addJoystick } from '../joystick';
 import { COMMON, GAME_NAMES, t } from '../language';
 import { levelName, type Level } from '../levels';
 import { addMark } from '../marks';
@@ -164,7 +164,7 @@ export class GomokuScene extends Phaser.Scene {
   private addSpeech(): void {
     const x = this.scale.width / 2;
     const y = 1583 + this.spare() * 0.65;
-    addSmoothJoystick(this, x - 330, y, 160);
+    addJoystick(this, x - 330, y, 160);
     addCaption(this, x - 190, y, this.speech(), 76, this.isOver() ? TEXT_COLORS.accent : TEXT_COLORS.plain).setOrigin(0, 0.5).setAlign('left');
   }
 

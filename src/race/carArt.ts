@@ -777,16 +777,8 @@ export function paintPortrait(scene: Phaser.Scene, model: CarModel): void {
   picture.smooth().addTo(scene, name);
 }
 
-/** Auto w dowolnym powiększeniu na plakat z ekranu tytułowego. */
-export function* carPicture(model: CarModel, angle: number, scale: number): Generator<void, Picture> {
-  const step = Math.min(0.29, 2.6 / scale);
-  const surface = yield* carveSurface(model.body, step);
-  const picture = new Picture(Math.ceil(scale * 28), Math.ceil(scale * 24));
-  const [centerX, centerY] = [picture.width / 2, picture.height * 0.6];
-  draw(picture, surface, colorsOf(model), { angle, pitch: 0, roll: -0.08, scale, centerX, centerY, dot: Math.ceil(step * scale) + 1 });
-  picture.finish(INK, { x: 0, y: 0, alpha: 0 });
-  return picture;
-}
+/** Kształt auta dla scripts/title, gdzie powstaje obraz na ekran startowy: przekrój w miejscu x mówi, z czego jest punkt. */
+export const carSection = (model: CarModel, x: number): ((y: number, z: number) => string | null) => cutAt(DESIGNS[model.body], x);
 
 /** Powierzchnie dużych aut, które gracz już oglądał. */
 const showroomSurfaces = new Map<Body, Surface>();

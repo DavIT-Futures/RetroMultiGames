@@ -27,7 +27,7 @@ import {
   type Game,
 } from '../blocks/rules';
 import { addBoard } from '../boards';
-import { addSmoothJoystick } from '../joystick';
+import { addJoystick } from '../joystick';
 import { COMMON, GAME_NAMES, t } from '../language';
 import { addButton, addTitle, fitText, TEXT_COLORS } from '../race/ui';
 import { loadRecord, saveRecord } from '../records';
@@ -346,7 +346,7 @@ export class BlocksScene extends Phaser.Scene {
     this.scoreText = addNumber(WINDOWS.score, t(COMMON.score), game.score);
     this.recordText = addNumber(WINDOWS.record, t(COMMON.record), record, TEXT_COLORS.accent);
     this.levelText = addNumber(WINDOWS.level, t(COMMON.level), levelOf(game));
-    addSmoothJoystick(this, x, top + ROWS * CELL + FRAME, 256).setOrigin(0.5, 1);
+    addJoystick(this, x, top + ROWS * CELL + FRAME, 256).setOrigin(0.5, 1);
   }
 
   private drawGame(): void {
