@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { SwipeControls } from '../controls';
 import type { Direction } from '../grid';
-import { addJoystick } from '../joystick';
+import { addSmoothJoystick } from '../joystick';
 import { COMMON, GAME_NAMES, t } from '../language';
 import {
   drawArt,
@@ -19,9 +19,9 @@ import { addGround } from '../mole/ground';
 import { COLUMNS, ROWS } from '../mole/maze';
 import { backToStart, newGame, nextLevel, pileMound, position, steer, tick, type Game } from '../mole/rules';
 import { PIXEL } from '../pixels';
+import { addButton, addTitle, TEXT_COLORS } from '../race/ui';
 import { loadRecord, saveRecord } from '../records';
-import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
-import { addButton, onResize } from '../ui';
+import { addCaption, addCounter, onResize } from '../ui';
 
 const CELL = 56;
 /** Dłuższa klatka, na przykład po przycięciu, nie może przerzucić postaci przez kilka pól. */
@@ -148,20 +148,10 @@ export class MoleScene extends Phaser.Scene {
   private addHeader(): void {
     const x = this.scale.width / 2;
     const y = 100 + this.spare() * 0.25;
-    this.add
-      .text(x, y + 20, t(GAME_NAMES.mole), { fontFamily: TITLE_FONT, fontSize: 80, color: COLORS.title })
-      .setOrigin(0.5, 0)
-      .setShadow(5, 5, COLORS.titleShadow, 0);
+    addTitle(this, x, y + 62, t(GAME_NAMES.mole), 116);
 
-    const addNumber = (offset: number, label: string, value: number, color: string) => {
-      this.add.text(x + offset, y, label, { fontFamily: TEXT_FONT, fontSize: 56, color }).setOrigin(0.5, 0).setShadow(4, 4, '#0a0a2a', 0);
-      return this.add
-        .text(x + offset, y + 62, `${value}`, { fontFamily: TITLE_FONT, fontSize: 56, color })
-        .setOrigin(0.5, 0)
-        .setShadow(4, 4, '#0a0a2a', 0);
-    };
-    this.scoreText = addNumber(-370, t(COMMON.score), this.round.game.score, COLORS.text);
-    this.recordText = addNumber(370, t(COMMON.record), this.round.record, COLORS.accent);
+    this.scoreText = addCounter(this, x - 370, y + 28, t(COMMON.score), this.round.game.score);
+    this.recordText = addCounter(this, x + 370, y + 28, t(COMMON.record), this.round.record, TEXT_COLORS.accent);
   }
 
   private boardTop(): number {
@@ -176,7 +166,7 @@ export class MoleScene extends Phaser.Scene {
     const top = this.boardTop();
     addGround(this, game.maze, { width: this.scale.width, height: this.scale.height, left, top, cell: CELL });
 
-    const addSprite = (image: string) => this.add.image(0, 0, image).setScale(PIXEL);
+    const addSprite = (image: string) => this.add.image(0, 0, image);
     this.seeds = this.add.blitter(0, 0, SEED_IMAGE);
     this.mounds = this.add.blitter(0, 0, MOUND_IMAGE);
     this.onions = game.onions.map((cell) => addSprite(ONION_IMAGE).setPosition(center(cell.x), center(cell.y)));
@@ -229,11 +219,7 @@ export class MoleScene extends Phaser.Scene {
   private addStatus(): void {
     const { level, lives, moundsLeft } = this.round.game;
     const y = this.boardTop() + ROWS * CELL + 55;
-    const add = (offset: number, text: string) =>
-      this.add
-        .text(this.scale.width / 2 + offset, y, text, { fontFamily: TEXT_FONT, fontSize: 64, color: COLORS.accent })
-        .setOrigin(0.5)
-        .setShadow(4, 4, '#000000', 0);
+    const add = (offset: number, text: string) => addCaption(this, this.scale.width / 2 + offset, y, text, 56, TEXT_COLORS.accent);
     add(-350, `${t(COMMON.level)} ${level}`);
     add(0, t({ en: `Lives ${lives}`, pl: `Życia ${lives}` }));
     this.moundsText = add(350, moundsLabel(moundsLeft));
@@ -243,15 +229,8 @@ export class MoleScene extends Phaser.Scene {
   private addSpeech(): void {
     const x = this.scale.width / 2;
     const y = 1590 + this.spare() * 0.65;
-    addJoystick(this, x - 370, y, 176);
-    this.speechText = this.add
-      .text(x - 230, y, this.speech(), {
-        fontFamily: TEXT_FONT,
-        fontSize: 80,
-        color: this.round.phase === 'over' ? COLORS.accent : COLORS.text,
-      })
-      .setOrigin(0, 0.5)
-      .setShadow(4, 4, '#000000', 0);
+    addSmoothJoystick(this, x - 370, y, 176);
+    this.speechText = addCaption(this, x - 230, y, this.speech(), 70, this.round.phase === 'over' ? TEXT_COLORS.accent : TEXT_COLORS.plain).setOrigin(0, 0.5).setAlign('left');
   }
 
   private speech(): string {

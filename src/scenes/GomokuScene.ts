@@ -1,20 +1,22 @@
 import * as Phaser from 'phaser';
+import { addBoard, addNightSky } from '../boards';
 import { chooseMove } from '../gomoku/computer';
 import { emptyBoard, SIZE, winningCells } from '../gomoku/rules';
+import { addSmoothJoystick } from '../joystick';
 import { COMMON, GAME_NAMES, t } from '../language';
 import { levelName, type Level } from '../levels';
-import { drawMark } from '../marks';
+import { addMark } from '../marks';
+import { addButton, addTitle, TEXT_COLORS } from '../race/ui';
 import { addResult, loadScore } from '../scores';
-import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
+import { COLORS } from '../theme';
 import { freeCells, opponentOf, placeMark, type Board, type Mark } from '../ticTacToe/rules';
-import { addButton, addLevelScore, addScanlines, onResize } from '../ui';
+import { addCaption, addLevelScore, onResize } from '../ui';
 
 const PLAYER: Mark = 'X';
 const COMPUTER: Mark = 'O';
 const CELL = 80;
 const BOARD = SIZE * CELL;
-const LINE = 4;
-const MARK_PIXEL = 7;
+const MARK_SIDE = 62;
 /** Chwila na narysowanie znaku gracza, zanim komputer zacznie liczyć. */
 const THINKING_MS = 350;
 
@@ -33,6 +35,7 @@ export class GomokuScene extends Phaser.Scene {
   /** Pole pod palcem. Znak staje na nim dopiero po oderwaniu palca. */
   private aimed: number | null = null;
   private aim!: Phaser.GameObjects.Graphics;
+  private aimMark!: Phaser.GameObjects.Image;
 
   constructor() {
     super('gomoku');
@@ -44,17 +47,13 @@ export class GomokuScene extends Phaser.Scene {
     this.aimed = null;
   }
 
-  preload(): void {
-    if (!this.textures.exists('mascot')) this.load.svg('mascot', 'mascot.svg');
-  }
-
   create(): void {
+    addNightSky(this);
     this.addHeader();
-    addLevelScore(this, 270 + this.spare() * 0.25, loadScore('gomoku', this.round.level));
+    addLevelScore(this, 304 + this.spare() * 0.25, loadScore('gomoku', this.round.level));
     this.addBoard();
     this.addSpeech();
     this.addFooter();
-    addScanlines(this);
     onResize(this, () => this.scene.restart(this.round));
 
     if (this.isOver()) return;
@@ -91,44 +90,32 @@ export class GomokuScene extends Phaser.Scene {
   private addHeader(): void {
     const x = this.scale.width / 2;
     const y = 90 + this.spare() * 0.2;
-    this.add
-      .text(x, y, t(GAME_NAMES.gomoku), { fontFamily: TITLE_FONT, fontSize: 80, color: COLORS.title })
-      .setOrigin(0.5, 0)
-      .setShadow(5, 5, COLORS.titleShadow, 0);
-    this.add
-      .text(x, y + 95, `${t(COMMON.level)}: ${levelName(this.round.level)}`, {
-        fontFamily: TEXT_FONT,
-        fontSize: 64,
-        color: COLORS.accent,
-      })
-      .setOrigin(0.5, 0);
+    addTitle(this, x, y + 40, t(GAME_NAMES.gomoku), 116);
+    addCaption(this, x, y + 136, `${t(COMMON.level)}: ${levelName(this.round.level)}`, 56, TEXT_COLORS.accent);
   }
 
   private boardCorner(): { left: number; top: number } {
-    return { left: (this.scale.width - BOARD) / 2, top: 425 + this.spare() * 0.45 };
+    return { left: Math.round((this.scale.width - BOARD) / 2), top: Math.round(425 + this.spare() * 0.45) };
   }
 
   private addBoard(): void {
     const { left: x, top: y } = this.boardCorner();
     const { board, last } = this.round;
-    const grid = this.add.graphics({ x, y }).fillStyle(COLORS.floor).fillRect(0, 0, BOARD, BOARD);
-    if (last !== null) grid.fillStyle(COLORS.computerMark, 0.3).fillRect(...corner(last), CELL, CELL);
-    grid.fillStyle(COLORS.boardLine, 0.55);
-    for (let i = 0; i <= SIZE; i++) {
-      grid.fillRect(i * CELL - LINE / 2, 0, LINE, BOARD);
-      grid.fillRect(0, i * CELL - LINE / 2, BOARD, LINE);
-    }
+    addBoard(this, { x, y, width: BOARD, height: BOARD, columns: SIZE, rows: SIZE, lines: 0.45, checks: 0.04, light: 0.24 });
+    if (last !== null) this.add.graphics({ x, y }).fillStyle(COLORS.computerMark, 0.34).fillRoundedRect(corner(last)[0] + 3, corner(last)[1] + 3, CELL - 6, CELL - 6, 12);
     this.aim = this.add.graphics({ x, y });
+    this.aimMark = addMark(this, 0, 0, PLAYER, MARK_SIDE).setVisible(false);
 
     const winning = winningCells(board);
-    const marks = this.add.graphics({ x, y });
-    const five = this.add.graphics({ x, y });
+    const five: Phaser.GameObjects.Image[] = [];
     board.forEach((mark, cell) => {
-      if (mark) drawCell(winning.includes(cell) ? five : marks, cell, mark);
+      if (!mark) return;
+      const image = addMark(this, ...this.middleOf(cell), mark, MARK_SIDE);
+      if (winning.includes(cell)) five.push(image);
     });
     if (winning.length) {
       // Zwycięska piątka miga skokowo, jak na automacie.
-      this.time.addEvent({ delay: 350, loop: true, callback: () => five.setVisible(!five.visible) });
+      this.time.addEvent({ delay: 350, loop: true, callback: () => five.forEach((mark) => mark.setVisible(!mark.visible)) });
     }
   }
 
@@ -155,28 +142,30 @@ export class GomokuScene extends Phaser.Scene {
     return this.round.board[cell] ? null : cell;
   }
 
+  /** Środek pola na ekranie. */
+  private middleOf(cell: number): [x: number, y: number] {
+    const { left, top } = this.boardCorner();
+    const [x, y] = corner(cell);
+    return [left + x + CELL / 2, top + y + CELL / 2];
+  }
+
   private aimAt(cell: number | null): void {
     if (cell === this.aimed) return;
     this.aimed = cell;
     this.aim.clear();
+    this.aimMark.setVisible(cell !== null);
     if (cell === null) return;
     const [x, y] = corner(cell);
     this.aim.fillStyle(COLORS.buttonBorder, 0.3).fillRect(x, 0, CELL, BOARD).fillRect(0, y, BOARD, CELL);
-    drawCell(this.aim, cell, PLAYER);
+    this.aimMark.setPosition(...this.middleOf(cell));
   }
 
   /** Joystick komentuje partię. */
   private addSpeech(): void {
     const x = this.scale.width / 2;
     const y = 1583 + this.spare() * 0.65;
-    this.add.image(x - 330, y, 'mascot').setDisplaySize(160, 200);
-    this.add
-      .text(x - 200, y, this.speech(), {
-        fontFamily: TEXT_FONT,
-        fontSize: 84,
-        color: this.isOver() ? COLORS.accent : COLORS.text,
-      })
-      .setOrigin(0, 0.5);
+    addSmoothJoystick(this, x - 330, y, 160);
+    addCaption(this, x - 190, y, this.speech(), 76, this.isOver() ? TEXT_COLORS.accent : TEXT_COLORS.plain).setOrigin(0, 0.5).setAlign('left');
   }
 
   private speech(): string {
@@ -216,11 +205,6 @@ export class GomokuScene extends Phaser.Scene {
 /** Lewy górny róg pola na planszy. */
 function corner(cell: number): [x: number, y: number] {
   return [(cell % SIZE) * CELL, Math.floor(cell / SIZE) * CELL];
-}
-
-function drawCell(graphics: Phaser.GameObjects.Graphics, cell: number, mark: Mark): void {
-  const [x, y] = corner(cell);
-  drawMark(graphics, x + CELL / 2, y + CELL / 2, mark, MARK_PIXEL);
 }
 
 function newRound(level: Level, starter: Mark): Round {

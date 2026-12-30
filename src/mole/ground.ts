@@ -1,5 +1,6 @@
 import type * as Phaser from 'phaser';
-import { clamp, drawBalls, lightOn, noise, Picture, PIXEL, ramp, random, shade, smoothstep, toRgb } from '../pixels';
+import { PIXEL } from '../pixels';
+import { clamp, drawBalls, lightOn, noise, Picture, ramp, random, shade, smoothstep, toRgb } from '../race/paint';
 import { COLUMNS, ROWS, type Maze } from './maze';
 
 const IMAGE = 'mole-ground';
@@ -47,7 +48,7 @@ function paint(maze: Maze, place: Place): Picture {
   const cell = place.cell / PIXEL;
   paintSoil(picture, maze, left, top, cell);
   paintSky(picture, top);
-  return picture;
+  return picture.smooth();
 }
 
 function paintSky(picture: Picture, horizon: number): void {

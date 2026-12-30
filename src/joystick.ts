@@ -1,5 +1,7 @@
 import type * as Phaser from 'phaser';
-import { clamp, drawBalls, lightOn, noise, Picture, PIXEL, ramp, shade, toRgb } from './pixels';
+import * as pixels from './pixels';
+import { clamp, lightOn, noise, PIXEL, ramp, toRgb } from './pixels';
+import * as smooth from './race/paint';
 
 /** Rysunek ma 48 na 60 jednostek, tak jak mascot.svg. */
 const WIDTH = 48;
@@ -18,13 +20,26 @@ const INK = toRgb(0x0a0807);
 /** Joystick w okularach w wysokiej rozdzielczości, o szerokości podanej w pikselach ekranu. */
 export function addJoystick(scene: Phaser.Scene, x: number, y: number, width: number): Phaser.GameObjects.Image {
   const name = `joystick-${width}`;
-  if (!scene.textures.exists(name)) paint(Math.round(width / PIXEL)).addTo(scene, name);
+  if (!scene.textures.exists(name)) paint(Math.round(width / PIXEL), pixels).addTo(scene, name);
   return scene.add.image(x, y, name).setScale(PIXEL);
 }
 
-function paint(width: number): Picture {
+/** Ten sam joystick bez widocznych pikseli. */
+export function addSmoothJoystick(scene: Phaser.Scene, x: number, y: number, width: number): Phaser.GameObjects.Image {
+  const name = `joystick-smooth-${width}`;
+  if (!scene.textures.exists(name)) {
+    const picture = new smooth.Picture(width, Math.round((width / WIDTH) * HEIGHT));
+    paint(width, smooth, picture);
+    picture.smooth().addTo(scene, name);
+  }
+  return scene.add.image(x, y, name);
+}
+
+/** Narzędzia do malowania: z pixels.ts wychodzą ostre piksele, a z paint.ts gładkie barwy. */
+type Tools = Pick<typeof pixels, 'shade' | 'drawBalls'>;
+
+function paint(width: number, { shade, drawBalls }: Tools, picture = new pixels.Picture(width, Math.round((width / WIDTH) * HEIGHT))): pixels.Picture {
   const unit = width / WIDTH;
-  const picture = new Picture(width, Math.round(unit * HEIGHT));
   /** Maluje prostokąt podany w jednostkach. Punkt w środku ma współrzędne od 0 do 1. */
   const box = (x: number, y: number, w: number, h: number, color: (u: number, v: number, px: number, py: number) => void) => {
     const [left, right, top, bottom] = [x, x + w, y, y + h].map((value) => Math.round(value * unit)) as [number, number, number, number];

@@ -1,7 +1,8 @@
 import * as Phaser from 'phaser';
 import { t } from './language';
+import * as smooth from './race/ui';
 import type { Score } from './scores';
-import { COLORS, TEXT_FONT, TITLE_FONT } from './theme';
+import { COLORS, TEXT_FONT } from './theme';
 
 interface ButtonOptions {
   x: number;
@@ -56,26 +57,22 @@ export function addButton(scene: Phaser.Scene, options: ButtonOptions): Phaser.G
   return button;
 }
 
-/** Wygrane, remisy i porażki z komputerem, każde w kolorze swojej strony. */
-export function addLevelScore(scene: Phaser.Scene, y: number, { wins, draws, losses }: Score): void {
-  const columns: [string, number, number][] = [
-    [t({ en: 'You', pl: 'Ty' }), wins, COLORS.playerMark],
-    [t({ en: 'Draws', pl: 'Remisy' }), draws, COLORS.stripes[4]!],
-    [t({ en: 'Computer', pl: 'Komputer' }), losses, COLORS.computerMark],
-  ];
-  columns.forEach(([label, value, color], i) => {
-    const x = scene.scale.width / 2 + (i - 1) * 320;
-    const css = Phaser.Display.Color.IntegerToColor(color).rgba;
-    scene.add.text(x, y, label, { fontFamily: TEXT_FONT, fontSize: 56, color: css }).setOrigin(0.5, 0);
-    scene.add.text(x, y + 62, `${value}`, { fontFamily: TITLE_FONT, fontSize: 56, color: css }).setOrigin(0.5, 0);
-  });
+/** Zwykły napis w małych grach, z miękkim cieniem, żeby był czytelny na obrazku. */
+export function addCaption(scene: Phaser.Scene, x: number, y: number, words: string, size: number, color = smooth.TEXT_COLORS.plain): Phaser.GameObjects.Text {
+  return smooth.addLabel(scene, x, y, words, size, color).setShadow(0, 3, '#05040f', 6, false, true);
 }
 
-/** Delikatne poziome linie starego telewizora na całym ekranie. */
-export function addScanlines(scene: Phaser.Scene): void {
-  const { width, height } = scene.scale;
-  const lines = scene.add.graphics().fillStyle(0x000000, 0.16);
-  for (let y = 0; y < height; y += 12) lines.fillRect(0, y, width, 4);
+/** Podpis, a pod nim liczba: punkty, rekord albo poziom. Zwraca liczbę, żeby dało się ją zmieniać. */
+export function addCounter(scene: Phaser.Scene, x: number, y: number, label: string, value: number, color = smooth.TEXT_COLORS.plain): Phaser.GameObjects.Text {
+  addCaption(scene, x, y, label, 50, color);
+  return addCaption(scene, x, y + 58, `${value}`, 60, color).setFontFamily(smooth.TITLE_FONT);
+}
+
+/** Wygrane, remisy i porażki z komputerem, każde w kolorze swojej strony. */
+export function addLevelScore(scene: Phaser.Scene, y: number, { wins, draws, losses }: Score): void {
+  addCounter(scene, scene.scale.width / 2 - 320, y, t({ en: 'You', pl: 'Ty' }), wins, '#ff7a5c');
+  addCounter(scene, scene.scale.width / 2, y, t({ en: 'Draws', pl: 'Remisy' }), draws);
+  addCounter(scene, scene.scale.width / 2 + 320, y, t({ en: 'Computer', pl: 'Komputer' }), losses, smooth.TEXT_COLORS.accent);
 }
 
 /** Po obróceniu telefonu lub zmianie rozmiaru okna układa ekran od nowa. */

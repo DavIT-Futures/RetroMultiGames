@@ -1,12 +1,12 @@
 import * as Phaser from 'phaser';
 import {
-  addBackdrop,
   blockFrame,
   BLOCKS_IMAGE,
   drawBlocks,
   outlineFrame,
   VANISH_FRAMES,
   vanishFrame,
+  addWall,
 } from '../blocks/art';
 import {
   cellsOf,
@@ -26,12 +26,12 @@ import {
   shift,
   type Game,
 } from '../blocks/rules';
-import { addJoystick } from '../joystick';
+import { addBoard } from '../boards';
+import { addSmoothJoystick } from '../joystick';
 import { COMMON, GAME_NAMES, t } from '../language';
-import { PIXEL } from '../pixels';
+import { addButton, addTitle, fitText, TEXT_COLORS } from '../race/ui';
 import { loadRecord, saveRecord } from '../records';
-import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
-import { addButton, onResize } from '../ui';
+import { addCaption, addCounter, onResize } from '../ui';
 
 /** Bok pola planszy. */
 const CELL = 64;
@@ -169,8 +169,8 @@ export class BlocksScene extends Phaser.Scene {
       this.show('over');
       return;
     }
-    this.scoreText.setText(`${game.score}`);
-    this.recordText.setText(`${this.round.record}`);
+    fitWindow(this.scoreText.setText(`${game.score}`));
+    fitWindow(this.recordText.setText(`${this.round.record}`));
     this.levelText.setText(`${levelOf(game)}`);
     this.drawGame();
   }
@@ -311,27 +311,21 @@ export class BlocksScene extends Phaser.Scene {
   }
 
   private boardPlace(): { left: number; top: number } {
-    // Parzyste liczby, żeby plansza trafiała w piksele tła.
-    const even = (value: number) => Math.round(value / PIXEL) * PIXEL;
-    return { left: even(this.scale.width / 2 - 490), top: even(212 + this.spare() * 0.45) };
+    // Całe piksele, żeby klocki zostały ostre.
+    return { left: Math.round(this.scale.width / 2 - 490), top: Math.round(212 + this.spare() * 0.45) };
   }
 
   private addTitle(): void {
-    this.add
-      .text(this.scale.width / 2, 75 + this.spare() * 0.25, t(GAME_NAMES.blocks), {
-        fontFamily: TITLE_FONT,
-        fontSize: 80,
-        color: COLORS.title,
-      })
-      .setOrigin(0.5, 0)
-      .setShadow(5, 5, COLORS.titleShadow, 0);
+    addTitle(this, this.scale.width / 2, 112 + this.spare() * 0.25, t(GAME_NAMES.blocks), 116);
   }
 
   private addBoard(): void {
     const { left, top } = this.boardPlace();
     const x = this.panelX() - PANEL_WIDTH / 2;
-    const windows = Object.values(WINDOWS).map(({ y, height }) => ({ x, y: top + y, width: PANEL_WIDTH, height }));
-    addBackdrop(this, { x: left, y: top, width: COLUMNS * CELL, height: ROWS * CELL }, windows);
+    const board = { x: left, y: top, width: COLUMNS * CELL, height: ROWS * CELL };
+    addWall(this, board);
+    addBoard(this, { ...board, columns: COLUMNS, rows: ROWS });
+    for (const { y, height } of Object.values(WINDOWS)) addBoard(this, { x, y: top + y, width: PANEL_WIDTH, height, border: 7 });
     this.blocks = this.add.blitter(left, top, BLOCKS_IMAGE);
   }
 
@@ -345,21 +339,14 @@ export class BlocksScene extends Phaser.Scene {
     const { top } = this.boardPlace();
     const x = this.panelX();
     const { game, record } = this.round;
-    const addLabel = (y: number, label: string, color: string) =>
-      this.add.text(x, top + y + 6, label, { fontFamily: TEXT_FONT, fontSize: 56, color }).setOrigin(0.5, 0);
-    const addNumber = ({ y }: { y: number }, label: string, value: number, color: string) => {
-      addLabel(y, label, color);
-      return this.add
-        .text(x, top + y + 76, `${value}`, { fontFamily: TITLE_FONT, fontSize: 48, color })
-        .setOrigin(0.5, 0);
-    };
+    const addNumber = ({ y }: { y: number }, label: string, value: number, color?: string) => fitWindow(addCounter(this, x, top + y + 44, label, value, color));
 
-    addLabel(WINDOWS.next.y, t({ en: 'Next', pl: 'Następny' }), COLORS.text);
+    addCaption(this, x, top + WINDOWS.next.y + 44, t({ en: 'Next', pl: 'Następny' }), 50);
     this.nextBlock = this.add.blitter(x, top + 154, BLOCKS_IMAGE);
-    this.scoreText = addNumber(WINDOWS.score, t(COMMON.score), game.score, COLORS.text);
-    this.recordText = addNumber(WINDOWS.record, t(COMMON.record), record, COLORS.accent);
-    this.levelText = addNumber(WINDOWS.level, t(COMMON.level), levelOf(game), COLORS.text);
-    addJoystick(this, x, top + ROWS * CELL + FRAME, 256).setOrigin(0.5, 1);
+    this.scoreText = addNumber(WINDOWS.score, t(COMMON.score), game.score);
+    this.recordText = addNumber(WINDOWS.record, t(COMMON.record), record, TEXT_COLORS.accent);
+    this.levelText = addNumber(WINDOWS.level, t(COMMON.level), levelOf(game));
+    addSmoothJoystick(this, x, top + ROWS * CELL + FRAME, 256).setOrigin(0.5, 1);
   }
 
   private drawGame(): void {
@@ -399,15 +386,8 @@ export class BlocksScene extends Phaser.Scene {
   /** Joystick podpowiada i komentuje. */
   private addSpeech(): void {
     const { top } = this.boardPlace();
-    this.add
-      .text(this.scale.width / 2, (top + ROWS * CELL + FRAME + this.footerY() - 62) / 2, this.speech(), {
-        fontFamily: TEXT_FONT,
-        fontSize: 60,
-        color: this.round.phase === 'over' ? COLORS.accent : COLORS.text,
-        align: 'center',
-      })
-      .setOrigin(0.5)
-      .setShadow(4, 4, '#000000', 0);
+    const y = (top + ROWS * CELL + FRAME + this.footerY() - 62) / 2;
+    addCaption(this, this.scale.width / 2, y, this.speech(), 54, this.round.phase === 'over' ? TEXT_COLORS.accent : TEXT_COLORS.plain);
   }
 
   private speech(): string {
@@ -447,6 +427,9 @@ export class BlocksScene extends Phaser.Scene {
     });
   }
 }
+
+/** Wielkie wyniki muszą zmieścić się w okienku. */
+const fitWindow = (text: Phaser.GameObjects.Text) => fitText(text.setScale(1), PANEL_WIDTH - 24);
 
 function newRound(): Round {
   return { game: newGame(), phase: 'ready', record: loadRecord('blocks'), newRecord: false };

@@ -1,10 +1,12 @@
 import * as Phaser from 'phaser';
+import { addNightSky } from '../boards';
 import { COMMON, t, type Words } from '../language';
 import { LEVELS } from '../levels';
+import { addButton, addLabel, addPlate, addTitle, fitText, pressable, TEXT_COLORS, TITLE_FONT } from '../race/ui';
 import { loadScore, type LevelGame } from '../scores';
-import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
-import { addButton, addScanlines, onResize } from '../ui';
+import { addCaption, onResize } from '../ui';
 
+const BUTTON_WIDTH = 900;
 const BUTTON_HEIGHT = 210;
 const BUTTON_STEP = 250;
 
@@ -20,39 +22,27 @@ export class LevelScene extends Phaser.Scene {
   }
 
   create(): void {
+    addNightSky(this);
     const { width, height } = this.scale;
     const top = height * 0.07;
-    t(this.gameName).split('\n').forEach((line, i) => {
-      this.add
-        .text(width / 2, top + i * 130, line, { fontFamily: TITLE_FONT, fontSize: 96, color: COLORS.title })
-        .setOrigin(0.5, 0)
-        .setShadow(6, 6, COLORS.titleShadow, 0);
-    });
-    if (this.hint) {
-      this.add
-        .text(width / 2, top + 150, t(this.hint), { fontFamily: TEXT_FONT, fontSize: 64, color: COLORS.text })
-        .setOrigin(0.5, 0);
-    }
-    this.add
-      .text(width / 2, top + 290, t({ en: 'Choose a level', pl: 'Wybierz poziom' }), { fontFamily: TEXT_FONT, fontSize: 80, color: COLORS.accent })
-      .setOrigin(0.5, 0);
+    t(this.gameName).split('\n').forEach((line, i) => addTitle(this, width / 2, top + 50 + i * 130, line, 128));
+    if (this.hint) addCaption(this, width / 2, top + 190, t(this.hint), 60);
+    addCaption(this, width / 2, top + 330, t({ en: 'Choose a level', pl: 'Wybierz poziom' }), 72, TEXT_COLORS.accent);
 
     // Przyciski na środku miejsca między nagłówkiem a powrotem do menu.
     const middle = (top + 400 + height - 230) / 2;
     LEVELS.forEach(({ id, name }, i) => {
       const { wins, draws, losses } = loadScore(this.gameKey, id);
-      addButton(this, {
-        x: width / 2,
-        y: middle + (i - (LEVELS.length - 1) / 2) * BUTTON_STEP,
-        width: 900,
-        height: BUTTON_HEIGHT,
-        label: t(name),
-        details: t({
-          en: `Wins ${wins}  Draws ${draws}  Losses ${losses}`,
-          pl: `Wygrane ${wins}  Remisy ${draws}  Porażki ${losses}`,
-        }),
-        onPress: () => this.scene.start(this.gameKey, { level: id }),
+      const details = t({
+        en: `Wins ${wins}  Draws ${draws}  Losses ${losses}`,
+        pl: `Wygrane ${wins}  Remisy ${draws}  Porażki ${losses}`,
       });
+      const button = this.add.container(width / 2, middle + (i - (LEVELS.length - 1) / 2) * BUTTON_STEP, [
+        addPlate(this, 0, 0, BUTTON_WIDTH, BUTTON_HEIGHT, 'plain'),
+        addLabel(this, 0, -36, t(name), 74).setFontFamily(TITLE_FONT),
+        fitText(addLabel(this, 0, 48, details, 50, TEXT_COLORS.accent), BUTTON_WIDTH - 60),
+      ]);
+      pressable(button.setSize(BUTTON_WIDTH, BUTTON_HEIGHT), () => this.scene.start(this.gameKey, { level: id }));
     });
 
     addButton(this, {
@@ -62,7 +52,6 @@ export class LevelScene extends Phaser.Scene {
       label: t(COMMON.menu),
       onPress: () => this.scene.start('title'),
     });
-    addScanlines(this);
     onResize(this, () => this.scene.restart());
   }
 }

@@ -29,13 +29,14 @@ npm run dev
 - `src/mole/`: Kret: losowanie tuneli, zasady, rysunki postaci i tło z tunelami.
 - `src/blocks/`: zasady i rysunki Klocków.
 - `src/pixels.ts` i `src/joystick.ts`: malowanie grafiki w stylu Amigi 1200 (odcienie, raster, światło) i joystick w tej jakości.
+- `src/boards.ts`: gładkie plansze w ramach i tło ekranu dla małych gier, a `src/snake/art.ts`, `src/blocks/art.ts` i `src/mole/`: ich rysunki.
 - `src/race/`: Poślizg: trasy (`tracks.ts`), nowe trasy bez końca (`newTracks.ts`, kształty układa `trackMaker.ts`), mistrzostwa (`championship.ts`), gładkie rysowanie (`paint.ts`), napisy i przyciski (`ui.ts`), rzeźba terenu (`relief.ts`), koleiny i guma (`wear.ts`), auta (`garage.ts`), jazda i rywale (`rules.ts`), pora dnia i pogoda (`weather.ts`), rysunki tras, aut i pulpitu oraz zapis wyników.
 - `src/records.ts`: zapis rekordów w grach na punkty.
 - `src/controls.ts` i `src/grid.ts`: sterowanie przesunięciem palca i kierunki na planszy.
 - `src/language.ts`: języki. Każdy napis podaj w obu: `t({ en: 'Play', pl: 'Graj' })`. Domyślny jest angielski, a język zmienia przełącznik na ekranie tytułowym.
 - `src/ui.ts`: wspólne przyciski i linie starego telewizora.
 - `src/theme.ts` i `src/links.ts`: kolory, czcionki i adresy linków.
-- `public/mascot.svg`: joystick w okularach na stronę i do komentarzy w grach.
+- `public/mascot.svg`: joystick w okularach na stronę.
 - `site/`: strona projektu, a w `site/ekrany/` zrzuty ekranów gier (1080 na 2160).
 - `android/`: aplikacja na Androida (Capacitor).
 

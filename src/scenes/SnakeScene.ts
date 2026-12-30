@@ -1,8 +1,12 @@
 import * as Phaser from 'phaser';
+import { addBoard, addNightSky } from '../boards';
 import { SwipeControls } from '../controls';
-import { STEPS, type Direction } from '../grid';
+import type { Direction } from '../grid';
+import { addSmoothJoystick } from '../joystick';
 import { COMMON, GAME_NAMES, t } from '../language';
+import { addButton, addTitle, TEXT_COLORS } from '../race/ui';
 import { loadRecord, saveRecord } from '../records';
+import { APPLE_IMAGE, BODY_IMAGE, bodyFrame, drawSnakeArt, HEAD_IMAGE, headFrame, Layer } from '../snake/art';
 import {
   COLUMNS,
   isOver,
@@ -14,19 +18,9 @@ import {
   turn,
   type Game,
 } from '../snake/rules';
-import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
-import { addButton, addScanlines, onResize } from '../ui';
+import { addCaption, addCounter, onResize } from '../ui';
 
-const PIXEL = 8;
-/** Pole planszy ma 7 na 7 dużych pikseli. */
-const CELL = 7 * PIXEL;
-const FRAME = 12;
-
-const APPLE: { color: number; rows: string[] }[] = [
-  { color: COLORS.playerMark, rows: ['.......', '.......', '.##.##.', '#######', '#######', '.#####.', '..#.#..'] },
-  { color: COLORS.snake, rows: ['...##..', '...#...'] },
-  { color: COLORS.stripes[4]!, rows: ['.......', '.......', '.......', '.#.....'] },
-];
+const CELL = 56;
 
 type Phase = 'ready' | 'playing' | 'paused' | 'over';
 
@@ -42,8 +36,11 @@ export class SnakeScene extends Phaser.Scene {
   private round!: Round;
   private sinceStep = 0;
   private readonly controls = new SwipeControls();
-  private snake!: Phaser.GameObjects.Graphics;
-  private food!: Phaser.GameObjects.Graphics;
+  private snake!: Phaser.GameObjects.Container;
+  private shadows!: Phaser.GameObjects.Blitter;
+  private body!: Phaser.GameObjects.Blitter;
+  private head!: Phaser.GameObjects.Image;
+  private food!: Phaser.GameObjects.Image;
   private scoreText!: Phaser.GameObjects.Text;
   private recordText!: Phaser.GameObjects.Text;
 
@@ -57,16 +54,13 @@ export class SnakeScene extends Phaser.Scene {
     this.sinceStep = 0;
   }
 
-  preload(): void {
-    if (!this.textures.exists('mascot')) this.load.svg('mascot', 'mascot.svg');
-  }
-
   create(): void {
+    drawSnakeArt(this, CELL);
+    addNightSky(this);
     this.addHeader();
     this.addBoard();
     this.addSpeech();
     this.addFooter();
-    addScanlines(this);
     this.drawGame();
     this.controls.listen(this, {
       steer: (direction) => this.steer(direction),
@@ -143,92 +137,50 @@ export class SnakeScene extends Phaser.Scene {
   private addHeader(): void {
     const x = this.scale.width / 2;
     const y = 100 + this.spare() * 0.25;
-    this.add
-      .text(x, y + 20, t(GAME_NAMES.snake), { fontFamily: TITLE_FONT, fontSize: 80, color: COLORS.title })
-      .setOrigin(0.5, 0)
-      .setShadow(5, 5, COLORS.titleShadow, 0);
+    addTitle(this, x, y + 62, t(GAME_NAMES.snake), 116);
 
-    const addNumber = (offset: number, label: string, value: number, color: string) => {
-      this.add.text(x + offset, y, label, { fontFamily: TEXT_FONT, fontSize: 56, color }).setOrigin(0.5, 0);
-      return this.add
-        .text(x + offset, y + 62, `${value}`, { fontFamily: TITLE_FONT, fontSize: 56, color })
-        .setOrigin(0.5, 0);
-    };
-    this.scoreText = addNumber(-370, t(COMMON.score), this.round.game.score, COLORS.text);
-    this.recordText = addNumber(370, t(COMMON.record), this.round.record, COLORS.accent);
+    this.scoreText = addCounter(this, x - 370, y + 28, t(COMMON.score), this.round.game.score);
+    this.recordText = addCounter(this, x + 370, y + 28, t(COMMON.record), this.round.record, TEXT_COLORS.accent);
   }
 
   private addBoard(): void {
     const width = COLUMNS * CELL;
     const height = ROWS * CELL;
-    const left = (this.scale.width - width) / 2;
-    const top = 290 + this.spare() * 0.45;
-    this.add
-      .graphics({ x: left, y: top })
-      .fillStyle(COLORS.boardLine)
-      .fillRect(-FRAME, -FRAME, width + 2 * FRAME, height + 2 * FRAME)
-      .fillStyle(COLORS.floor)
-      .fillRect(0, 0, width, height);
-    this.food = this.add.graphics({ x: left, y: top });
-    this.snake = this.add.graphics({ x: left, y: top });
+    const left = Math.round((this.scale.width - width) / 2);
+    const top = Math.round(290 + this.spare() * 0.45);
+    addBoard(this, { x: left, y: top, width, height, columns: COLUMNS, rows: ROWS, look: 'lawn', lines: 0.02, checks: 0.07 });
+    this.food = this.add.image(0, 0, APPLE_IMAGE);
+    this.shadows = this.add.blitter(5, 8, BODY_IMAGE);
+    this.body = this.add.blitter(0, 0, BODY_IMAGE);
+    this.head = this.add.image(0, 0, HEAD_IMAGE);
+    this.snake = this.add.container(0, 0, [this.shadows, this.body, this.head]);
+    this.add.container(left, top, [this.food, this.snake]);
   }
 
   private drawGame(): void {
     const { snake, food, direction } = this.round.game;
-    this.food.clear();
-    if (food) {
-      for (const { color, rows } of APPLE) {
-        this.food.fillStyle(color);
-        rows.forEach((row, r) =>
-          [...row].forEach((pixel, c) => {
-            if (pixel === '#') this.food.fillRect(food.x * CELL + c * PIXEL, food.y * CELL + r * PIXEL, PIXEL, PIXEL);
-          }),
-        );
-      }
-    }
+    this.food.setVisible(!!food);
+    if (food) this.food.setPosition(center(food.x), center(food.y));
 
-    // Wąż ma 5 pikseli grubości, więc widać przerwę, gdy leży obok siebie. Kolejne pola łączy prostokąt.
-    this.snake.clear().fillStyle(COLORS.snake);
+    this.shadows.clear();
+    this.body.clear();
     snake.forEach((cell, i) => {
-      const next = snake[i + 1] ?? cell;
-      this.snake.fillRect(
-        Math.min(cell.x, next.x) * CELL + PIXEL,
-        Math.min(cell.y, next.y) * CELL + PIXEL,
-        Math.abs(cell.x - next.x) * CELL + 5 * PIXEL,
-        Math.abs(cell.y - next.y) * CELL + 5 * PIXEL,
-      );
+      const neighbors = [snake[i - 1], snake[i + 1]];
+      const [x, y] = [cell.x * CELL, cell.y * CELL];
+      this.shadows.create(x, y, bodyFrame(cell, neighbors, Layer.Shadow));
+      // Ciemniejsza łatka na co drugim polu.
+      this.body.create(x, y, bodyFrame(cell, neighbors, i % 2 ? Layer.Patterned : Layer.Plain));
     });
-    // Ciemniejsza łatka na co drugim polu.
-    this.snake.fillStyle(COLORS.snakePattern);
-    snake.forEach(({ x, y }, i) => {
-      if (i % 2) this.snake.fillRect(x * CELL + 2 * PIXEL, y * CELL + 2 * PIXEL, 3 * PIXEL, 3 * PIXEL);
-    });
-    // Oczy z przodu głowy, po obu stronach.
     const [head] = snake;
-    const ahead = STEPS[direction];
-    this.snake.fillStyle(COLORS.floor);
-    for (const side of [-1, 1]) {
-      this.snake.fillRect(
-        head!.x * CELL + (3 + ahead.x + side * ahead.y) * PIXEL,
-        head!.y * CELL + (3 + ahead.y + side * ahead.x) * PIXEL,
-        PIXEL,
-        PIXEL,
-      );
-    }
+    this.head.setPosition(center(head!.x), center(head!.y)).setFrame(headFrame(direction));
   }
 
   /** Joystick podpowiada i komentuje. */
   private addSpeech(): void {
     const x = this.scale.width / 2;
     const y = 1565 + this.spare() * 0.65;
-    this.add.image(x - 370, y, 'mascot').setDisplaySize(192, 240);
-    this.add
-      .text(x - 230, y, this.speech(), {
-        fontFamily: TEXT_FONT,
-        fontSize: 80,
-        color: this.round.phase === 'over' ? COLORS.accent : COLORS.text,
-      })
-      .setOrigin(0, 0.5);
+    addSmoothJoystick(this, x - 370, y, 192);
+    addCaption(this, x - 230, y, this.speech(), 70, this.round.phase === 'over' ? TEXT_COLORS.accent : TEXT_COLORS.plain).setOrigin(0, 0.5).setAlign('left');
   }
 
   private speech(): string {
@@ -266,6 +218,9 @@ export class SnakeScene extends Phaser.Scene {
     });
   }
 }
+
+/** Środek pola w pikselach planszy. */
+const center = (cell: number): number => (cell + 0.5) * CELL;
 
 function newRound(): Round {
   return { game: newGame(), phase: 'ready', record: loadRecord('snake'), newRecord: false };

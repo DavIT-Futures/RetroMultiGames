@@ -192,18 +192,6 @@ export class Picture {
     for (let i = 0; i * frameWidth < this.width; i++) texture.add(i, 0, i * frameWidth, 0, frameWidth, this.height);
   }
 
-  /** Kopia w rozmiarze ekranu. Blitter z Phasera nie umie powiększać. */
-  enlarged(): Picture {
-    const copy = new Picture(this.width * PIXEL, this.height * PIXEL);
-    const from = new Uint32Array(this.image.data.buffer);
-    const to = new Uint32Array(copy.image.data.buffer);
-    for (let y = 0; y < copy.height; y++) {
-      const row = Math.floor(y / PIXEL) * this.width;
-      for (let x = 0; x < copy.width; x++) to[y * copy.width + x] = from[row + Math.floor(x / PIXEL)]!;
-    }
-    return copy;
-  }
-
   paste(other: Picture, left: number, top: number): void {
     const { data } = other.image;
     for (let y = 0; y < other.height; y++) {
@@ -236,21 +224,35 @@ export interface Ball {
 export function drawBalls(picture: Picture, balls: Ball[], centerX: number, centerY: number, quarters = 0, paint = shade): void {
   const cos = [1, 0, -1, 0][quarters]!;
   const sin = [0, 1, 0, -1][quarters]!;
-  for (let py = 0; py < picture.height; py++) {
-    for (let px = 0; px < picture.width; px++) {
+  const { width, height } = picture;
+  // Każda bryła sprawdza tylko piksele w swoim prostokącie, a wygrywa najwyższa.
+  const tops = new Float64Array(width * height).fill(-Infinity);
+  const owners = new Int16Array(width * height).fill(-1);
+  balls.forEach((ball, index) => {
+    const middleX = centerX + ball.x * cos - ball.y * sin;
+    const middleY = centerY + ball.x * sin + ball.y * cos;
+    const [halfX, halfY] = cos ? [ball.rx, ball.ry] : [ball.ry, ball.rx];
+    const rz = ball.rz ?? Math.min(ball.rx, ball.ry);
+    const [right, bottom] = [Math.min(width, Math.ceil(middleX + halfX)), Math.min(height, Math.ceil(middleY + halfY))];
+    for (let py = Math.max(0, Math.floor(middleY - halfY)); py < bottom; py++) {
+      for (let px = Math.max(0, Math.floor(middleX - halfX)); px < right; px++) {
+        const inside = 1 - ((px + 0.5 - middleX) / halfX) ** 2 - ((py + 0.5 - middleY) / halfY) ** 2;
+        if (inside <= 0) continue;
+        const z = (ball.z ?? 0) + rz * Math.sqrt(inside);
+        const i = py * width + px;
+        if (z > tops[i]!) [tops[i], owners[i]] = [z, index];
+      }
+    }
+  });
+  for (let py = 0; py < height; py++) {
+    for (let px = 0; px < width; px++) {
+      const found = balls[owners[py * width + px]!];
+      if (!found) continue;
+      const top = tops[py * width + px]!;
       const sx = px + 0.5 - centerX;
       const sy = py + 0.5 - centerY;
       const x = sx * cos + sy * sin;
       const y = sy * cos - sx * sin;
-      let top = -Infinity;
-      let found: Ball | null = null;
-      for (const ball of balls) {
-        const inside = 1 - ((x - ball.x) / ball.rx) ** 2 - ((y - ball.y) / ball.ry) ** 2;
-        if (inside <= 0) continue;
-        const z = (ball.z ?? 0) + (ball.rz ?? Math.min(ball.rx, ball.ry)) * Math.sqrt(inside);
-        if (z > top) [top, found] = [z, ball];
-      }
-      if (!found) continue;
       const rz = found.rz ?? Math.min(found.rx, found.ry);
       const nx = (x - found.x) / found.rx ** 2;
       const ny = (y - found.y) / found.ry ** 2;

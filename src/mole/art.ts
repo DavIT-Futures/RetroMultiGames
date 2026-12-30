@@ -1,10 +1,12 @@
 import type * as Phaser from 'phaser';
 import type { Direction } from '../grid';
-import { drawBalls, lightOn, noise, Picture, PIXEL, ramp, shade, toRgb, type Ball, type Ramp } from '../pixels';
+import { drawBalls, lightOn, noise, Picture, ramp, shade, toRgb, type Ball, type Ramp } from '../race/paint';
 import { COLORS } from '../theme';
 
 /** Postacie widziane z góry. Każda ma osobne klatki na cztery strony, żeby światło zawsze padało z lewej od góry. */
-const FRAME = 48;
+const FRAME = 96;
+/** Tyle pikseli ekranu ma jednostka, w której opisane są kształty. */
+const UNIT = 2;
 const STEPS_IN_WALK = 8;
 const QUARTERS: Record<Direction, number> = { up: 0, right: 1, down: 2, left: 3 };
 
@@ -14,8 +16,8 @@ export const ONION_IMAGE = 'onion';
 export const SEED_IMAGE = 'seed';
 export const MOUND_IMAGE = 'mound';
 /** Boki obrazków na ekranie. */
-export const SEED_SIZE = 12 * PIXEL;
-export const MOUND_SIZE = 36 * PIXEL;
+export const SEED_SIZE = 12 * UNIT;
+export const MOUND_SIZE = 36 * UNIT;
 export const SCARED_IMAGE = 'weasel-scared';
 export const weaselImage = (index: number) => `weasel-${index}`;
 
@@ -66,22 +68,35 @@ export function drawArt(scene: Phaser.Scene): void {
   COATS.forEach((coat, i) => drawWalker(scene, weaselImage(i), (phase) => weaselBody(phase, coat, false)));
   drawWalker(scene, SCARED_IMAGE, (phase) => weaselBody(phase, SCARED_COAT, true));
   drawOnion().addTo(scene, ONION_IMAGE);
-  drawSeed().enlarged().addTo(scene, SEED_IMAGE);
-  drawMounds().enlarged().addFramesTo(scene, MOUND_IMAGE, MOUND_SIZE);
+  drawSeed().addTo(scene, SEED_IMAGE);
+  drawMounds().addFramesTo(scene, MOUND_IMAGE, MOUND_SIZE);
 }
 
 function drawWalker(scene: Phaser.Scene, name: string, body: (phase: number) => Ball[]): void {
   const sheet = new Picture(FRAME * STEPS_IN_WALK * 4, FRAME);
   for (let step = 0; step < STEPS_IN_WALK; step++) {
-    const balls = body((step / STEPS_IN_WALK) * Math.PI * 2);
+    const balls = enlarge(body((step / STEPS_IN_WALK) * Math.PI * 2));
     for (let quarters = 0; quarters < 4; quarters++) {
       const frame = new Picture(FRAME, FRAME);
       drawBalls(frame, balls, FRAME / 2, FRAME / 2, quarters);
-      frame.finish(OUTLINE, { x: 2, y: 3, alpha: 0.45 });
+      frame.smooth().finish(OUTLINE, { x: 4, y: 6, alpha: 0.35 });
       sheet.paste(frame, (quarters * STEPS_IN_WALK + step) * FRAME, 0);
     }
   }
   sheet.addFramesTo(scene, name, FRAME);
+}
+
+/** Przelicza bryły z jednostek na piksele ekranu. */
+function enlarge(balls: Ball[]): Ball[] {
+  return balls.map((ball) => ({
+    ...ball,
+    x: ball.x * UNIT,
+    y: ball.y * UNIT,
+    z: (ball.z ?? 0) * UNIT,
+    rx: ball.rx * UNIT,
+    ry: ball.ry * UNIT,
+    rz: (ball.rz ?? Math.min(ball.rx, ball.ry)) * UNIT,
+  }));
 }
 
 /** Aksamitny kret głową do góry: wielkie łapy grzebią na zmianę. */
@@ -164,61 +179,64 @@ function weaselBody(phase: number, { back, belly, tail }: Coat, scared: boolean)
 }
 
 function drawOnion(): Picture {
-  const size = 32;
+  const size = 32 * UNIT;
   const picture = new Picture(size, size);
   const skin = ramp(0x4a1c04, 0xa8540c, 0xf0a020, 0xffdc6a, 0xfffbe0);
   const leaf = ramp(0x123c12, 0x3a8a24, 0x9ade4a, 0xf0ffc0);
   const roots = toRgb(0xe8d2a4);
   // Szczypior: trzy wygięte źdźbła.
   for (const [lean, height] of [[-5, 9], [0.5, 12], [5.5, 8]] as const) {
-    for (let i = 0; i <= 40; i++) {
-      const t = i / 40;
-      const x = Math.round(16 + lean * t * t);
-      const y = Math.round(12 - height * t);
-      const width = t > 0.8 ? 1 : 2;
-      for (let w = 0; w < width; w++) picture.set(x + w, y, shade(leaf, 0.85 - w * 0.4 - t * 0.1, x, y));
+    for (let i = 0; i <= 80; i++) {
+      const t = i / 80;
+      const x = Math.round((16 + lean * t * t) * UNIT);
+      const y = Math.round((12 - height * t) * UNIT);
+      const width = t > 0.9 ? 1 : t > 0.75 ? 2 : t > 0.5 ? 3 : 4;
+      for (let w = 0; w < width; w++) picture.set(x + w, y, shade(leaf, 0.85 - w * 0.2 - t * 0.1, x, y));
     }
   }
-  for (const x of [13, 15, 17, 19]) for (let y = 27; y < 30; y++) picture.set(x + (x < 16 ? 27 - y : y - 27), y, roots);
+  for (const x of [13, 15, 17, 19]) {
+    for (let i = 0; i < 3 * UNIT; i++) picture.fill(x * UNIT + (x < 16 ? -i : i), 27 * UNIT + i, 2, 1, roots);
+  }
   for (let py = 0; py < size; py++) {
     for (let px = 0; px < size; px++) {
-      const y = (py + 0.5 - 19) / 9;
+      const y = ((py + 0.5) / UNIT - 19) / 9;
       if (Math.abs(y) >= 1) continue;
       // U góry bulwa zwęża się w szyjkę.
       const half = Math.sqrt(1 - y * y) * (y < -0.4 ? 1 + (y + 0.4) * 0.6 : 1) * 10.5;
-      const x = (px + 0.5 - 16) / half;
+      const x = ((px + 0.5) / UNIT - 16) / half;
       if (Math.abs(x) >= 1) continue;
       const light = lightOn(x, y, Math.sqrt(Math.max(0, 1 - x * x) * (1 - y * y)));
       const veins = Math.cos(Math.asin(x) * 9) > 0.8 ? -0.16 : 0;
       picture.set(px, py, shade(skin, 0.16 + light * 0.62 + light ** 18 * 0.6 + veins, px, py));
     }
   }
-  picture.finish(OUTLINE, { x: 2, y: 2, alpha: 0.45 });
+  picture.smooth().finish(OUTLINE, { x: 4, y: 4, alpha: 0.35 });
   return picture;
 }
 
 function drawSeed(): Picture {
-  const size = SEED_SIZE / PIXEL;
+  const size = SEED_SIZE;
   const picture = new Picture(size, size);
   const colors = ramp(0x6b3a08, 0xc9841c, 0xffcf4a, 0xfff6c8);
   for (let py = 0; py < size; py++) {
     for (let px = 0; px < size; px++) {
       // Ziarno leży na ukos i ma rowek wzdłuż.
-      const along = (px + 0.5 - 6 - (py + 0.5 - 6)) * 0.707;
-      const across = (px + 0.5 - 6 + (py + 0.5 - 6)) * 0.707;
+      const [x, y] = [(px + 0.5) / UNIT - 6, (py + 0.5) / UNIT - 6];
+      const along = (x - y) * 0.707;
+      const across = (x + y) * 0.707;
       const inside = 1 - (along / 4.9) ** 2 - (across / 2.9) ** 2;
       if (inside <= 0) continue;
       const light = lightOn((along + across) / 8, (across - along) / 8, Math.sqrt(inside));
-      picture.set(px, py, shade(colors, light * 0.95 - (Math.abs(across - 0.3) < 0.5 ? 0.25 : 0), px, py));
+      picture.set(px, py, shade(colors, light * 0.95 - Math.max(0, 1 - Math.abs(across - 0.3) / 0.7) * 0.3, px, py));
     }
   }
-  picture.finish(OUTLINE, { x: 1, y: 1, alpha: 0.4 });
+  picture.smooth().finish(OUTLINE, { x: 2, y: 2, alpha: 0.35 });
   return picture;
 }
 
 /** Dwa kopce: świeży i osypany. */
 function drawMounds(): Picture {
-  const side = MOUND_SIZE / PIXEL;
+  const side = MOUND_SIZE;
   const sheet = new Picture(side * 2, side);
   const { soilDark, soil, soilLight } = COLORS;
   const colors = ramp(soilDark, soil, soilLight, 0xc89058, 0xf4cc98);
@@ -238,8 +256,8 @@ function drawMounds(): Picture {
         colors,
       });
     }
-    drawBalls(frame, lumps, side / 2, side / 2);
-    frame.finish(OUTLINE, { x: 2, y: 2, alpha: 0.4 });
+    drawBalls(frame, enlarge(lumps), side / 2, side / 2);
+    frame.smooth().finish(OUTLINE, { x: 4, y: 4, alpha: 0.35 });
     sheet.paste(frame, i * side, 0);
   });
   return sheet;

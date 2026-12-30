@@ -1,20 +1,22 @@
 import * as Phaser from 'phaser';
+import { addNightSky } from '../boards';
+import { addSmoothJoystick } from '../joystick';
 import { COMMON, GAME_NAMES, t } from '../language';
 import { levelName, type Level } from '../levels';
-import { drawMark } from '../marks';
+import { addMark, addBars } from '../marks';
+import { addButton, addTitle, fitText, TEXT_COLORS } from '../race/ui';
 import { addResult, loadScore } from '../scores';
-import { COLORS, TEXT_FONT, TITLE_FONT } from '../theme';
 import { chooseMove } from '../ticTacToe/computer';
 import { emptyBoard, freeCells, opponentOf, placeMark, winningCells, type Board, type Mark } from '../ticTacToe/rules';
-import { addButton, addLevelScore, addScanlines, onResize } from '../ui';
+import { addCaption, addLevelScore, onResize } from '../ui';
 
 const PLAYER: Mark = 'X';
 const COMPUTER: Mark = 'O';
 const CELL = 300;
-const LINE = 16;
+const LINE = 20;
 const THINKING_MS = 600;
 
-const MARK_PIXEL = 22;
+const MARK_SIDE = 204;
 
 interface Round {
   level: Level;
@@ -26,7 +28,7 @@ interface Round {
 /** Partia kółka i krzyżyka. Gracz stawia krzyżyki, a joystick z ekranu tytułowego kółka. */
 export class TicTacToeScene extends Phaser.Scene {
   private round!: Round;
-  private marks: Phaser.GameObjects.Graphics[] = [];
+  private marks: Phaser.GameObjects.Image[] = [];
 
   constructor() {
     super('ticTacToe');
@@ -38,17 +40,13 @@ export class TicTacToeScene extends Phaser.Scene {
     this.marks = [];
   }
 
-  preload(): void {
-    if (!this.textures.exists('mascot')) this.load.svg('mascot', 'mascot.svg');
-  }
-
   create(): void {
+    addNightSky(this);
     this.addHeader();
-    addLevelScore(this, 305 + this.spare() * 0.25, loadScore('ticTacToe', this.round.level));
+    addLevelScore(this, 335 + this.spare() * 0.25, loadScore('ticTacToe', this.round.level));
     this.addBoard();
     this.addSpeech();
     this.addFooter();
-    addScanlines(this);
     onResize(this, () => this.scene.restart(this.round));
 
     if (!this.isOver() && this.round.turn === COMPUTER) {
@@ -85,23 +83,14 @@ export class TicTacToeScene extends Phaser.Scene {
   private addHeader(): void {
     const x = this.scale.width / 2;
     const y = 120 + this.spare() * 0.2;
-    this.add
-      .text(x, y, t(GAME_NAMES.ticTacToe).replace('\n', ' '), { fontFamily: TITLE_FONT, fontSize: 64, color: COLORS.title })
-      .setOrigin(0.5, 0)
-      .setShadow(4, 4, COLORS.titleShadow, 0);
-    this.add
-      .text(x, y + 90, `${t(COMMON.level)}: ${levelName(this.round.level)}`, { fontFamily: TEXT_FONT, fontSize: 64, color: COLORS.accent })
-      .setOrigin(0.5, 0);
+    fitText(addTitle(this, x, y + 32, t(GAME_NAMES.ticTacToe).replace('\n', ' '), 108), 1000);
+    addCaption(this, x, y + 130, `${t(COMMON.level)}: ${levelName(this.round.level)}`, 56, TEXT_COLORS.accent);
   }
 
   private addBoard(): void {
     const left = this.scale.width / 2 - 1.5 * CELL;
     const top = 480 + this.spare() * 0.4;
-    const grid = this.add.graphics().fillStyle(COLORS.boardLine);
-    for (const i of [1, 2]) {
-      grid.fillRect(left + i * CELL - LINE / 2, top, LINE, 3 * CELL);
-      grid.fillRect(left, top + i * CELL - LINE / 2, 3 * CELL, LINE);
-    }
+    addBars(this, left + 1.5 * CELL, top + 1.5 * CELL, CELL, LINE);
 
     const { board, turn } = this.round;
     const playable = turn === PLAYER && !this.isOver();
@@ -109,7 +98,7 @@ export class TicTacToeScene extends Phaser.Scene {
       const x = left + ((cell % 3) + 0.5) * CELL;
       const y = top + (Math.floor(cell / 3) + 0.5) * CELL;
       if (mark) {
-        this.marks[cell] = this.addMark(x, y, mark);
+        this.marks[cell] = addMark(this, x, y, mark, MARK_SIDE);
       } else if (playable) {
         this.add
           .zone(x, y, CELL, CELL)
@@ -129,24 +118,12 @@ export class TicTacToeScene extends Phaser.Scene {
     }
   }
 
-  private addMark(x: number, y: number, mark: Mark): Phaser.GameObjects.Graphics {
-    const graphics = this.add.graphics({ x, y });
-    drawMark(graphics, 0, 0, mark, MARK_PIXEL);
-    return graphics;
-  }
-
   /** Joystick komentuje partię. */
   private addSpeech(): void {
     const x = this.scale.width / 2;
     const y = 1540 + this.spare() * 0.6;
-    this.add.image(x - 330, y, 'mascot').setDisplaySize(192, 240);
-    this.add
-      .text(x - 190, y, this.speech(), {
-        fontFamily: TEXT_FONT,
-        fontSize: 92,
-        color: this.isOver() ? COLORS.accent : COLORS.text,
-      })
-      .setOrigin(0, 0.5);
+    addSmoothJoystick(this, x - 330, y, 192);
+    addCaption(this, x - 190, y, this.speech(), 76, this.isOver() ? TEXT_COLORS.accent : TEXT_COLORS.plain).setOrigin(0, 0.5).setAlign('left');
   }
 
   private speech(): string {

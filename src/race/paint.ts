@@ -36,7 +36,7 @@ export function shade(colors: Ramp, light: number, _x?: number, _y?: number): Rg
   return lastFine[Math.max(0, Math.min(last, Math.round(light * last)))]!;
 }
 
-export const drawBalls = (picture: PixelPicture, balls: Ball[], centerX: number, centerY: number): void => drawPixelBalls(picture, balls, centerX, centerY, 0, shade);
+export const drawBalls = (picture: PixelPicture, balls: Ball[], centerX: number, centerY: number, quarters = 0): void => drawPixelBalls(picture, balls, centerX, centerY, quarters, shade);
 
 /** Suma różnic barw, od której dwa sąsiednie piksele to już krawędź. */
 const EDGE = 54;
