@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { t, type Words } from '../language';
 import { css } from './paint';
 import { SCENERY } from './scenery';
-import { SURFACES, type Forecast, type Surface, type Track } from './tracks';
+import { isShowery, SURFACES, type Forecast, type Surface, type Track } from './tracks';
 import { addLabel, addPlate, fitText, TEXT_COLORS } from './ui';
 import { isDark, WEATHER_NAMES, type Weather } from './weather';
 
@@ -24,9 +24,14 @@ const skyName = ({ weather = 'clear', surface }: Track): string => t(weather ===
 export const forecastText = ({ rain, storm }: Forecast): string =>
   t({ en: `Rain ${rain}%, storm ${storm}%`, pl: `Deszcz ${rain}%, burza ${storm}%` });
 
-export function carAdvice({ surface, weather, forecast }: Track): string {
+export function carAdvice(track: Track): string {
+  const { surface, weather, forecast } = track;
   const mayRain = !!forecast && forecast.rain >= 50;
-  if (forecast?.storm === 100) return t({ en: 'A storm is coming: pick a car with good grip', pl: 'Będzie burza: weź auto z dobrą przyczepnością' });
+  if (forecast?.storm === 100) {
+    return isShowery(track)
+      ? t({ en: 'A passing storm: an off-road car with good grip', pl: 'Będzie przelotna burza: weź przyczepne terenowe' })
+      : t({ en: 'A storm is coming: pick a car with good grip', pl: 'Będzie burza: weź auto z dobrą przyczepnością' });
+  }
   const isWet = surface === 'wet' || weather === 'rain' || weather === 'storm';
   const isLoose = SURFACES[surface as Surface].loose >= 0.9;
   if (isLoose && isWet) return t({ en: 'Soft and slippery: take an off-road car', pl: 'Miękko i ślisko: weź terenowe' });

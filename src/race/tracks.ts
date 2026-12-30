@@ -65,6 +65,9 @@ export interface Forecast {
   storm: number;
 }
 
+/** Na piasku pada tylko przelotnie, przez jedno okrążenie. */
+export const isShowery = ({ surface }: Track): boolean => surface === 'sand';
+
 export interface Front {
   kind: 'rain' | 'storm';
   at: number;
@@ -1214,7 +1217,8 @@ export function buildCourse(track: Track): Course {
   return { ...course, track: { ...track, obstacles }, latePuddles: track.front ? findLatePuddles(course, obstacles) : [] };
 }
 
-const isRaining = ({ surface, weather }: Track): boolean => surface === 'wet' || weather === 'rain' || weather === 'storm';
+/** Czy na trasie pada przez cały wyścig. */
+export const isRaining = ({ surface, weather }: Track): boolean => surface === 'wet' || weather === 'rain' || weather === 'storm';
 
 /** Na dnie większości dolin stoi woda, a na trudniejszych trasach także olej. */
 function floodValleys(track: Track, humps: Hump[]): Obstacle[] {
@@ -1504,10 +1508,11 @@ export function isTurbo({ track, length }: Course, { along, side }: Place): bool
 }
 
 /** Przeszkoda w tym miejscu. */
-export function obstacleAt({ track, length }: Course, { along, side }: Place): Obstacle | undefined {
+export function obstacleAt({ track, length }: Course, { along, side }: Place, swell = 1): Obstacle | undefined {
   return track.obstacles?.find((obstacle) => {
     const { length: long, width } = OBSTACLES[obstacle.kind];
-    return Math.hypot((along - obstacle.at * length) / long, (side - obstacle.side) / width) < 1;
+    const size = obstacle.kind === 'puddle' ? swell : 1;
+    return Math.hypot((along - obstacle.at * length) / long, (side - obstacle.side) / width) < size;
   });
 }
 

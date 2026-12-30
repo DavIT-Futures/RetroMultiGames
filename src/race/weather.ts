@@ -41,6 +41,12 @@ export function inWeather(track: Track, weather: Weather): Track {
 /** Czy wyścig jest po ciemku: w nocy albo na trasie, która zawsze jest nocna. */
 export const isDark = ({ theme, weather }: Track): boolean => weather === 'night' || !!SCENERY[theme].night;
 
+/** Barwa, którą pora dnia i pogoda przyciemniają obrazek dokładany na trasę, razem z deszczem o podanej barwie. */
+export function shadeTint(track: Track, tint = 0xffffff): number {
+  const shade = lookOf(track).shade ?? [1, 1, 1];
+  return shade.reduce((color, part, i) => (color << 8) | Math.round(((tint >> (16 - 8 * i)) & 255) * part), 0);
+}
+
 /** Barwa, którą deszcz albo burza w trakcie wyścigu przyciemnia świat, od 0 do 1. */
 export function frontTint(kind: 'rain' | 'storm', strength: number, dark: boolean): number {
   // Po ciemku nie ma już czego mocno przyciemniać.

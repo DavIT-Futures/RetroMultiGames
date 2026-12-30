@@ -377,8 +377,11 @@ function paintObstacle(picture: Picture, column: number, row: number, course: Co
   return true;
 }
 
-/** Obrazek kałuży, która robi się w trakcie wyścigu, i jego lewy górny róg w pikselach obrazka trasy. */
-export function paintLatePuddle(scene: Phaser.Scene, course: Course, puddle: Obstacle, name: string): { x: number; y: number } {
+/** Co ile pikseli liczy się dokładne miejsce na obrazku kałuży. */
+const PUDDLE_GRID = 8;
+
+/** Obrazek kałuży, która rośnie w trakcie wyścigu, i jego środek w jednostkach trasy. */
+export function paintPuddle(scene: Phaser.Scene, course: Course, puddle: Obstacle, name: string): { x: number; y: number } {
   const { at, side } = puddle;
   const along = at * course.length;
   const middle = sampleAt(course, along);
@@ -386,23 +389,31 @@ export function paintLatePuddle(scene: Phaser.Scene, course: Course, puddle: Obs
   const reach = OBSTACLES.puddle.length * 1.6;
   const left = Math.round((x - reach) * DETAIL);
   const top = Math.round((screenY(y, heightAt(course, { along, side })) - reach) * DETAIL);
-  const size = Math.round(2 * reach * DETAIL);
-  if (scene.textures.exists(name)) return { x: left, y: top };
+  const size = Math.round((2 * reach * DETAIL) / PUDDLE_GRID) * PUDDLE_GRID;
+  const center = { x: (left + size / 2) / DETAIL, y: (top + size / 2) / DETAIL };
+  if (scene.textures.exists(name)) return center;
   const picture = new Picture(size, size);
+  // Miejsce na drodze liczy się dokładnie tylko w węzłach siatki, a między nimi z nich, żeby obrazek powstał od razu.
+  const nodes = size / PUDDLE_GRID + 1;
+  const places = Array.from({ length: nodes ** 2 }, (_, i) => {
+    const px = (left + (i % nodes) * PUDDLE_GRID) / DETAIL;
+    let place = { along, side };
+    // Miejsce zależy od wysokości, a wysokość od miejsca, więc trzeba je przybliżyć w kilku krokach.
+    for (let step = 0; step < 3; step++) place = locate(course, px, flatY((top + Math.floor(i / nodes) * PUDDLE_GRID) / DETAIL) + heightAt(course, place), along, 14);
+    // Przy linii startu droga liczy się od nowa.
+    return { along: along + ((((place.along - along + course.length * 1.5) % course.length) + course.length) % course.length) - course.length / 2, side: place.side };
+  });
   for (let row = 0; row < size; row++) {
     for (let column = 0; column < size; column++) {
-      const px = (left + column + 0.5) / DETAIL;
-      let place = { along, side };
-      // Miejsce na drodze zależy od wysokości, a wysokość od miejsca, więc trzeba je przybliżyć w kilku krokach.
-      for (let step = 0; step < 3; step++) {
-        const py = flatY((top + row + 0.5) / DETAIL) + heightAt(course, place);
-        place = locate(course, px, py, along, 14);
-      }
-      paintObstacle(picture, column, row, course, puddle, place.along, place.side, PUDDLE_COLORS, 0);
+      const [x, y] = [(column + 0.5) / PUDDLE_GRID, (row + 0.5) / PUDDLE_GRID];
+      const [i, right, down] = [Math.floor(y) * nodes + Math.floor(x), x % 1, y % 1];
+      const between = (part: 'along' | 'side') =>
+        (places[i]![part] * (1 - right) + places[i + 1]![part] * right) * (1 - down) + (places[i + nodes]![part] * (1 - right) + places[i + nodes + 1]![part] * right) * down;
+      paintObstacle(picture, column, row, course, puddle, between('along'), between('side'), PUDDLE_COLORS, 0);
     }
   }
   picture.smooth().addTo(scene, name);
-  return { x: left, y: top };
+  return center;
 }
 
 /** Głębokość dziury w jednostkach trasy. */
