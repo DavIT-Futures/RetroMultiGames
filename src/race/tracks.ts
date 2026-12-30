@@ -72,8 +72,8 @@ export interface Forecast {
 /** Na piasku pada tylko przelotnie, przez jedno okrążenie. */
 export const isShowery = ({ surface }: Track): boolean => surface === 'sand';
 
-/** Śnieg nie pada na pustyni, bagnach, w kosmosie, nad lawą ani tam, gdzie zawsze leje. */
-export const canSnow = ({ surface, theme }: Track): boolean => ['asphalt', 'dirt', 'snow', 'ice'].includes(surface) && theme !== 'volcano';
+/** Śnieg nie pada na pustyni, nad lawą ani tam, gdzie zawsze leje. */
+export const canSnow = ({ surface, theme }: Track): boolean => ['asphalt', 'dirt', 'mud', 'dust', 'snow', 'ice'].includes(surface) && theme !== 'volcano';
 
 export const bringsRain = (front?: Front): boolean => !!front && front.kind !== 'snow';
 export const bringsSnow = (front?: Front): boolean => !!front && (front.kind === 'snow' || !!front.sleet || front.snowAt !== undefined);

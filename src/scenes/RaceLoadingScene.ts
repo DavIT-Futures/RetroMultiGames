@@ -5,7 +5,7 @@ import { chosenCar, DRIVERS, rivalsFor } from '../race/championship';
 import { addConditions } from '../race/conditions';
 import { MODELS, type CarModel } from '../race/garage';
 import { ghostOf } from '../race/ghost';
-import { isGroundReady } from '../race/ground';
+import { GROUND_IMAGE, isGroundReady } from '../race/ground';
 import { addPanel, paintBeam, paintFlame, paintPuffs, paintRain, paintSnow } from '../race/hud';
 import { trackToRace, type Mode } from '../race/modes';
 import { collectCars, collectGround, groundSoFar, lendHand, startCars, startGround } from '../race/studio';
@@ -18,10 +18,13 @@ const MAP = 'race-loading-map';
 /** Plan trasy: tło, kratka i kreska. Kolejne pasy planu zmieniają się w gotową trasę. */
 const PLAN = { paper: '#17204e', fine: 'rgba(120,170,255,0.10)', thick: 'rgba(120,170,255,0.20)', road: 'rgba(92,232,208,0.16)', edge: '#5ce8d0', step: 24 };
 const BAR = { height: 26, from: 0x1c9cb0, to: 0x9cfff0 };
-/** Tyle milisekund ekran widać co najmniej, żeby nie mignął, gdy trasa jest już gotowa. */
-const SHORTEST = 500;
+/**
+ * Ekran trwa tyle razy dłużej niż samo malowanie, żeby było co oglądać. W milisekundach: ile co najmniej, gdy trasa jest już gotowa,
+ * i ile najwyżej dokłada na telefonie, który maluje wolno.
+ */
+const PACE = { slower: 2, shortest: 1400, extra: 3000 };
 /** Ile sekund auto na planie jedzie całe okrążenie. */
-const LAP = 5;
+const LAP = 10;
 
 /** Pokazuje plan trasy, który na oczach gracza zmienia się w gotową trasę, i włącza wyścig, gdy wszystko jest namalowane. */
 export class RaceLoadingScene extends Phaser.Scene {
@@ -32,13 +35,17 @@ export class RaceLoadingScene extends Phaser.Scene {
   /** Auta, które będzie widać na trasie. Pierwsze jest gracza. */
   private models: CarModel[] = [];
   private map!: { texture: Phaser.Textures.CanvasTexture; scale: number; left: number; top: number };
+  /** Do tej kolumny planu widać już gotową trasę. */
   private drawn = 0;
+  private edge!: Phaser.GameObjects.Rectangle;
   private car!: Phaser.GameObjects.Image;
   private bar!: Phaser.GameObjects.Graphics;
   private barPlace = { x: 0, y: 0, width: 0 };
   private percent!: Phaser.GameObjects.Text;
   private shown = 0;
   private started = 0;
+  /** Kiedy wszystko było namalowane i ile paska było wtedy widać. */
+  private painted: { at: number; shown: number } | null = null;
   /** Drobne obrazki do wyścigu i portrety, po jednym na klatkę. */
   private chores: (() => void)[] = [];
   private choreCount = 0;
@@ -52,6 +59,7 @@ export class RaceLoadingScene extends Phaser.Scene {
     this.mode = data.mode ?? 'single';
     this.shown = 0;
     this.drawn = 0;
+    this.painted = null;
     this.started = performance.now();
   }
 
@@ -90,22 +98,30 @@ export class RaceLoadingScene extends Phaser.Scene {
     ];
     this.addDrivers(racing, x, barY + 90, column, isWide);
     this.choreCount = this.chores.length;
-    this.revealMap();
   }
 
   override update(_time: number, delta: number): void {
     this.chores.shift()?.();
     lendHand();
     const cars = collectCars(this, this.models);
-    this.revealMap();
     const soFar = groundSoFar(this.track);
     const ground = isGroundReady(this, this.track) ? 1 : soFar ? soFar.painted.length / soFar.strips : 0;
     const goal = ground * 0.8 + (0.15 * cars) / this.models.length + 0.05 * (1 - this.chores.length / this.choreCount);
-    // Pasek płynie do celu, zamiast skakać.
-    this.shown = Math.min(goal, this.shown + Math.max(0.0004 * delta, (goal - this.shown) * Math.min(1, delta / 110)));
+    const now = performance.now() - this.started;
+    if (goal >= 1) this.painted ??= { at: now, shown: this.shown };
+    if (this.painted) {
+      // Reszta paska idzie równo aż do końca.
+      const { at, shown } = this.painted;
+      const end = Math.max(PACE.shortest, at + Math.min(PACE.extra, at * (PACE.slower - 1)));
+      this.shown = Math.min(1, shown + ((1 - shown) * (now - at)) / (end - at));
+    } else {
+      // Pasek płynie do celu, zamiast skakać.
+      this.shown = Math.max(this.shown, this.shown + (goal / PACE.slower - this.shown) * Math.min(1, delta / 300));
+    }
+    this.revealMap();
     this.drawBar();
     this.moveCar();
-    if (goal < 1 || this.shown < 0.995 || performance.now() - this.started < SHORTEST) return;
+    if (this.shown < 1) return;
     if (collectGround(this, this.track)) this.scene.start('race', { trackId: this.trackId, mode: this.mode });
     else startGround(this, this.track);
   }
@@ -157,20 +173,26 @@ export class RaceLoadingScene extends Phaser.Scene {
     texture.refresh();
     this.add.image(box.x, box.y, MAP);
     this.map = { texture, scale, left: box.x - w / 2, top: box.y - h / 2 };
+    this.edge = this.add.rectangle(0, box.y, 5, h, Phaser.Display.Color.HexStringToColor(PLAN.edge).color, 0.9).setVisible(false);
     this.car = this.add.image(0, 0, '').setVisible(false);
   }
 
-  /** Przerysowuje na plan pasy trasy, które doszły od ostatniej klatki. */
+  /** Odsłania gotową trasę od lewej, równo z paskiem, ale nie dalej, niż sięgają namalowane pasy. */
   private revealMap(): void {
+    const { texture, left } = this.map;
+    const isReady = isGroundReady(this, this.track);
     const soFar = groundSoFar(this.track);
-    const { texture } = this.map;
-    if (isGroundReady(this, this.track) || !soFar || soFar.painted.length === this.drawn) return;
-    const part = texture.width / soFar.canvas.width;
+    const source = isReady ? (this.textures.get(GROUND_IMAGE).getSourceImage() as HTMLCanvasElement) : soFar?.canvas;
+    if (!source) return;
+    let painted = isReady ? source.width : 0;
+    if (!isReady) for (const { from, to } of [...soFar!.painted].sort((a, b) => a.from - b.from)) if (from <= painted) painted = to;
+    const reach = Math.floor(texture.width * Math.min(painted / source.width, this.shown));
+    this.edge.setX(left + reach).setVisible(reach > 0 && reach < texture.width);
+    if (reach <= this.drawn) return;
+    const part = source.width / texture.width;
     texture.context.imageSmoothingQuality = 'high';
-    for (const { from, to } of soFar.painted.slice(this.drawn)) {
-      texture.context.drawImage(soFar.canvas, from, 0, to - from, soFar.canvas.height, from * part, 0, (to - from) * part, texture.height);
-    }
-    this.drawn = soFar.painted.length;
+    texture.context.drawImage(source, this.drawn * part, 0, (reach - this.drawn) * part, source.height, this.drawn, 0, reach - this.drawn, texture.height);
+    this.drawn = reach;
     texture.refresh();
   }
 

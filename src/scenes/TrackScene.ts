@@ -92,7 +92,7 @@ export class TrackScene extends Phaser.Scene {
       return from + Math.ceil(items.length / inRow) * (rowHeight + GAP);
     };
     const tabsEnd = spread(TABS, top + (isWide ? 158 : 166), layout.tabsInRow, layout.tab, (tab, x, y, tabWidth) => this.addTab(tab, x, y, tabWidth, layout.tab));
-    // Dzień wyklucza noc, a burza zwykły deszcz. Resztę można łączyć. Na pustyni i na bagnach śnieg nie pada.
+    // Dzień wyklucza noc, a burza zwykły deszcz. Resztę można łączyć. Na pustyni śnieg nie pada.
     const times = [
       { label: t({ en: 'Day', pl: 'Dzień' }), isOn: !night, onPress: () => this.change({ night: false }) },
       { label: t({ en: 'Night', pl: 'Noc' }), isOn: night, onPress: () => this.change({ night: true }) },

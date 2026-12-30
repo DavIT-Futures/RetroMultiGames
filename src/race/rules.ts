@@ -97,7 +97,7 @@ const HYDROPLANE = { from: 7, range: 11, grip: 0.24 };
  * Śnieg w trakcie wyścigu: w ile sekund przykrywa drogę, w ile i ile razy rosną zaspy, ile przyczepności zostaje na każdej
  * nawierzchni i jaka część z tego, gdy razem z nim pada deszcz.
  */
-const SNOW = { time: 12, growth: 32, most: 1.65, asphalt: 0.78, dirt: 0.88, frozen: 0.92, sleet: 0.5 };
+const SNOW = { time: 12, growth: 32, most: 1.65, asphalt: 0.78, soft: 0.88, frozen: 0.92, sleet: 0.5 };
 /** Zaspa: do jakiej części prędkości zwalnia auto, jak szybko i ile zabiera przyczepności. */
 const DRIFTED = { speed: 0.42, drag: 520, grip: 0.3 };
 /**
@@ -466,7 +466,7 @@ function weatherGrip(track: Track, { wetness, snow }: Going, { hydroplane, winte
   const soaked = surface === 'asphalt' ? SURFACES.wet.grip / SURFACES.asphalt.grip : WET_GRIP;
   const wet = (1 - (1 - soaked) * wetness) * (1 - hydroplane * damp);
   if (!snow) return wet;
-  const covered = surface === 'snow' || surface === 'ice' ? SNOW.frozen : surface === 'dirt' ? SNOW.dirt : SNOW.asphalt;
+  const covered = surface === 'snow' || surface === 'ice' ? SNOW.frozen : surface === 'dirt' || surface === 'mud' || surface === 'dust' ? SNOW.soft : SNOW.asphalt;
   // Deszcz ze śniegiem to lód: prawie nic się go nie trzyma.
   const cold = wet * (1 - (1 - covered) * snow) * (1 - (1 - SNOW.sleet) * Math.min(damp, snow));
   if (!winter) return cold;
