@@ -325,6 +325,21 @@ export function cupImage(scene: Phaser.Scene, metal: keyof typeof CUP_COLORS = '
 
 export const RAIN_IMAGE = 'race-rain';
 export const DROP_IMAGE = 'race-drop';
+export const GLOW_IMAGE = 'race-glow';
+/** Ciepła plama światła latarni, która zapala się, gdy w trakcie wyścigu robi się noc. */
+export function paintGlow(scene: Phaser.Scene): void {
+  if (scene.textures.exists(GLOW_IMAGE)) return;
+  const SIZE = 256;
+  const { context } = scene.textures.createCanvas(GLOW_IMAGE, SIZE, SIZE)!;
+  const glow = context.createRadialGradient(SIZE / 2, SIZE / 2, 0, SIZE / 2, SIZE / 2, SIZE / 2);
+  glow.addColorStop(0, 'rgba(255,214,140,0.62)');
+  glow.addColorStop(0.45, 'rgba(255,190,110,0.26)');
+  glow.addColorStop(1, 'rgba(255,170,90,0)');
+  context.fillStyle = glow;
+  context.fillRect(0, 0, SIZE, SIZE);
+  (scene.textures.get(GLOW_IMAGE) as Phaser.Textures.CanvasTexture).refresh();
+}
+
 export const SNOW_IMAGE = 'race-snow';
 export const SNOW_COVER = 'race-snow-cover';
 

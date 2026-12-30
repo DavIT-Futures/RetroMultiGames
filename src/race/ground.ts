@@ -17,7 +17,7 @@ const BLACK = toRgb(0x0b0814);
 let painted: string | null = null;
 
 /** Trasa w każdej pogodzie to osobny obrazek. */
-export const groundKey = ({ id, weather = 'clear' }: Track): string => `${id} ${weather}`;
+export const groundKey = ({ id, weather = 'clear', isNight, front }: Track): string => [id, weather, isNight && 'night', front?.nightAt !== undefined && 'lamps'].filter(Boolean).join(' ');
 
 export const isGroundReady = (scene: Phaser.Scene, track: Track): boolean => painted === groundKey(track) && scene.textures.exists(GROUND_IMAGE);
 
@@ -168,7 +168,7 @@ interface Lamp {
 
 /** Co ile jednostek stoi latarnia i jak daleko świeci. */
 const LAMP_GAP = 118;
-const LAMP_REACH = 66;
+export const LAMP_REACH = 66;
 
 /** Latarnie tuż za płotem, na przemian po obu stronach drogi. Nie stoją na rampach ani na drugiej z przecinających się dróg. */
 function placeLamps(course: Course): Lamp[] {
@@ -193,6 +193,9 @@ function placeLamps(course: Course): Lamp[] {
   }
   return lamps;
 }
+
+/** Miejsca, na które świecą latarnie, w jednostkach obrazka. */
+export const lampSpots = (course: Course): { x: number; y: number }[] => placeLamps(course).map(({ x, row }) => ({ x, y: row }));
 
 /** Ile światła lamp dociera do każdej jednostki obrazka, od 0 do 1. */
 function shineLamps(lamps: Lamp[], width: number, height: number): Float32Array {
@@ -347,6 +350,7 @@ function paintArrow(picture: Picture, column: number, row: number, { arrows, len
 }
 
 const OIL_COLORS = ramp(0x050407, 0x100e14, 0x2c2a34, 0x5c5a68);
+const ICE_COLORS = ramp(0x4c88b4, 0x7cb8dc, 0xa8dcf0, 0xdcf6ff, 0xffffff);
 const DRIFT_COLORS = ramp(0x6c84b8, 0x94aed8, 0xc4d8f0, 0xeaf4fe, 0xffffff);
 const PUDDLE_COLORS = ramp(0x123c70, 0x2470b0, 0x58b4e4, 0xb8ecfc, 0xffffff);
 
@@ -377,6 +381,13 @@ function paintObstacle(picture: Picture, column: number, row: number, course: Co
     const slope = (-u * 0.35 - v * 0.75) * Math.sqrt(Math.max(0, Math.min(1, depth)));
     const lumps = noise(column / 11 + seed, row / 8) - 0.5;
     picture.set(column, row, shade(DRIFT_COLORS, 0.72 + slope * 0.4 + lumps * 0.3 - (depth > 0.86 ? 0.22 : 0) + grain * 0.6, column, row));
+    return true;
+  }
+  if (kind === 'ice') {
+    // Gładka tafla z jasnym, oszronionym brzegiem i białymi pęknięciami.
+    const crack = Math.abs(noise(column / 26 + seed, row / 15) - 0.5) < 0.016 || Math.abs(noise(column / 15 + 60, row / 30 + seed) - 0.5) < 0.012;
+    const shine = Math.max(0, 1 - Math.abs(u * 0.7 + v + 0.25) * 4) * 0.22;
+    picture.set(column, row, shade(ICE_COLORS, 0.42 + shine + (depth > 0.8 ? 0.34 : 0) + (crack ? 0.36 : 0) + (noise(column / 30, row / 18) - 0.5) * 0.3 + grain * 0.4, column, row));
     return true;
   }
   const waves = noise(column / 9 + noise(row / 12, column / 26) * 3, row / 3.2 + seed);

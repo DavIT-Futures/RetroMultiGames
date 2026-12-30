@@ -1,6 +1,7 @@
 import type { Words } from '../language';
 import type { Level } from './classes';
-import { MODELS, rivalModels, type CarModel } from './garage';
+import { MODELS, type CarModel } from './garage';
+import { rivalModels } from './rivals';
 import type { Mode } from './modes';
 import { newTrackNumber } from './newTracks';
 import { AI_LEVELS, loadOptions, type Difficulty } from './options';
@@ -51,8 +52,6 @@ export const POINTS = [10, 6, 4, 2];
 export const DRIVERS = ['Rex', 'Zoe', 'Max'];
 /** Auta, które stoją w garażu mistrzostw od razu: jedno na asfalt i jedno w teren z każdej klasy, a do tego traktor i pług na śnieg. Do nich dochodzą auta zdobyte na trasach. */
 const LOANED: Record<Level, CarModel['id'][]> = { 1: ['spark', 'fox', 'tractor'], 2: ['burr', 'scorpion', 'plow'], 3: ['arrow', 'zebra'], 4: ['magma', 'swamper'], 5: ['icicle', 'cosmo'] };
-/** Ile razy szybciej jadą rywale w danej klasie, bo auta gracza też są coraz lepsze. */
-const CLASS_PACE: Record<Level, number> = { 1: 0.99, 2: 1.01, 3: 1.02, 4: 1.05, 5: 1.08 };
 
 export interface Season {
   /** Ile wyścigów jest już za nami. */
@@ -113,6 +112,9 @@ const FRONT_FROM = 0.08;
 const FRONT_TO = 0.4;
 
 const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
+
+/** Pogoda pierwszego wyścigu w Pucharze Autostrad: na każdym okrążeniu dzieje się coś innego. */
+const OPENING: Sky = { isNight: false, forecast: { rain: 100, storm: 0, snow: 100 }, front: { kind: 'rain', at: 0.05, snowAt: 1 / 3, nightAt: 2 / 3 } };
 
 /** Losuje pogodę na cały sezon. W wyścigu o numerze `sure` burza jest pewna. */
 function drawSkies({ tracks }: Championship, sure = 1 + Math.floor(Math.random() * (tracks.length - 1))): Sky[] {
@@ -175,8 +177,10 @@ export function restartSeasons(): void {
 /** Trasa następnego wyścigu razem z porą dnia i prognozą, a po sezonie trasa ostatniego. */
 export function raceTrack(season = loadSeason()): Track {
   const round = Math.min(season.round, current.tracks.length - 1);
-  const { isNight, forecast, front } = season.skies[round]!;
-  return { ...inWeather(trackOf(current.tracks[round]!), isNight ? 'night' : 'clear'), forecast, front };
+  // Pierwszy wyścig w ogóle ma pokazać wszystko: deszcz, potem śnieg, a na koniec noc.
+  const isOpening = current === CHAMPIONSHIPS[0] && !round;
+  const { isNight, forecast, front } = isOpening ? OPENING : season.skies[round]!;
+  return { ...inWeather(trackOf(current.tracks[round]!), { night: isNight }), forecast, front };
 }
 
 /** Zapisuje wyścig. Kolejność na mecie to numery aut z wyścigu, w którym gracz ma numer 0. */
@@ -226,9 +230,9 @@ export function rivalsFor(track: Track, player: CarModel, mode: Mode): Rivals {
   const season = mode === 'cup' ? loadSeason() : null;
   const level = season ? current.level : player.level;
   const { pace, skill, mercy } = AI_LEVELS[season ? season.difficulty : loadOptions().difficulty];
-  // W mistrzostwach od początku do końca jeżdżą ci sami rywale w tych samych autach.
-  const shift = season ? CHAMPIONSHIPS.indexOf(current) * 5 : newTrackNumber(track.id) || TRACKS.findIndex(({ id }) => id === track.id);
-  return { models: rivalModels(player, level, shift, track.surface), pace: CLASS_PACE[level] * pace, skill, mercy, round: season?.round ?? 0 };
+  // W mistrzostwach na każdy wyścig rywale biorą inne auta, takie, jakie pasują do trasy i prognozy.
+  const shift = season ? CHAMPIONSHIPS.indexOf(current) * 5 + season.round : newTrackNumber(track.id) || TRACKS.findIndex(({ id }) => id === track.id);
+  return { models: rivalModels(player, level, shift, track), pace, skill, mercy, round: season?.round ?? 0 };
 }
 
 /** Ile razy gracz zdobył dawne, jedne długie mistrzostwa. */

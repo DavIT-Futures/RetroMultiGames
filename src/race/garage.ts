@@ -524,11 +524,3 @@ export function performance({ speed, acceleration, grip, terrain, mass }: CarMod
     roadside: 0.5 + terrain * 0.024,
   };
 }
-
-/** Trzech rywali w innych autach niż gracz: najpierw z podanej klasy, a gdy zabraknie, z sąsiednich. Numer zmienia zestaw. Auta pasują do nawierzchni: ścigacze nie jadą po śniegu, a traktor po asfalcie. */
-export function rivalModels(player: CarModel, level: Level, shift: number, surface: Surface): CarModel[] {
-  const isLoose = SURFACES[surface].loose >= 0.9;
-  const others = MODELS.filter(({ id, terrain, speed }) => id !== player.id && (isLoose ? terrain > HOPELESS + 1 : speed > 8));
-  const away = (model: CarModel) => Math.abs(model.level - level);
-  return others.map((_, i) => others[(i + shift) % others.length]!).sort((a, b) => away(a) - away(b)).slice(0, 3);
-}

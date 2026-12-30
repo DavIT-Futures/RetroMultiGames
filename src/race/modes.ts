@@ -31,4 +31,4 @@ export function nextNewTrack({ id }: Track): Track['id'] | null {
 }
 
 /** Trasa w warunkach, w jakich pojedzie się na niej w tym trybie. W mistrzostwach pogodę wylosował sezon. */
-export const trackToRace = (id: Track['id'] | undefined, mode: Mode): Track => (mode === 'cup' ? raceTrack() : inWeather(findTrack(id), loadOptions().weather));
+export const trackToRace = (id: Track['id'] | undefined, mode: Mode): Track => (mode === 'cup' ? raceTrack() : inWeather(findTrack(id), loadOptions()));

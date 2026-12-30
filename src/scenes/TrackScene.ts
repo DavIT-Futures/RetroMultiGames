@@ -13,7 +13,7 @@ import { SCENERY } from '../race/scenery';
 import { TERRAINS, tracksIn, type Terrain } from '../race/terrains';
 import { canSnow, type Track } from '../race/tracks';
 import { addButton, addLabel, addPlate, addTitle, fitText, pressable, TEXT_COLORS } from '../race/ui';
-import { WEATHER_NAMES, WEATHERS, type Weather } from '../race/weather';
+import { conditionsOf, WEATHER_NAMES, type Weather } from '../race/weather';
 import { fitScreen } from '../screen';
 import { COLORS } from '../theme';
 import { onResize } from '../ui';
@@ -21,10 +21,11 @@ import { onResize } from '../ui';
 const ROW_WIDTH = 996;
 const GAP = 12;
 /** Układ ekranu: w pionie wszystko stoi jedno pod drugim, a w poziomie wybór jest z lewej, a trasy z prawej. */
-const TALL = { tabsInRow: 6, tab: 104, weathersInRow: 5, weather: 88, menu: ROW_WIDTH };
-const WIDE = { tabsInRow: 3, tab: 96, weathersInRow: 3, weather: 88, menu: 660 };
+const TALL = { tabsInRow: 6, tab: 104, weather: 88, menu: ROW_WIDTH };
+const WIDE = { tabsInRow: 3, tab: 96, weather: 88, menu: 660 };
 /** Odcień kafelków tras w wybranych warunkach. */
-const TINTS: Record<Weather, number> = { clear: 0xffffff, night: 0x6070b4, rain: 0xa8bcd4, storm: 0x6a7ca4, snow: 0xdce8ff };
+const NIGHT_TINT = 0x6070b4;
+const TINTS: Record<Weather, number> = { clear: 0xffffff, rain: 0xa8bcd4, storm: 0x6a7ca4, snow: 0xdce8ff };
 /** Trasy stoją w dwóch kolumnach, od lewej do prawej coraz trudniejsze. */
 const CARDS_IN_ROW = 2;
 const CARD_HEIGHT = { tall: 250, wide: 280 };
@@ -73,7 +74,7 @@ export class TrackScene extends Phaser.Scene {
     const isWide = fitScreen(this, true);
     const { width, height } = this.scale;
     const layout = isWide ? WIDE : TALL;
-    const { weather } = loadOptions();
+    const { night, rain, snow } = loadOptions();
     const top = isWide ? 30 : 40 + (height - 1920) * 0.2;
     const left = isWide ? 40 : (width - ROW_WIDTH) / 2;
     const middle = left + layout.menu / 2;
@@ -91,21 +92,21 @@ export class TrackScene extends Phaser.Scene {
       return from + Math.ceil(items.length / inRow) * (rowHeight + GAP);
     };
     const tabsEnd = spread(TABS, top + (isWide ? 158 : 166), layout.tabsInRow, layout.tab, (tab, x, y, tabWidth) => this.addTab(tab, x, y, tabWidth, layout.tab));
-    // Na pustyni i na bagnach śnieg nie pada.
-    const weathers = WEATHERS.filter((id) => id !== 'snow' || chosenTab === NEW_TAB || tracksIn(chosenTab).some(canSnow));
-    const shown = weathers.includes(weather) ? weather : 'clear';
-    const menuEnd = spread(weathers, tabsEnd + 6, layout.weathersInRow, layout.weather, (id, x, y, buttonWidth) =>
-          addButton(this, {
-            x,
-            y,
-            width: buttonWidth,
-            height: layout.weather,
-            fontSize: 46,
-            label: t(WEATHER_NAMES[id]),
-            highlighted: id === shown,
-            onPress: () => this.change({ weather: id }),
-          }),
-        );
+    // Dzień wyklucza noc, a burza zwykły deszcz. Resztę można łączyć. Na pustyni i na bagnach śnieg nie pada.
+    const times = [
+      { label: t({ en: 'Day', pl: 'Dzień' }), isOn: !night, onPress: () => this.change({ night: false }) },
+      { label: t({ en: 'Night', pl: 'Noc' }), isOn: night, onPress: () => this.change({ night: true }) },
+    ];
+    const hasSnow = chosenTab === NEW_TAB || tracksIn(chosenTab).some(canSnow);
+    const skies = [
+      ...(['rain', 'storm'] as const).map((id) => ({ label: t(WEATHER_NAMES[id]), isOn: rain === id, onPress: () => this.change({ rain: rain === id ? null : id }) })),
+      ...(hasSnow ? [{ label: t(WEATHER_NAMES.snow), isOn: snow, onPress: () => this.change({ snow: !snow }) }] : []),
+    ];
+    const addSwitch = ({ label, isOn, onPress }: (typeof times)[number], x: number, y: number, buttonWidth: number) =>
+      addButton(this, { x, y, width: buttonWidth, height: layout.weather, fontSize: 46, label, highlighted: isOn, onPress });
+    const rows = isWide ? [times, skies] : [[...times, ...skies]];
+    let menuEnd = tabsEnd + 6;
+    for (const row of rows) menuEnd = spread(row, menuEnd, row.length, layout.weather, addSwitch);
 
     const from = isWide ? 20 : Math.round(menuEnd) + 4;
     const cardsLeft = Math.round(isWide ? left + layout.menu + 30 : left);
@@ -277,13 +278,13 @@ export class TrackScene extends Phaser.Scene {
 
   private addCard(track: Track, x: number, y: number, width: number, height: number): Phaser.GameObjects.Container {
     const { weather = 'clear' } = track;
-    const { best } = loadResult(track.id, weather);
+    const { best } = loadResult(track.id, conditionsOf(track));
     const { wins } = loadResult(track.id);
     const [left, right, top, bottom] = [-width / 2, width / 2, -height / 2, height / 2];
     const strip = bottom - 38;
     const details = left + width * DETAILS;
     const { name, color } = CLASSES[track.level];
-    const image = addCardImage(this, track.id, width, height, () => track).setTint(TINTS[weather]);
+    const image = addCardImage(this, track.id, width, height, () => track).setTint(track.isNight ? NIGHT_TINT : TINTS[weather]);
     const words = fitText(addLabel(this, left + 18, strip, t(track.name), 46, TEXT_COLORS.plain).setOrigin(0, 0.5), width * (best === null ? 0.9 : 0.6));
     const card = this.add.container(x, y, [image, words]).setSize(width, height);
     const box = this.add

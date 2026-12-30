@@ -105,19 +105,22 @@ export class ChampionshipScene extends Phaser.Scene {
     addLabel(this, left + CARD.width - 24, card + CARD.height / 2 - 38, t({ en: 'Next track', pl: 'Następna trasa' }), 42, TEXT_COLORS.accent).setOrigin(1, 0.5);
     addConditions(this, x, top + CARD.height + 76, CARD.width, track);
     fitText(addLabel(this, x, top + CARD.height + 172, carAdvice(track), 48, TEXT_COLORS.accent), CARD.width);
-    fitText(addLabel(this, x, top + CARD.height + 232, t({ en: `Points: ${POINTS.join(', ')}. Cups for the top three`, pl: `Punkty: ${POINTS.join(', ')}. Puchary za trzy pierwsze miejsca` }), 44, TEXT_COLORS.soft), CARD.width);
-    if (!season.round) this.addDifficulty(season, x, top + CARD.height + 326);
+    // Przed pierwszym wyścigiem w miejscu punktacji wybiera się poziom rywali.
+    if (!season.round) this.addDifficulty(season, x, top + CARD.height + 324);
+    else fitText(addLabel(this, x, top + CARD.height + 232, t({ en: `Points: ${POINTS.join(', ')}. Cups for the top three`, pl: `Punkty: ${POINTS.join(', ')}. Puchary za trzy pierwsze miejsca` }), 44, TEXT_COLORS.soft), CARD.width);
   }
 
   private addDifficulty(season: Season, center: number, y: number): void {
+    const width = (CARD.width + ROW.gap) / DIFFICULTIES.length;
+    addLabel(this, center, y - 88, t({ en: 'AI level', pl: 'Poziom AI' }), 42, TEXT_COLORS.soft);
     DIFFICULTIES.forEach((difficulty, i) =>
       addButton(this, {
-        x: center + (i - 1) * 305,
+        x: center + (i - (DIFFICULTIES.length - 1) / 2) * width,
         y,
-        width: 290,
-        height: 104,
-        fontSize: 48,
-        label: `AI: ${t(AI_LEVELS[difficulty].name)}`,
+        width: width - ROW.gap,
+        height: 96,
+        fontSize: 44,
+        label: t(AI_LEVELS[difficulty].name),
         highlighted: difficulty === season.difficulty,
         onPress: () => {
           startSeason({ ...season, difficulty });

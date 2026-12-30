@@ -16,19 +16,21 @@ export const surfaceName = ({ surface, weather }: Track): string => upper(t(surf
 const CLEAR: Words = { en: 'Dry', pl: 'Sucho' };
 const TIMES = { day: { en: 'Day', pl: 'Dzień' }, night: { en: 'Night', pl: 'Noc' } };
 const timeName = (track: Track): string => t(isDark(track) ? TIMES.night : TIMES.day);
-/** Pogoda, a w mistrzostwach pora dnia, bo deszcz jest tam tylko w prognozie. */
-export const weatherName = (track: Track): string => (track.forecast ? timeName(track) : skyName(track));
-const skyName = ({ weather = 'clear', surface }: Track): string => t(weather === 'clear' ? (surface === 'wet' ? WEATHER_NAMES.rain : CLEAR) : WEATHER_NAMES[weather]);
+/** Pora dnia i pogoda. W mistrzostwach sama pora dnia, bo pogoda jest tam tylko w prognozie. */
+export const weatherName = (track: Track): string => (track.forecast ? timeName(track) : `${timeName(track)}, ${skyName(track).toLowerCase()}`);
+const skyName = ({ weather = 'clear', surface, front }: Track): string =>
+  t(weather === 'clear' ? (surface === 'wet' ? WEATHER_NAMES.rain : CLEAR) : weather !== 'snow' && front?.kind === 'snow' ? WEATHER_NAMES.sleet : WEATHER_NAMES[weather]);
 
 /** Prognoza słowami, na przykład „Deszcz 40%, burza 10%”. */
 export const forecastText = ({ rain, storm, snow }: Forecast): string =>
   t({ en: `Rain ${rain}%, storm ${storm}%`, pl: `Deszcz ${rain}%, burza ${storm}%` }) + (snow ? t({ en: `, snow ${snow}%`, pl: `, śnieg ${snow}%` }) : '');
 
 export function carAdvice(track: Track): string {
-  const { surface, weather, forecast } = track;
+  const { surface, weather, forecast, front } = track;
   const mayRain = !!forecast && forecast.rain >= 50;
-  if ((forecast && forecast.snow >= 50) || weather === 'snow') {
-    return forecast && forecast.rain >= 50
+  if (front?.snowAt !== undefined) return t({ en: 'Rain first, then snow: pick a car with good grip', pl: 'Najpierw deszcz, potem śnieg: weź przyczepne auto' });
+  if ((forecast && forecast.snow >= 50) || (!forecast && front?.kind === 'snow')) {
+    return (forecast && forecast.rain >= 50) || (!forecast && weather !== 'snow')
       ? t({ en: 'Sleet is likely: take the plow or the tractor', pl: 'Grozi deszcz ze śniegiem: weź pług albo traktor' })
       : t({ en: 'Snow is likely: an off-road car or the plow', pl: 'Pewnie spadnie śnieg: weź terenowe albo pług' });
   }
@@ -49,7 +51,7 @@ export function carAdvice(track: Track): string {
 }
 
 /** Kółko z rysunkiem pogody. */
-function weatherIcon(scene: Phaser.Scene, weather: Weather): string {
+function weatherIcon(scene: Phaser.Scene, weather: Weather | 'night'): string {
   const name = `race-weather-${weather}`;
   if (scene.textures.exists(name)) return name;
   const SIZE = 88;
@@ -143,26 +145,22 @@ function surfaceIcon(scene: Phaser.Scene, { theme, surface }: Track): string {
   return name;
 }
 
-/** Płytki obok siebie: nawierzchnia i pogoda, a w mistrzostwach nawierzchnia, pora dnia i szansa na deszcz i burzę. */
+/** Płytki obok siebie: nawierzchnia, pora dnia i pogoda, a w mistrzostwach zamiast pogody szansa na deszcz, burzę i śnieg. */
 export function addConditions(scene: Phaser.Scene, x: number, y: number, width: number, track: Track, height = 116): void {
   const GAP = 16;
-  const isRainy = track.surface === 'wet' && !track.weather;
-  const { forecast } = track;
-  const surface = { image: surfaceIcon(scene, track), label: t({ en: 'Surface', pl: 'Nawierzchnia' }), value: surfaceName(track) };
-  if (forecast) {
-    const chips = [surface, { image: weatherIcon(scene, isDark(track) ? 'night' : 'clear'), label: t({ en: 'Time of day', pl: 'Pora dnia' }), value: timeName(track) }];
-    const last = width * (canSnow(track) ? 0.5 : 0.4);
-    const wide = (width - last - 2 * GAP) / 2;
-    chips.forEach((chip, i) => addChip(scene, x - width / 2 + i * (wide + GAP), y, wide, height, chip));
-    addForecast(scene, x + width / 2 - last, y, last, height, track);
-    return;
-  }
-  const wide = (width - GAP) / 2;
+  const left = x - width / 2;
   const chips = [
-    surface,
-    { image: weatherIcon(scene, track.weather ?? (isRainy ? 'rain' : 'clear')), label: t({ en: 'Weather', pl: 'Pogoda' }), value: weatherName(track) },
+    { image: surfaceIcon(scene, track), label: t({ en: 'Surface', pl: 'Nawierzchnia' }), value: surfaceName(track) },
+    { image: weatherIcon(scene, isDark(track) ? 'night' : 'clear'), label: t({ en: 'Time of day', pl: 'Pora dnia' }), value: timeName(track) },
   ];
-  chips.forEach((chip, i) => addChip(scene, x - width / 2 + i * (wide + GAP), y, wide, height, chip));
+  const last = width * (!track.forecast ? 0.36 : canSnow(track) ? 0.5 : 0.4);
+  const wide = (width - last - 2 * GAP) / 2;
+  chips.forEach((chip, i) => addChip(scene, left + i * (wide + GAP), y, wide, height, chip));
+  if (track.forecast) addForecast(scene, x + width / 2 - last, y, last, height, track);
+  else {
+    const isRainy = track.surface === 'wet' && !track.weather;
+    addChip(scene, x + width / 2 - last, y, last, height, { image: weatherIcon(scene, track.front ? 'snow' : (track.weather ?? (isRainy ? 'rain' : 'clear'))), label: t({ en: 'Weather', pl: 'Pogoda' }), value: skyName(track) });
+  }
 }
 
 interface Chip {

@@ -44,7 +44,7 @@ export const SURFACES: Record<Surface, { name: Words; grip: number; speed: numbe
   grass: { name: { en: 'grass', pl: 'trawa' }, grip: 200, speed: 1, loose: 0.4 },
 };
 
-export type ObstacleKind = 'oil' | 'puddle' | 'hole' | 'drift';
+export type ObstacleKind = 'oil' | 'puddle' | 'hole' | 'drift' | 'ice';
 
 /** Przeszkoda na drodze: miejsce jako część okrążenia i odległość w prawo od środka drogi. */
 export interface Obstacle {
@@ -59,6 +59,8 @@ export const OBSTACLES: Record<ObstacleKind, { name: Words; length: number; widt
   puddle: { name: { en: 'puddles', pl: 'kałuże' }, length: 20, width: 12 },
   hole: { name: { en: 'potholes', pl: 'dziury' }, length: 8, width: 8 },
   drift: { name: { en: 'snowdrifts', pl: 'zaspy' }, length: 15, width: 10 },
+  // Zamarznięta kałuża. Na trasie dalej leży jako kałuża, a lód jest tylko na obrazku.
+  ice: { name: { en: 'ice', pl: 'lód' }, length: 20, width: 12 },
 };
 
 export interface Forecast {
@@ -74,12 +76,15 @@ export const isShowery = ({ surface }: Track): boolean => surface === 'sand';
 export const canSnow = ({ surface, theme }: Track): boolean => ['asphalt', 'dirt', 'snow', 'ice'].includes(surface) && theme !== 'volcano';
 
 export const bringsRain = (front?: Front): boolean => !!front && front.kind !== 'snow';
-export const bringsSnow = (front?: Front): boolean => !!front && (front.kind === 'snow' || !!front.sleet);
+export const bringsSnow = (front?: Front): boolean => !!front && (front.kind === 'snow' || !!front.sleet || front.snowAt !== undefined);
 
 export interface Front {
   kind: 'rain' | 'storm' | 'snow';
   /** Razem z deszczem pada śnieg. */
   sleet?: boolean;
+  /** W tej części wyścigu deszcz przechodzi w śnieg, a w tej zapada noc. */
+  snowAt?: number;
+  nightAt?: number;
   at: number;
 }
 
@@ -99,7 +104,9 @@ export interface Track {
   surface: Surface;
   roadside: Surface;
   /** Warunki jazdy inne niż zwykłe, zob. weather.ts. */
-  weather?: 'clear' | 'night' | 'rain' | 'storm' | 'snow';
+  weather?: 'clear' | 'rain' | 'storm' | 'snow';
+  /** Wyścig w nocy, przy każdej pogodzie. */
+  isNight?: boolean;
   /** Prognoza w procentach: szansa na deszcz, także ten z burzą, na samą burzę i na śnieg. Gdy trafi się jedno i drugie, pada deszcz ze śniegiem. Mają ją tylko wyścigi mistrzostw. */
   forecast?: Forecast;
   /** Deszcz, który spadnie w trakcie wyścigu, gdy gracz przejedzie taką jego część. */
@@ -108,8 +115,6 @@ export interface Track {
   grip?: number;
   /** Siła ciążenia: mniejsza daje dłuższe skoki. */
   gravity?: number;
-  /** Prędkość rywali jako część prędkości gracza. */
-  rivals: number;
   /** Punkty środka drogi. Start jest w pierwszym, a jedzie się w stronę drugiego. */
   points: [number, number][];
   /** Pola turbo: miejsce jako część okrążenia i odległość w prawo od środka drogi. */
@@ -128,7 +133,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1122,
     surface: 'asphalt',
     roadside: 'grass',
-    rivals: 0.83,
     points: [
       [155, 700],
       [155, 636],
@@ -180,7 +184,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1162,
     surface: 'asphalt',
     roadside: 'grass',
-    rivals: 0.79,
     points: [
       [172, 644],
       [172, 310],
@@ -217,7 +220,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1092,
     surface: 'sand',
     roadside: 'sand',
-    rivals: 0.82,
     points: [
       [150, 644],
       [150, 368],
@@ -259,7 +261,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1100,
     surface: 'asphalt',
     roadside: 'grass',
-    rivals: 0.84,
     points: [
       [140, 640],
       [140, 340],
@@ -300,7 +301,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1070,
     surface: 'sand',
     roadside: 'sand',
-    rivals: 0.84,
     points: [
       [300, 700],
       [300, 613],
@@ -372,7 +372,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1030,
     surface: 'snow',
     roadside: 'snow',
-    rivals: 0.85,
     points: [
       [140, 700],
       [140, 420],
@@ -412,7 +411,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1230,
     surface: 'asphalt',
     roadside: 'grass',
-    rivals: 0.85,
     points: [
       [140, 760],
       [140, 666],
@@ -487,7 +485,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1150,
     surface: 'asphalt',
     roadside: 'dirt',
-    rivals: 0.87,
     points: [
       [140, 720],
       [140, 460],
@@ -532,7 +529,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1110,
     surface: 'asphalt',
     roadside: 'dirt',
-    rivals: 0.84,
     points: [
       [130, 720],
       [130, 618],
@@ -606,7 +602,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1242,
     surface: 'mud',
     roadside: 'mud',
-    rivals: 0.83,
     points: [
       [364, 163], [316, 143], [266, 131], [214, 134], [173, 164], [160, 213], [177, 262], [212, 299],
       [263, 306], [314, 301], [365, 311], [413, 330], [459, 355], [492, 395], [491, 445], [462, 488],
@@ -643,7 +638,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1137,
     surface: 'dirt',
     roadside: 'dirt',
-    rivals: 0.86,
     points: [
       [988, 720], [972, 670], [961, 619], [961, 568], [960, 516], [934, 472], [885, 461], [839, 484],
       [807, 525], [799, 576], [805, 627], [819, 677], [836, 726], [830, 777], [795, 814], [746, 829],
@@ -680,7 +674,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1479,
     surface: 'ice',
     roadside: 'snow',
-    rivals: 0.81,
     points: [
       [853, 1323], [903, 1309], [950, 1287], [987, 1252], [1008, 1204], [1018, 1154], [1016, 1102], [1003, 1052],
       [987, 1002], [975, 952], [975, 900], [987, 850], [1002, 800], [1014, 750], [1015, 698], [1003, 647],
@@ -722,7 +715,6 @@ const FIRST_TRACKS: Track[] = [
     surface: 'dust',
     roadside: 'dust',
     gravity: 140,
-    rivals: 0.82,
     points: [
       [477, 435], [467, 384], [464, 332], [467, 280], [477, 229], [502, 183], [540, 148], [589, 132],
       [641, 131], [689, 150], [714, 194], [711, 246], [703, 297], [703, 349], [710, 401], [728, 450],
@@ -764,7 +756,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1075,
     surface: 'snow',
     roadside: 'snow',
-    rivals: 0.79,
     points: [
       [170, 538], [181, 487], [190, 436], [197, 384], [198, 332], [195, 280], [192, 228], [209, 180],
       [248, 147], [300, 144], [350, 158], [392, 188], [424, 229], [441, 278], [448, 330], [449, 382],
@@ -790,7 +781,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1438,
     surface: 'asphalt',
     roadside: 'dirt',
-    rivals: 0.81,
     points: [
       [579, 610], [629, 623], [680, 634], [732, 642], [780, 661], [818, 695], [842, 741], [856, 791],
       [868, 842], [875, 893], [875, 945], [867, 997], [854, 1047], [839, 1097], [825, 1147], [815, 1198],
@@ -817,7 +807,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1324,
     surface: 'asphalt',
     roadside: 'grass',
-    rivals: 0.83,
     points: [
       [386, 915], [404, 866], [425, 819], [467, 791], [518, 795], [567, 810], [618, 817], [669, 812],
       [719, 798], [767, 779], [808, 748], [836, 705], [838, 654], [816, 608], [777, 575], [727, 567],
@@ -844,7 +833,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1342,
     surface: 'mud',
     roadside: 'mud',
-    rivals: 0.82,
     points: [
       [605, 983], [589, 1032], [578, 1083], [592, 1132], [626, 1171], [671, 1196], [722, 1206], [768, 1183],
       [794, 1139], [808, 1089], [823, 1039], [838, 989], [850, 939], [857, 887], [858, 835], [853, 783],
@@ -872,7 +860,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1232,
     surface: 'sand',
     roadside: 'sand',
-    rivals: 0.83,
     points: [
       [564, 621], [581, 571], [594, 521], [600, 470], [599, 418], [589, 367], [576, 317], [561, 267],
       [555, 216], [576, 170], [616, 138], [667, 132], [709, 161], [732, 207], [744, 257], [756, 308],
@@ -906,7 +893,6 @@ const FIRST_TRACKS: Track[] = [
     surface: 'dust',
     roadside: 'dust',
     gravity: 170,
-    rivals: 0.81,
     points: [
       [158, 438], [174, 389], [185, 338], [185, 286], [178, 235], [188, 184], [225, 149], [276, 149],
       [320, 175], [354, 214], [373, 262], [377, 314], [369, 365], [354, 415], [338, 464], [344, 515],
@@ -940,7 +926,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1141,
     surface: 'asphalt',
     roadside: 'grass',
-    rivals: 0.83,
     points: [
       [1014, 447], [995, 399], [986, 348], [993, 297], [1011, 248], [1019, 198], [995, 153], [948, 134],
       [901, 153], [868, 192], [844, 238], [825, 287], [816, 338], [823, 389], [832, 439], [813, 487],
@@ -977,7 +962,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1472,
     surface: 'snow',
     roadside: 'snow',
-    rivals: 0.83,
     points: [
       [299, 1317], [249, 1302], [199, 1290], [155, 1262], [138, 1215], [147, 1163], [162, 1114], [178, 1064],
       [187, 1013], [185, 961], [173, 911], [156, 861], [141, 812], [134, 760], [139, 709], [153, 658],
@@ -1014,7 +998,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1161,
     surface: 'sand',
     roadside: 'sand',
-    rivals: 0.84,
     points: [
       [150, 838], [161, 888], [174, 938], [208, 977], [256, 995], [306, 1009], [356, 1023], [407, 1030],
       [459, 1028], [510, 1016], [560, 1002], [610, 990], [662, 987], [713, 994], [763, 1008], [813, 1022],
@@ -1055,7 +1038,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1467,
     surface: 'dirt',
     roadside: 'dirt',
-    rivals: 0.83,
     points: [
       [155, 736], [140, 786], [131, 837], [131, 889], [142, 939], [174, 978], [224, 990], [273, 976],
       [324, 964], [375, 961], [427, 968], [472, 991], [507, 1029], [522, 1078], [520, 1130], [509, 1180],
@@ -1096,7 +1078,6 @@ const FIRST_TRACKS: Track[] = [
     height: 1479,
     surface: 'asphalt',
     roadside: 'dirt',
-    rivals: 0.84,
     points: [
       [1000, 410], [987, 461], [979, 512], [979, 564], [986, 616], [999, 667], [1011, 717], [1020, 769],
       [1021, 821], [1014, 872], [996, 921], [958, 956], [911, 978], [861, 992], [810, 1004], [758, 1007],

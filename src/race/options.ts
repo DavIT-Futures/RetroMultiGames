@@ -1,18 +1,19 @@
 import type { Words } from '../language';
 import type { ScreenMode } from '../screen';
 import type { Skill } from './rules';
-import type { Weather } from './weather';
 
 const KEY = 'retromultigames.raceOptions';
 
-export const DIFFICULTIES = ['easy', 'normal', 'hard'] as const;
+export const DIFFICULTIES = ['easy', 'normal', 'hard', 'expert', 'master'] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
 
 /** Poziomy AI: jak szybko i jak dobrze jeżdżą rywale. */
 export const AI_LEVELS: Record<Difficulty, Skill & { name: Words }> = {
-  easy: { name: { en: 'Low', pl: 'Niski' }, pace: 0.98, skill: 0.4, mercy: 0.1 },
-  normal: { name: { en: 'Medium', pl: 'Średni' }, pace: 1.02, skill: 0.8, mercy: 0.05 },
-  hard: { name: { en: 'High', pl: 'Duży' }, pace: 1.05, skill: 1, mercy: 0 },
+  easy: { name: { en: 'Low', pl: 'Niski' }, pace: 0.9, skill: 0.5, mercy: 0.1 },
+  normal: { name: { en: 'Medium', pl: 'Średni' }, pace: 0.945, skill: 0.8, mercy: 0.04 },
+  hard: { name: { en: 'High', pl: 'Wysoki' }, pace: 0.98, skill: 0.95, mercy: 0 },
+  expert: { name: { en: 'Expert', pl: 'Ekspert' }, pace: 1.015, skill: 1, mercy: 0 },
+  master: { name: { en: 'Champion', pl: 'Mistrz' }, pace: 1.06, skill: 1, mercy: 0 },
 };
 
 /** Głośność dźwięków wyścigu. */
@@ -28,15 +29,20 @@ export interface RaceOptions {
   map: 'on' | 'off';
   units: 'kmh' | 'mph';
   screen: ScreenMode;
-  /** Warunki jazdy w zwykłych wyścigach. */
-  weather: Weather;
+  /** Warunki jazdy w zwykłych wyścigach: noc, deszcz i śnieg łączą się dowolnie. */
+  night: boolean;
+  rain: 'rain' | 'storm' | null;
+  snow: boolean;
 }
 
-const DEFAULTS: RaceOptions = { sound: 'loud', difficulty: 'normal', arrows: 'medium', brakeArrows: 'on', map: 'on', units: 'kmh', screen: 'auto', weather: 'clear' };
+const DEFAULTS: RaceOptions = { sound: 'loud', difficulty: 'normal', arrows: 'medium', brakeArrows: 'on', map: 'on', units: 'kmh', screen: 'auto', night: false, rain: null, snow: false };
 
 export function loadOptions(): RaceOptions {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+    const { weather, ...saved } = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    // Do wersji 1.35 pogoda i noc były jednym wyborem.
+    const old = weather === 'night' ? { night: true } : weather === 'snow' ? { snow: true } : weather === 'rain' || weather === 'storm' ? { rain: weather } : {};
+    return { ...DEFAULTS, ...old, ...saved };
   } catch {
     return DEFAULTS;
   }

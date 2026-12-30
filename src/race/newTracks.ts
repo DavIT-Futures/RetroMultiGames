@@ -7,30 +7,30 @@ import { buildCourse, placeTurbos, type Surface, type Theme, type Track } from '
 
 /** Nowe trasy bez końca. Każdy numer to inna trasa, zawsze ta sama: teren, klasa, kształt i nazwa wynikają z numeru. */
 
-/** Droga, pobocze i szybkość rywali w każdym otoczeniu. */
-const GROUNDS: Record<Theme, [road: Surface, side: Surface, rivals: number]> = {
-  eight: ['asphalt', 'grass', 0.81],
-  meadow: ['asphalt', 'grass', 0.8],
-  autumn: ['asphalt', 'grass', 0.81],
-  beach: ['sand', 'sand', 0.8],
-  desert: ['sand', 'sand', 0.81],
-  winter: ['snow', 'snow', 0.79],
-  glacier: ['ice', 'snow', 0.78],
-  mountain: ['asphalt', 'grass', 0.8],
-  volcano: ['dirt', 'dirt', 0.81],
-  city: ['asphalt', 'dirt', 0.81],
-  town: ['asphalt', 'grass', 0.8],
-  circuit: ['asphalt', 'grass', 0.8],
-  alley: ['asphalt', 'dirt', 0.82],
-  swamp: ['mud', 'mud', 0.79],
-  moon: ['dust', 'dust', 0.8],
-  mars: ['dust', 'dust', 0.79],
-  rally: ['dirt', 'grass', 0.78],
-  quarry: ['dirt', 'dirt', 0.79],
-  highway: ['asphalt', 'grass', 0.82],
-  nightway: ['asphalt', 'grass', 0.83],
-  rain: ['wet', 'grass', 0.78],
-  storm: ['wet', 'dirt', 0.81],
+/** Droga i pobocze w każdym otoczeniu. */
+const GROUNDS: Record<Theme, [road: Surface, side: Surface]> = {
+  eight: ['asphalt', 'grass'],
+  meadow: ['asphalt', 'grass'],
+  autumn: ['asphalt', 'grass'],
+  beach: ['sand', 'sand'],
+  desert: ['sand', 'sand'],
+  winter: ['snow', 'snow'],
+  glacier: ['ice', 'snow'],
+  mountain: ['asphalt', 'grass'],
+  volcano: ['dirt', 'dirt'],
+  city: ['asphalt', 'dirt'],
+  town: ['asphalt', 'grass'],
+  circuit: ['asphalt', 'grass'],
+  alley: ['asphalt', 'dirt'],
+  swamp: ['mud', 'mud'],
+  moon: ['dust', 'dust'],
+  mars: ['dust', 'dust'],
+  rally: ['dirt', 'grass'],
+  quarry: ['dirt', 'dirt'],
+  highway: ['asphalt', 'grass'],
+  nightway: ['asphalt', 'grass'],
+  rain: ['wet', 'grass'],
+  storm: ['wet', 'dirt'],
 };
 const GRAVITY: Partial<Record<Theme, number>> = { moon: 170, mars: 200 };
 
@@ -100,7 +100,7 @@ function make(number: number): Track {
   const theme = terrain.themes[Math.floor(random() * terrain.themes.length)]!;
   const level = FIRST_LEVELS[number - 1] ?? LATER_LEVELS[Math.floor(random() * LATER_LEVELS.length)]!;
   const wider = widerFor(theme, level);
-  const [surface, roadside, rivals] = GROUNDS[theme];
+  const [surface, roadside] = GROUNDS[theme];
   const series = Math.floor((number - 1) / TERRAINS.length);
   const at = TERRAINS.indexOf(terrain);
   const place = PLACES[at]![(series + at) % PLACES[at]!.length]!;
@@ -113,7 +113,6 @@ function make(number: number): Track {
     wider,
     surface,
     roadside,
-    rivals,
     gravity: GRAVITY[theme],
     ...makeShape(number, level, wider, random() < 0.4),
   });

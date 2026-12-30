@@ -1,7 +1,7 @@
 import { t } from '../language';
 import { MODELS, type CarModel } from './garage';
 import type { Track } from './tracks';
-import type { Weather } from './weather';
+import { conditionsOf, type Conditions } from './weather';
 
 const KEY = 'retromultigames.race';
 const CAR_KEY = 'retromultigames.raceCar';
@@ -18,25 +18,27 @@ export interface TrackResult {
 interface SavedResult extends TrackResult {
   layout?: number;
   /** Najlepsze czasy w nocy, w deszczu i w burzy. Czas w zwykłych warunkach jest w `best`. */
-  bests?: Partial<Record<Weather, number>>;
+  bests?: Partial<Record<Conditions, number>>;
 }
 
 /** Wygrane liczą się razem, a rekord czasu jest osobny dla każdych warunków. */
-export function loadResult(id: Track['id'], weather: Weather = 'clear'): TrackResult {
+export function loadResult(id: Track['id'], conditions: Conditions = 'clear'): TrackResult {
   const { wins = 0, best = null, bests, layout } = loadAll()[id] ?? {};
   if (layout !== LAYOUT) return { wins, best: null };
-  return { wins, best: weather === 'clear' ? best : (bests?.[weather] ?? null) };
+  return { wins, best: conditions === 'clear' ? best : (bests?.[conditions] ?? null) };
 }
 
 /** Zapisuje ukończony wyścig i mówi, czy padł rekord trasy. */
-export function saveFinish({ id, weather = 'clear' }: Track, time: number, won: boolean): boolean {
-  const { wins, best } = loadResult(id, weather);
+export function saveFinish(track: Track, time: number, won: boolean): boolean {
+  const { id } = track;
+  const conditions = conditionsOf(track);
+  const { wins, best } = loadResult(id, conditions);
   const newRecord = best === null || time < best;
   const saved = loadAll()[id];
   const bests = saved?.layout === LAYOUT ? saved.bests : undefined;
   const result: SavedResult = { wins: wins + (won ? 1 : 0), best: loadResult(id).best, layout: LAYOUT, bests };
-  if (newRecord && weather === 'clear') result.best = time;
-  else if (newRecord) result.bests = { ...bests, [weather]: time };
+  if (newRecord && conditions === 'clear') result.best = time;
+  else if (newRecord) result.bests = { ...bests, [conditions]: time };
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...loadAll(), [id]: result }));
   } catch (error) {
