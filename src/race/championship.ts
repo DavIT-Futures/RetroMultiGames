@@ -202,7 +202,8 @@ export const placeOf = (season: Season): number => standings(season).indexOf(0) 
 
 /** Dlaczego tym autem nie można jechać: jest za mocne na te mistrzostwa albo jeszcze niezdobyte. */
 export function lockOf(model: CarModel, mode: Mode): 'class' | 'prize' | null {
-  if (mode === 'cup' && model.level > current.level) return 'class';
+  // Pług jest powolny, a w śniegu niezastąpiony, więc wolno nim jechać wszędzie.
+  if (mode === 'cup' && model.level > current.level && model.id !== 'plow') return 'class';
   return isUnlocked(model) || (mode === 'cup' && LOANED[model.level].includes(model.id)) ? null : 'prize';
 }
 
