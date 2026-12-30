@@ -1,7 +1,6 @@
 import * as Phaser from 'phaser';
 import { SwipeControls } from '../controls';
 import type { Direction } from '../grid';
-import { addJoystick } from '../joystick';
 import { COMMON, GAME_NAMES, t } from '../language';
 import {
   drawArt,
@@ -19,9 +18,10 @@ import { addGround } from '../mole/ground';
 import { COLUMNS, ROWS } from '../mole/maze';
 import { backToStart, newGame, nextLevel, pileMound, position, steer, tick, type Game } from '../mole/rules';
 import { PIXEL } from '../pixels';
-import { addButton, addTitle, TEXT_COLORS } from '../race/ui';
+import { addPlate, addTitle, TEXT_COLORS } from '../race/ui';
 import { loadRecord, saveRecord } from '../records';
-import { addCaption, addCounter, onResize } from '../ui';
+import { besideBoard, PANEL, type SidePanel } from '../sidePanel';
+import { addCaption, addCounter, addFooter, addSpeech, onResize } from '../ui';
 
 const CELL = 56;
 /** Dłuższa klatka, na przykład po przycięciu, nie może przerzucić postaci przez kilka pól. */
@@ -43,6 +43,8 @@ interface Round {
 /** Kret zbiera ziarna w tunelach i ucieka przed łasicami. Cebula je przegania, a kopiec zasypuje im drogę. */
 export class MoleScene extends Phaser.Scene {
   private round!: Round;
+  /** Panel obok planszy w poziomym oknie. W pionie null. */
+  private side: SidePanel | null = null;
   private readonly controls = new SwipeControls();
   private seeds!: Phaser.GameObjects.Blitter;
   private mounds!: Phaser.GameObjects.Blitter;
@@ -64,6 +66,8 @@ export class MoleScene extends Phaser.Scene {
   }
 
   create(): void {
+    // Nad planszą musi zostać trochę nieba.
+    this.side = besideBoard(this, { width: COLUMNS * CELL, height: ROWS * CELL, above: 150 });
     drawArt(this);
     this.addBoard();
     this.addHeader();
@@ -146,23 +150,27 @@ export class MoleScene extends Phaser.Scene {
   }
 
   private addHeader(): void {
-    const x = this.scale.width / 2;
+    const { side } = this;
+    const x = this.side?.x ?? this.scale.width / 2;
     const y = 100 + this.spare() * 0.25;
-    addTitle(this, x, y + 62, t(GAME_NAMES.mole), 116);
+    const [titleY, countersY, step] = side ? [side.y + PANEL.title, side.y + PANEL.counters, 170] : [y + 62, y + 28, 370];
+    // Na ziemi pełnej kamieni napisy byłyby nieczytelne.
+    if (side) addPlate(this, side.x, side.y, 680, 1040, 'quiet');
+    addTitle(this, x, titleY, t(GAME_NAMES.mole), 116);
 
-    this.scoreText = addCounter(this, x - 370, y + 28, t(COMMON.score), this.round.game.score);
-    this.recordText = addCounter(this, x + 370, y + 28, t(COMMON.record), this.round.record, TEXT_COLORS.accent);
+    this.scoreText = addCounter(this, x - step, countersY, t(COMMON.score), this.round.game.score);
+    this.recordText = addCounter(this, x + step, countersY, t(COMMON.record), this.round.record, TEXT_COLORS.accent);
   }
 
   private boardTop(): number {
     // Parzysta liczba, żeby plansza trafiała w piksele tła.
-    return Math.round((290 + this.spare() * 0.45) / PIXEL) * PIXEL;
+    return Math.round((this.side?.top ?? 290 + this.spare() * 0.45) / PIXEL) * PIXEL;
   }
 
   private addBoard(): void {
     const { game } = this.round;
     const width = COLUMNS * CELL;
-    const left = Math.round((this.scale.width - width) / 2 / PIXEL) * PIXEL;
+    const left = Math.round((this.side?.left ?? (this.scale.width - width) / 2) / PIXEL) * PIXEL;
     const top = this.boardTop();
     addGround(this, game.maze, { width: this.scale.width, height: this.scale.height, left, top, cell: CELL });
 
@@ -218,19 +226,18 @@ export class MoleScene extends Phaser.Scene {
 
   private addStatus(): void {
     const { level, lives, moundsLeft } = this.round.game;
-    const y = this.boardTop() + ROWS * CELL + 55;
-    const add = (offset: number, text: string) => addCaption(this, this.scale.width / 2 + offset, y, text, 56, TEXT_COLORS.accent);
-    add(-350, `${t(COMMON.level)} ${level}`);
+    const { side } = this;
+    const [x, y, step] = side ? [side.x, side.y + PANEL.status, 210] : [this.scale.width / 2, this.boardTop() + ROWS * CELL + 55, 350];
+    const add = (offset: number, text: string) => addCaption(this, x + offset, y, text, 56, TEXT_COLORS.accent);
+    add(-step, `${t(COMMON.level)} ${level}`);
     add(0, t({ en: `Lives ${lives}`, pl: `Życia ${lives}` }));
-    this.moundsText = add(350, moundsLabel(moundsLeft));
+    this.moundsText = add(step, moundsLabel(moundsLeft));
   }
 
   /** Joystick podpowiada i komentuje. */
   private addSpeech(): void {
-    const x = this.scale.width / 2;
-    const y = 1590 + this.spare() * 0.65;
-    addJoystick(this, x - 370, y, 176);
-    this.speechText = addCaption(this, x - 230, y, this.speech(), 70, this.round.phase === 'over' ? TEXT_COLORS.accent : TEXT_COLORS.plain).setOrigin(0, 0.5).setAlign('left');
+    const tall = { x: -370, textX: -230, y: 1590 + this.spare() * 0.65, width: 176, size: 70 };
+    this.speechText = addSpeech(this, this.side, tall, this.speech(), this.round.phase === 'over');
   }
 
   private speech(): string {
@@ -255,23 +262,14 @@ export class MoleScene extends Phaser.Scene {
   }
 
   private addFooter(): void {
-    const { width, height } = this.scale;
     const { phase } = this.round;
-    const y = height - 150;
-    const menu = { y, label: t(COMMON.menu), onPress: () => this.scene.start('title') };
-    if (phase === 'ready' || phase === 'caught' || phase === 'cleared') {
-      addButton(this, { ...menu, x: width / 2, width: 460 });
-      return;
-    }
-    addButton(this, { ...menu, x: width / 2 - 290, width: 370 });
-    addButton(this, {
-      x: width / 2 + 195,
-      y,
-      width: 560,
-      label: t({ playing: COMMON.pause, paused: COMMON.resume, over: COMMON.playAgain }[phase]),
+    const menu = { label: t(COMMON.menu), onPress: () => this.scene.start('title') };
+    const main = {
+      label: t(phase === 'playing' ? COMMON.pause : phase === 'over' ? COMMON.playAgain : COMMON.resume),
       highlighted: phase !== 'playing',
       onPress: () => this.pressMainButton(),
-    });
+    };
+    addFooter(this, this.side, this.scale.height - 150, menu, phase === 'playing' || phase === 'paused' || phase === 'over' ? main : undefined);
   }
 }
 

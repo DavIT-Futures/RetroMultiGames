@@ -1,14 +1,14 @@
 import * as Phaser from 'phaser';
 import { addNightSky } from '../boards';
-import { addJoystick } from '../joystick';
 import { COMMON, GAME_NAMES, t } from '../language';
 import { levelName, type Level } from '../levels';
 import { addMark, addBars } from '../marks';
-import { addButton, addTitle, fitText, TEXT_COLORS } from '../race/ui';
+import { addTitle, fitText, TEXT_COLORS } from '../race/ui';
 import { addResult, loadScore } from '../scores';
 import { chooseMove } from '../ticTacToe/computer';
 import { emptyBoard, freeCells, opponentOf, placeMark, winningCells, type Board, type Mark } from '../ticTacToe/rules';
-import { addCaption, addLevelScore, onResize } from '../ui';
+import { besideBoard, PANEL, type SidePanel } from '../sidePanel';
+import { addCaption, addFooter, addLevelScore, addSpeech, onResize } from '../ui';
 
 const PLAYER: Mark = 'X';
 const COMPUTER: Mark = 'O';
@@ -28,6 +28,8 @@ interface Round {
 /** Partia kółka i krzyżyka. Gracz stawia krzyżyki, a joystick z ekranu tytułowego kółka. */
 export class TicTacToeScene extends Phaser.Scene {
   private round!: Round;
+  /** Panel obok planszy w poziomym oknie. W pionie null. */
+  private side: SidePanel | null = null;
   private marks: Phaser.GameObjects.Image[] = [];
 
   constructor() {
@@ -41,9 +43,10 @@ export class TicTacToeScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.side = besideBoard(this, { width: 3 * CELL, height: 3 * CELL });
     addNightSky(this);
     this.addHeader();
-    addLevelScore(this, 335 + this.spare() * 0.25, loadScore('ticTacToe', this.round.level));
+    addLevelScore(this, this.side, 335 + this.spare() * 0.25, loadScore('ticTacToe', this.round.level));
     this.addBoard();
     this.addSpeech();
     this.addFooter();
@@ -81,15 +84,16 @@ export class TicTacToeScene extends Phaser.Scene {
   }
 
   private addHeader(): void {
-    const x = this.scale.width / 2;
+    const { side } = this;
+    const x = this.side?.x ?? this.scale.width / 2;
     const y = 120 + this.spare() * 0.2;
-    fitText(addTitle(this, x, y + 32, t(GAME_NAMES.ticTacToe).replace('\n', ' '), 108), 1000);
-    addCaption(this, x, y + 130, `${t(COMMON.level)}: ${levelName(this.round.level)}`, 56, TEXT_COLORS.accent);
+    fitText(addTitle(this, x, side ? side.y + PANEL.title : y + 32, t(GAME_NAMES.ticTacToe).replace('\n', ' '), 108), side ? 680 : 1000);
+    addCaption(this, x, side ? side.y + PANEL.level : y + 130, `${t(COMMON.level)}: ${levelName(this.round.level)}`, 56, TEXT_COLORS.accent);
   }
 
   private addBoard(): void {
-    const left = this.scale.width / 2 - 1.5 * CELL;
-    const top = 480 + this.spare() * 0.4;
+    const left = this.side?.left ?? this.scale.width / 2 - 1.5 * CELL;
+    const top = this.side?.top ?? 480 + this.spare() * 0.4;
     addBars(this, left + 1.5 * CELL, top + 1.5 * CELL, CELL, LINE);
 
     const { board, turn } = this.round;
@@ -120,10 +124,8 @@ export class TicTacToeScene extends Phaser.Scene {
 
   /** Joystick komentuje partię. */
   private addSpeech(): void {
-    const x = this.scale.width / 2;
-    const y = 1540 + this.spare() * 0.6;
-    addJoystick(this, x - 330, y, 192);
-    addCaption(this, x - 190, y, this.speech(), 76, this.isOver() ? TEXT_COLORS.accent : TEXT_COLORS.plain).setOrigin(0, 0.5).setAlign('left');
+    const tall = { x: -330, textX: -190, y: 1540 + this.spare() * 0.6, width: 192, size: 76 };
+    addSpeech(this, this.side, tall, this.speech(), this.isOver());
   }
 
   private speech(): string {
@@ -136,23 +138,10 @@ export class TicTacToeScene extends Phaser.Scene {
   }
 
   private addFooter(): void {
-    const { width, height } = this.scale;
-    const y = height - 150;
-    const levels = { y, label: t(COMMON.levels), onPress: () => this.scene.start('ticTacToeLevel') };
-    if (!this.isOver()) {
-      addButton(this, { ...levels, x: width / 2, width: 460 });
-      return;
-    }
-    addButton(this, { ...levels, x: width / 2 - 290, width: 370 });
-    addButton(this, {
-      x: width / 2 + 195,
-      y,
-      width: 560,
-      label: t(COMMON.playAgain),
-      highlighted: true,
-      // Zaczynają na zmianę.
-      onPress: () => this.scene.restart(newRound(this.round.level, opponentOf(this.round.starter))),
-    });
+    const levels = { label: t(COMMON.levels), onPress: () => this.scene.start('ticTacToeLevel') };
+    // Zaczynają na zmianę.
+    const again = { label: t(COMMON.playAgain), highlighted: true, onPress: () => this.scene.restart(newRound(this.round.level, opponentOf(this.round.starter))) };
+    addFooter(this, this.side, this.scale.height - 150, levels, this.isOver() ? again : undefined);
   }
 }
 

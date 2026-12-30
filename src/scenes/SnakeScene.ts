@@ -2,10 +2,10 @@ import * as Phaser from 'phaser';
 import { addBoard, addNightSky } from '../boards';
 import { SwipeControls } from '../controls';
 import type { Direction } from '../grid';
-import { addJoystick } from '../joystick';
 import { COMMON, GAME_NAMES, t } from '../language';
-import { addButton, addTitle, TEXT_COLORS } from '../race/ui';
+import { addTitle, TEXT_COLORS } from '../race/ui';
 import { loadRecord, saveRecord } from '../records';
+import { besideBoard, PANEL, type SidePanel } from '../sidePanel';
 import { APPLE_IMAGE, BODY_IMAGE, bodyFrame, drawSnakeArt, HEAD_IMAGE, headFrame, Layer } from '../snake/art';
 import {
   COLUMNS,
@@ -18,7 +18,7 @@ import {
   turn,
   type Game,
 } from '../snake/rules';
-import { addCaption, addCounter, onResize } from '../ui';
+import { addCounter, addFooter, addSpeech, onResize } from '../ui';
 
 const CELL = 56;
 
@@ -34,6 +34,8 @@ interface Round {
 /** Klasyczny wąż: je jabłka, rośnie i przyspiesza, a kończy na ścianie albo na własnym ogonie. */
 export class SnakeScene extends Phaser.Scene {
   private round!: Round;
+  /** Panel obok planszy w poziomym oknie. W pionie null. */
+  private side: SidePanel | null = null;
   private sinceStep = 0;
   private readonly controls = new SwipeControls();
   private snake!: Phaser.GameObjects.Container;
@@ -55,6 +57,7 @@ export class SnakeScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.side = besideBoard(this, { width: COLUMNS * CELL, height: ROWS * CELL });
     drawSnakeArt(this, CELL);
     addNightSky(this);
     this.addHeader();
@@ -135,19 +138,21 @@ export class SnakeScene extends Phaser.Scene {
   }
 
   private addHeader(): void {
-    const x = this.scale.width / 2;
+    const { side } = this;
+    const x = this.side?.x ?? this.scale.width / 2;
     const y = 100 + this.spare() * 0.25;
-    addTitle(this, x, y + 62, t(GAME_NAMES.snake), 116);
+    const [titleY, countersY, step] = side ? [side.y + PANEL.title, side.y + PANEL.counters, 170] : [y + 62, y + 28, 370];
+    addTitle(this, x, titleY, t(GAME_NAMES.snake), 116);
 
-    this.scoreText = addCounter(this, x - 370, y + 28, t(COMMON.score), this.round.game.score);
-    this.recordText = addCounter(this, x + 370, y + 28, t(COMMON.record), this.round.record, TEXT_COLORS.accent);
+    this.scoreText = addCounter(this, x - step, countersY, t(COMMON.score), this.round.game.score);
+    this.recordText = addCounter(this, x + step, countersY, t(COMMON.record), this.round.record, TEXT_COLORS.accent);
   }
 
   private addBoard(): void {
     const width = COLUMNS * CELL;
     const height = ROWS * CELL;
-    const left = Math.round((this.scale.width - width) / 2);
-    const top = Math.round(290 + this.spare() * 0.45);
+    const left = this.side?.left ?? Math.round((this.scale.width - width) / 2);
+    const top = this.side?.top ?? Math.round(290 + this.spare() * 0.45);
     addBoard(this, { x: left, y: top, width, height, columns: COLUMNS, rows: ROWS, look: 'lawn', lines: 0.02, checks: 0.07 });
     this.food = this.add.image(0, 0, APPLE_IMAGE);
     this.shadows = this.add.blitter(5, 8, BODY_IMAGE);
@@ -177,10 +182,8 @@ export class SnakeScene extends Phaser.Scene {
 
   /** Joystick podpowiada i komentuje. */
   private addSpeech(): void {
-    const x = this.scale.width / 2;
-    const y = 1565 + this.spare() * 0.65;
-    addJoystick(this, x - 370, y, 192);
-    addCaption(this, x - 230, y, this.speech(), 70, this.round.phase === 'over' ? TEXT_COLORS.accent : TEXT_COLORS.plain).setOrigin(0, 0.5).setAlign('left');
+    const tall = { x: -370, textX: -230, y: 1565 + this.spare() * 0.65, width: 192, size: 70 };
+    addSpeech(this, this.side, tall, this.speech(), this.round.phase === 'over');
   }
 
   private speech(): string {
@@ -199,23 +202,14 @@ export class SnakeScene extends Phaser.Scene {
   }
 
   private addFooter(): void {
-    const { width, height } = this.scale;
     const { phase } = this.round;
-    const y = height - 150;
-    const menu = { y, label: t(COMMON.menu), onPress: () => this.scene.start('title') };
-    if (phase === 'ready') {
-      addButton(this, { ...menu, x: width / 2, width: 460 });
-      return;
-    }
-    addButton(this, { ...menu, x: width / 2 - 290, width: 370 });
-    addButton(this, {
-      x: width / 2 + 195,
-      y,
-      width: 560,
-      label: t({ playing: COMMON.pause, paused: COMMON.resume, over: COMMON.playAgain }[phase]),
+    const menu = { label: t(COMMON.menu), onPress: () => this.scene.start('title') };
+    const main = {
+      label: t(phase === 'playing' ? COMMON.pause : phase === 'over' ? COMMON.playAgain : COMMON.resume),
       highlighted: phase !== 'playing',
       onPress: () => this.pressMainButton(),
-    });
+    };
+    addFooter(this, this.side, this.scale.height - 150, menu, phase !== 'ready' ? main : undefined);
   }
 }
 

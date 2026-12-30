@@ -29,6 +29,7 @@ npm run dev
 - `src/mole/`: Kret: losowanie tuneli, zasady, rysunki postaci i tło z tunelami.
 - `src/blocks/`: zasady i rysunki Klocków.
 - `src/pixels.ts` i `src/joystick.ts`: malowanie grafiki w stylu Amigi 1200 (odcienie, raster, światło) i joystick w tej jakości.
+- `src/sidePanel.ts`: poziomy układ małych gier, z planszą po lewej i panelem po prawej.
 - `src/boards.ts`: gładkie plansze w ramach i tło ekranu dla małych gier, a `src/snake/art.ts`, `src/blocks/art.ts` i `src/mole/`: ich rysunki.
 - `src/race/`: Skid Kings: trasy (`tracks.ts`), nowe trasy bez końca (`newTracks.ts`, kształty układa `trackMaker.ts`), mistrzostwa (`championship.ts`), gładkie rysowanie (`paint.ts`), napisy i przyciski (`ui.ts`), rzeźba terenu (`relief.ts`), koleiny i guma (`wear.ts`), auta (`garage.ts`), jazda i rywale (`rules.ts`), pora dnia i pogoda (`weather.ts`), rysunki tras, aut i pulpitu oraz zapis wyników.
 - `src/records.ts`: zapis rekordów w grach na punkty.

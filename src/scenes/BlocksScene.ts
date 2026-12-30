@@ -29,9 +29,10 @@ import {
 import { addBoard } from '../boards';
 import { addJoystick } from '../joystick';
 import { COMMON, GAME_NAMES, t } from '../language';
-import { addButton, addTitle, fitText, TEXT_COLORS } from '../race/ui';
+import { addTitle, fitText, TEXT_COLORS } from '../race/ui';
 import { loadRecord, saveRecord } from '../records';
-import { addCaption, addCounter, onResize } from '../ui';
+import { besideBoard, PANEL, type SidePanel } from '../sidePanel';
+import { addCaption, addCounter, addFooter, onResize } from '../ui';
 
 /** Bok pola planszy. */
 const CELL = 64;
@@ -80,6 +81,8 @@ interface Gesture {
 /** Spadające klocki: pełne rzędy znikają, a gra przyspiesza co dziesięć rzędów. */
 export class BlocksScene extends Phaser.Scene {
   private round!: Round;
+  /** Panel obok planszy w poziomym oknie. W pionie null. */
+  private side: SidePanel | null = null;
   private sinceFall = 0;
   private restingFor = 0;
   private delays = 0;
@@ -104,6 +107,8 @@ export class BlocksScene extends Phaser.Scene {
   }
 
   create(): void {
+    // Okienka z następnym klockiem i wynikami są zawsze tuż przy planszy.
+    this.side = besideBoard(this, { width: COLUMNS * CELL + 184 + PANEL_WIDTH / 2, height: ROWS * CELL });
     drawBlocks(this, CELL);
     this.addBoard();
     this.addTitle();
@@ -311,12 +316,14 @@ export class BlocksScene extends Phaser.Scene {
   }
 
   private boardPlace(): { left: number; top: number } {
+    if (this.side) return this.side;
     // Całe piksele, żeby klocki zostały ostre.
     return { left: Math.round(this.scale.width / 2 - 490), top: Math.round(212 + this.spare() * 0.45) };
   }
 
   private addTitle(): void {
-    addTitle(this, this.scale.width / 2, 112 + this.spare() * 0.25, t(GAME_NAMES.blocks), 116);
+    const { side } = this;
+    addTitle(this, side?.x ?? this.scale.width / 2, side ? side.y + PANEL.title : 112 + this.spare() * 0.25, t(GAME_NAMES.blocks), 116);
   }
 
   private addBoard(): void {
@@ -385,9 +392,9 @@ export class BlocksScene extends Phaser.Scene {
 
   /** Joystick podpowiada i komentuje. */
   private addSpeech(): void {
-    const { top } = this.boardPlace();
-    const y = (top + ROWS * CELL + FRAME + this.footerY() - 62) / 2;
-    addCaption(this, this.scale.width / 2, y, this.speech(), 54, this.round.phase === 'over' ? TEXT_COLORS.accent : TEXT_COLORS.plain);
+    const { side } = this;
+    const y = side ? side.y : (this.boardPlace().top + ROWS * CELL + FRAME + this.footerY() - 62) / 2;
+    addCaption(this, side?.x ?? this.scale.width / 2, y, this.speech(), 54, this.round.phase === 'over' ? TEXT_COLORS.accent : TEXT_COLORS.plain);
   }
 
   private speech(): string {
@@ -408,23 +415,14 @@ export class BlocksScene extends Phaser.Scene {
   }
 
   private addFooter(): void {
-    const { width } = this.scale;
     const { phase } = this.round;
-    const y = this.footerY();
-    const menu = { y, label: t(COMMON.menu), onPress: () => this.scene.start('title') };
-    if (phase === 'ready') {
-      addButton(this, { ...menu, x: width / 2, width: 460 });
-      return;
-    }
-    addButton(this, { ...menu, x: width / 2 - 290, width: 370 });
-    addButton(this, {
-      x: width / 2 + 195,
-      y,
-      width: 560,
-      label: t({ playing: COMMON.pause, paused: COMMON.resume, over: COMMON.playAgain }[phase]),
+    const menu = { label: t(COMMON.menu), onPress: () => this.scene.start('title') };
+    const main = {
+      label: t(phase === 'playing' ? COMMON.pause : phase === 'over' ? COMMON.playAgain : COMMON.resume),
       highlighted: phase !== 'playing',
       onPress: () => this.pressMainButton(),
-    });
+    };
+    addFooter(this, this.side, this.footerY(), menu, phase !== 'ready' ? main : undefined);
   }
 }
 

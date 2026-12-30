@@ -2,15 +2,15 @@ import * as Phaser from 'phaser';
 import { addBoard, addNightSky } from '../boards';
 import { chooseMove } from '../gomoku/computer';
 import { emptyBoard, SIZE, winningCells } from '../gomoku/rules';
-import { addJoystick } from '../joystick';
 import { COMMON, GAME_NAMES, t } from '../language';
 import { levelName, type Level } from '../levels';
 import { addMark } from '../marks';
-import { addButton, addTitle, TEXT_COLORS } from '../race/ui';
+import { addTitle, TEXT_COLORS } from '../race/ui';
 import { addResult, loadScore } from '../scores';
 import { COLORS } from '../theme';
 import { freeCells, opponentOf, placeMark, type Board, type Mark } from '../ticTacToe/rules';
-import { addCaption, addLevelScore, onResize } from '../ui';
+import { besideBoard, PANEL, type SidePanel } from '../sidePanel';
+import { addCaption, addFooter, addLevelScore, addSpeech, onResize } from '../ui';
 
 const PLAYER: Mark = 'X';
 const COMPUTER: Mark = 'O';
@@ -32,6 +32,8 @@ interface Round {
 /** Gomoku, czyli kółko i krzyżyk do pięciu w rzędzie, przeciwko joystickowi. */
 export class GomokuScene extends Phaser.Scene {
   private round!: Round;
+  /** Panel obok planszy w poziomym oknie. W pionie null. */
+  private side: SidePanel | null = null;
   /** Pole pod palcem. Znak staje na nim dopiero po oderwaniu palca. */
   private aimed: number | null = null;
   private aim!: Phaser.GameObjects.Graphics;
@@ -48,9 +50,10 @@ export class GomokuScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.side = besideBoard(this, { width: BOARD, height: BOARD });
     addNightSky(this);
     this.addHeader();
-    addLevelScore(this, 304 + this.spare() * 0.25, loadScore('gomoku', this.round.level));
+    addLevelScore(this, this.side, 304 + this.spare() * 0.25, loadScore('gomoku', this.round.level));
     this.addBoard();
     this.addSpeech();
     this.addFooter();
@@ -88,13 +91,15 @@ export class GomokuScene extends Phaser.Scene {
   }
 
   private addHeader(): void {
-    const x = this.scale.width / 2;
+    const { side } = this;
+    const x = this.side?.x ?? this.scale.width / 2;
     const y = 90 + this.spare() * 0.2;
-    addTitle(this, x, y + 40, t(GAME_NAMES.gomoku), 116);
-    addCaption(this, x, y + 136, `${t(COMMON.level)}: ${levelName(this.round.level)}`, 56, TEXT_COLORS.accent);
+    addTitle(this, x, side ? side.y + PANEL.title : y + 40, t(GAME_NAMES.gomoku), 116);
+    addCaption(this, x, side ? side.y + PANEL.level : y + 136, `${t(COMMON.level)}: ${levelName(this.round.level)}`, 56, TEXT_COLORS.accent);
   }
 
   private boardCorner(): { left: number; top: number } {
+    if (this.side) return this.side;
     return { left: Math.round((this.scale.width - BOARD) / 2), top: Math.round(425 + this.spare() * 0.45) };
   }
 
@@ -162,10 +167,8 @@ export class GomokuScene extends Phaser.Scene {
 
   /** Joystick komentuje partię. */
   private addSpeech(): void {
-    const x = this.scale.width / 2;
-    const y = 1583 + this.spare() * 0.65;
-    addJoystick(this, x - 330, y, 160);
-    addCaption(this, x - 190, y, this.speech(), 76, this.isOver() ? TEXT_COLORS.accent : TEXT_COLORS.plain).setOrigin(0, 0.5).setAlign('left');
+    const tall = { x: -330, textX: -190, y: 1583 + this.spare() * 0.65, width: 160, size: 76 };
+    addSpeech(this, this.side, tall, this.speech(), this.isOver());
   }
 
   private speech(): string {
@@ -182,23 +185,10 @@ export class GomokuScene extends Phaser.Scene {
   }
 
   private addFooter(): void {
-    const { width, height } = this.scale;
-    const y = height - 130;
-    const levels = { y, label: t(COMMON.levels), onPress: () => this.scene.start('gomokuLevel') };
-    if (!this.isOver()) {
-      addButton(this, { ...levels, x: width / 2, width: 460 });
-      return;
-    }
-    addButton(this, { ...levels, x: width / 2 - 290, width: 370 });
-    addButton(this, {
-      x: width / 2 + 195,
-      y,
-      width: 560,
-      label: t(COMMON.playAgain),
-      highlighted: true,
-      // Zaczynają na zmianę.
-      onPress: () => this.scene.restart(newRound(this.round.level, opponentOf(this.round.starter))),
-    });
+    const levels = { label: t(COMMON.levels), onPress: () => this.scene.start('gomokuLevel') };
+    // Zaczynają na zmianę.
+    const again = { label: t(COMMON.playAgain), highlighted: true, onPress: () => this.scene.restart(newRound(this.round.level, opponentOf(this.round.starter))) };
+    addFooter(this, this.side, this.scale.height - 130, levels, this.isOver() ? again : undefined);
   }
 }
 
