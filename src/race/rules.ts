@@ -108,8 +108,11 @@ export const WET_GRIP = 0.86;
 const PUDDLE = { speed: 0.5, drag: 420, grip: 0.45, pull: 1.3 };
 /** Jaka część tego działa, gdy w kałuży jest jedno koło, dwa, trzy albo cztery. */
 const WET_WHEELS = [0, 0.4, 0.65, 0.85, 1];
-/** Zamarznięta kałuża nie hamuje, ale na niej auto znosi bokiem: ile przyczepności i kierowania zabiera i jak szybko obraca. W tyle sekund zamarza. */
-const ICE = { grip: 0.88, steering: 0.5, spin: 1.1, time: 7 };
+/**
+ * Zamarznięta kałuża nie hamuje, ale na niej auto obraca się i leci bokiem: ile przyczepności i kierowania zabiera i jak szybko obraca.
+ * W `after` sekund za lodem opony łapią przyczepność z powrotem, a w `time` sekund kałuża zamarza.
+ */
+const ICE = { grip: 0.95, steering: 0.75, spin: 2.2, after: 0.3, time: 7 };
 /** Tyle sekund zapada noc w trakcie wyścigu. */
 const DUSK_TIME = 9;
 /** Dziura: jaka część prędkości zostaje, jak wysoko podrzuca auto i jak mocno je skręca. Jedno koło czuje połowę tego. */
@@ -624,7 +627,7 @@ function hitObstacle(race: Race, car: Car, time: number): void {
     course.track.obstacles = course.track.obstacles!.filter((obstacle) => !drifts.includes(obstacle));
   }
   // Zamarznięta kałuża nie hamuje, tylko znosi.
-  car.icy = WET_WHEELS[wet]! * race.frozen * (car.winter ? 0.2 : 1);
+  car.icy = Math.max(WET_WHEELS[wet]! * race.frozen * (car.winter ? 0.2 : 1), car.icy - time / ICE.after);
   if (car.stain === 'puddle' && race.frozen > 0.5) car.stain = 'ice';
   car.wading = WET_WHEELS[wet]! * (1 - race.frozen);
   car.wadingSide = Number(isIn('puddle', true)) - Number(isIn('puddle', false));

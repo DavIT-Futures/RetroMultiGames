@@ -344,11 +344,39 @@ export const SNOW_IMAGE = 'race-snow';
 export const SNOW_COVER = 'race-snow-cover';
 
 /** Kafelek z płatkami śniegu i kafelek śniegu, który przykrywa ziemię. Oba da się powtarzać bez szwów. */
+/** Duży płatek z sześcioma ramionami, który czasem przelatuje tuż przed kamerą. */
+export const BIG_FLAKE_IMAGE = 'race-big-flake';
+
 export function paintSnow(scene: Phaser.Scene): void {
   if (scene.textures.exists(SNOW_IMAGE)) return;
-  const FLAKES = 256;
+  const BIG = 112;
+  const big = scene.textures.createCanvas(BIG_FLAKE_IMAGE, BIG, BIG)!;
+  const pen = big.context;
+  pen.translate(BIG / 2, BIG / 2);
+  pen.strokeStyle = '#f4faff';
+  pen.lineCap = 'round';
+  pen.shadowColor = 'rgba(150,190,240,0.9)';
+  pen.shadowBlur = 7;
+  for (let arm = 0; arm < 6; arm++) {
+    pen.rotate(Math.PI / 3);
+    pen.lineWidth = 5;
+    pen.beginPath();
+    pen.moveTo(0, 0);
+    pen.lineTo(0, -46);
+    pen.stroke();
+    pen.lineWidth = 4;
+    for (const [from, reach] of [[-18, 9], [-31, 12]] as const) {
+      pen.beginPath();
+      pen.moveTo(-reach, from - reach);
+      pen.lineTo(0, from);
+      pen.lineTo(reach, from - reach);
+      pen.stroke();
+    }
+  }
+  big.refresh();
+  const FLAKES = 512;
   const flakes = scene.textures.createCanvas(SNOW_IMAGE, FLAKES, FLAKES)!;
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < 52; i++) {
     const [x, y, radius] = [random(i, 31) * FLAKES, random(i, 37) * FLAKES, 1.4 + random(i, 41) ** 2 * 3];
     // Płatek przy brzegu ma ciąg dalszy po drugiej stronie kafelka.
     for (const dx of [-FLAKES, 0, FLAKES]) {

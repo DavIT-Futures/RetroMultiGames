@@ -5,7 +5,7 @@ import { CAR_DETAIL, carFrame, carImage, carPose, directionFrame, paintPortrait,
 import { chosenCar, finishRound, isAvailable, POINTS, rivalsFor } from '../race/championship';
 import { MODELS, type CarModel } from '../race/garage';
 import { GROUND_IMAGE, groundKey, isGroundReady, LAMP_REACH, lampSpots, paintGrowing } from '../race/ground';
-import { GLOW_IMAGE, paintGlow, paintSnow, SNOW_COVER, SNOW_IMAGE, BEAM_IMAGE, DROP_FRAMES, DROP_IMAGE, FILM_IMAGE, FLAME_FRAMES, FLAME_IMAGE, paintFilm, PUFF_FRAMES, PUFF_IMAGE, RAIN_IMAGE, roundButton } from '../race/hud';
+import { BIG_FLAKE_IMAGE, GLOW_IMAGE, paintGlow, paintSnow, SNOW_COVER, SNOW_IMAGE, BEAM_IMAGE, DROP_FRAMES, DROP_IMAGE, FILM_IMAGE, FLAME_FRAMES, FLAME_IMAGE, paintFilm, PUFF_FRAMES, PUFF_IMAGE, RAIN_IMAGE, roundButton } from '../race/hud';
 import { loadOptions, VOLUMES, type RaceOptions } from '../race/options';
 import { formatTime, loadResult, saveFinish } from '../race/results';
 import {
@@ -111,12 +111,14 @@ const NEWS: Record<NonNullable<Race['news']>['kind'], Words> = {
   dry: { en: 'The rain is over, the road is drying', pl: 'Przestaje padać, droga wysycha' },
   night: { en: 'Night falls, lights on', pl: 'Zapada noc, włączają się światła' },
 };
-/** Trzy warstwy płatków, od dalekiej do bliskiej. */
+/** Trzy warstwy drobnych płatków, od dalekiej do bliskiej. */
 const SNOW = [
-  { scale: 1.3, speed: 260, alpha: 0.75 },
-  { scale: 2.1, speed: 430, alpha: 0.85 },
-  { scale: 3.4, speed: 700, alpha: 0.7 },
+  { scale: 0.8, speed: 260, alpha: 0.75 },
+  { scale: 1.2, speed: 430, alpha: 0.85 },
+  { scale: 1.85, speed: 700, alpha: 0.75 },
 ];
+/** Co ile sekund przelatuje jeden duży płatek tuż przed kamerą: najkrócej i ile jeszcze losowo. */
+const BIG_FLAKE = { every: 4, more: 6, speed: 620, alpha: 0.8 };
 /** Najwyżej tak jasny jest błysk, żeby nie raził w oczy. */
 const FLASH = 0.3;
 
@@ -205,6 +207,8 @@ export class RaceScene extends Phaser.Scene {
   /** Śnieg, który przykrywa ziemię, i płatki przed kamerą. */
   private cover?: Phaser.GameObjects.TileSprite;
   private flakes: Phaser.GameObjects.TileSprite[] = [];
+  private bigFlake?: Phaser.GameObjects.Image;
+  private untilBigFlake = 0;
   /** Światła latarni, które zapalają się, gdy zapada noc. */
   private glows: Phaser.GameObjects.Image[] = [];
   /** Pogoda, z jaką narysowany jest świat. */
@@ -229,7 +233,6 @@ export class RaceScene extends Phaser.Scene {
   private shownSpeed = -1;
   private speedSince = 0;
   private isBoostShown = false;
-  private hintText!: Phaser.GameObjects.Text;
   private noticeText!: Phaser.GameObjects.Text;
   private keys?: Phaser.Types.Input.Keyboard.CursorKeys;
 
@@ -575,6 +578,8 @@ export class RaceScene extends Phaser.Scene {
     const { track } = this.round.race.course;
     const rain = lookOf(track).rain ?? (track.front?.kind === 'storm' ? 'storm' : bringsRain(track.front) ? 'shower' : undefined);
     this.flakes = bringsSnow(track.front) ? SNOW.map(({ scale, alpha }) => this.add.tileSprite(0, 0, width, height, SNOW_IMAGE).setOrigin(0).setTileScale(scale).setAlpha(alpha)) : [];
+    this.bigFlake = this.flakes.length ? this.add.image(0, 0, BIG_FLAKE_IMAGE).setVisible(false) : undefined;
+    this.untilBigFlake = BIG_FLAKE.every;
     this.rain = [];
     this.flash = undefined;
     if (!rain) return;
@@ -582,6 +587,24 @@ export class RaceScene extends Phaser.Scene {
     if (rain !== 'storm') return;
     this.flash = this.add.rectangle(0, 0, width, height, 0xd8e8ff).setOrigin(0).setAlpha(0);
     this.untilFlash = 3 + Math.random() * 6;
+  }
+
+  /** Od czasu do czasu duży płatek przelatuje przez ekran i wolno się przy tym obraca. */
+  private moveBigFlake(seconds: number): void {
+    const flake = this.bigFlake;
+    if (!flake || this.round.race.snowfall < 0.5) return;
+    if (!flake.visible) {
+      this.untilBigFlake -= seconds;
+      if (this.untilBigFlake > 0) return;
+      const { width } = this.scale;
+      flake.setPosition(width * (0.2 + Math.random() * 0.9), -80).setScale(0.75 + Math.random() * 0.5).setAlpha(BIG_FLAKE.alpha).setVisible(true);
+    }
+    flake.y += BIG_FLAKE.speed * seconds;
+    flake.x += (Math.cos(this.sway * 1.7) * 160 - 180) * seconds;
+    flake.rotation += 0.9 * seconds;
+    if (flake.y < this.scale.height + 80) return;
+    flake.setVisible(false);
+    this.untilBigFlake = BIG_FLAKE.every + Math.random() * BIG_FLAKE.more;
   }
 
   private moveRain(seconds: number): void {
@@ -595,6 +618,7 @@ export class RaceScene extends Phaser.Scene {
       layer.tilePositionY -= (speed * seconds) / scale;
       layer.tilePositionX += ((speed * 0.35 + Math.cos(this.sway * 0.9 + i * 2) * 90) * seconds) / scale;
     });
+    this.moveBigFlake(seconds);
     const { rain } = this.round.race;
     if (!rain) {
       this.flash?.setAlpha(0);
@@ -664,25 +688,15 @@ export class RaceScene extends Phaser.Scene {
     return 230 / Math.max(width, height);
   }
 
-  /** Napisy na trasie: odliczanie i podpowiedź nad autem gracza. */
+  /** Napisy u góry ekranu, poza drogą: podpowiedź albo wiadomość, a pod nią odliczanie. */
   private addSpeech(): void {
-    const { width, height } = this.scale;
-    this.bigText = addTitle(this, width / 2, height * 0.3, '', 240);
-    this.hintText = this.add
-      .text(width / 2, this.tuckY(height) - PADS[this.options.arrows].tuck / 2 - 50, '', {
-        fontFamily: TEXT_FONT,
-        fontSize: 56,
-        color: TEXT_COLORS.plain,
-        backgroundColor: '#17143acc',
-        padding: { x: 28, y: 12 },
-        align: 'center',
-      })
-      .setOrigin(0.5, 1);
+    const { width } = this.scale;
     // W pionie pod licznikami, obok mapy, a w poziomie na prawo od liczników.
-    const [x, y] = this.isWide ? [width * 0.61, 76] : [420, 212];
+    const [x, y] = this.isWide ? [Math.max(width / 2, 1250), 18] : [416, 166];
+    this.bigText = addTitle(this, width / 2, y + (this.isWide ? 272 : 312), '', this.isWide ? 210 : 240);
     this.noticeText = this.add
-      .text(x, y, '', { fontFamily: TEXT_FONT, fontSize: 44, color: TEXT_COLORS.accent, backgroundColor: '#17143acc', padding: { x: 22, y: 8 }, align: 'center' })
-      .setOrigin(0.5);
+      .text(x, y, '', { fontFamily: TEXT_FONT, fontSize: 56, color: TEXT_COLORS.plain, backgroundColor: '#17143acc', padding: { x: 28, y: 12 }, align: 'center', wordWrap: { width: 750 } })
+      .setOrigin(0.5, 0);
   }
 
   private hint(): string {
@@ -694,10 +708,10 @@ export class RaceScene extends Phaser.Scene {
     return '';
   }
 
-  /** Wiadomości u góry ekranu, poza drogą: zły kierunek i przez chwilę każda zmiana pogody. */
+  /** Podpowiedź przed startem, a w wyścigu zły kierunek i przez chwilę każda zmiana pogody. */
   private notice(): string {
     const { phase, race } = this.round;
-    if (phase !== 'racing') return '';
+    if (phase !== 'racing') return this.hint();
     if (goesBackwards(race)) return t({ en: 'Wrong way! Turn around', pl: 'Zły kierunek! Zawróć' });
     return race.news && race.time - race.news.time < NEWS_TIME ? t(NEWS[race.news.kind]) : '';
   }
@@ -829,9 +843,7 @@ export class RaceScene extends Phaser.Scene {
     this.lapText.setText(`${playerLap(race)}/${LAPS}`);
     this.timeText.setText(formatTime(race.time));
     this.bigText.setText(this.bigWord());
-    const hint = this.hint();
     this.drawSpeed(cars[0]!);
-    this.hintText.setText(hint).setVisible(hint !== '');
     const notice = this.notice();
     this.noticeText.setText(notice).setVisible(notice !== '');
 
