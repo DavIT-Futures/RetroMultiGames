@@ -6,7 +6,7 @@ import { newTrackNumber } from './newTracks';
 import { AI_LEVELS, loadOptions, type Difficulty } from './options';
 import { isUnlocked, loadCar, saveCar } from './results';
 import type { Rivals } from './rules';
-import { TRACKS, type Forecast, type Front, type Track } from './tracks';
+import { canSnow, TRACKS, type Forecast, type Front, type Track } from './tracks';
 import { inWeather } from './weather';
 
 /**
@@ -49,8 +49,8 @@ const OLD_KEY = 'retromultigames.raceCup';
 export const POINTS = [10, 6, 4, 2];
 /** Kierowcy rywali. Nazwy są takie same w obu językach. */
 export const DRIVERS = ['Rex', 'Zoe', 'Max'];
-/** Auta, które stoją w garażu mistrzostw od razu: jedno na asfalt i jedno w teren z każdej klasy. Do nich dochodzą auta zdobyte na trasach. */
-const LOANED: Record<Level, CarModel['id'][]> = { 1: ['spark', 'fox'], 2: ['burr', 'scorpion'], 3: ['arrow', 'zebra'], 4: ['magma', 'swamper'], 5: ['icicle', 'cosmo'] };
+/** Auta, które stoją w garażu mistrzostw od razu: jedno na asfalt i jedno w teren z każdej klasy, a do tego traktor i pług na śnieg. Do nich dochodzą auta zdobyte na trasach. */
+const LOANED: Record<Level, CarModel['id'][]> = { 1: ['spark', 'fox', 'tractor'], 2: ['burr', 'scorpion', 'plow'], 3: ['arrow', 'zebra'], 4: ['magma', 'swamper'], 5: ['icicle', 'cosmo'] };
 /** Ile razy szybciej jadą rywale w danej klasie, bo auta gracza też są coraz lepsze. */
 const CLASS_PACE: Record<Level, number> = { 1: 0.99, 2: 1.01, 3: 1.02, 4: 1.05, 5: 1.08 };
 
@@ -103,6 +103,9 @@ export const nextChampionship = (): Championship | undefined => CHAMPIONSHIPS[CH
 /** Szanse w procentach, z których losuje się prognozę. Im częściej się powtarzają, tym częściej wypadają. */
 const RAIN_CHANCES = [30, 40, 40, 50, 50, 60, 70, 80];
 const STORM_CHANCES = [10, 10, 20, 20, 30, 40];
+/** Na trasach zimowych częściej pada śnieg, a rzadziej deszcz. */
+const SNOW_CHANCES = [20, 30, 30, 40, 50];
+const WINTER = { rain: [10, 20, 20, 30], storm: [0, 10, 10], snow: [60, 70, 80, 90] };
 /** Szansa na wyścig w nocy. */
 const NIGHTS = 0.35;
 /** Deszcz zaczyna się między tymi częściami wyścigu, żeby gracz zdążył pojechać i po suchym, i po mokrym. */
@@ -113,14 +116,18 @@ const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.
 
 /** Losuje pogodę na cały sezon. W wyścigu o numerze `sure` burza jest pewna. */
 function drawSkies({ tracks }: Championship, sure = 1 + Math.floor(Math.random() * (tracks.length - 1))): Sky[] {
-  return tracks.map((_, i) => {
+  return tracks.map((id, i) => {
+    const track = trackOf(id);
+    const isWinter = track.surface === 'snow' || track.surface === 'ice';
+    const snow = isWinter ? pick(WINTER.snow) : canSnow(track) ? pick(SNOW_CHANCES) : 0;
     // Na początek spokojnie: dzień i mniejsza szansa na deszcz.
-    const usual = i ? { rain: pick(RAIN_CHANCES), storm: pick(STORM_CHANCES) } : { rain: 30, storm: 10 };
-    const forecast = i === sure ? { rain: 100, storm: 100 } : usual;
+    const usual = isWinter ? { rain: pick(WINTER.rain), storm: pick(WINTER.storm) } : i ? { rain: pick(RAIN_CHANCES), storm: pick(STORM_CHANCES) } : { rain: 30, storm: 10 };
+    const forecast = { ...(i === sure ? { rain: 100, storm: 100 } : usual), snow };
     // Burza to też deszcz, więc jej szansa mieści się w szansie na deszcz.
     const luck = Math.random() * 100;
     const kind = luck < forecast.storm ? 'storm' : luck < forecast.rain ? 'rain' : null;
-    return { isNight: !!i && Math.random() < NIGHTS, forecast, front: kind ? { kind, at: FRONT_FROM + Math.random() * (FRONT_TO - FRONT_FROM) } : undefined };
+    const snows = Math.random() * 100 < snow;
+    return { isNight: !!i && Math.random() < NIGHTS, forecast, front: kind || snows ? { kind: kind ?? 'snow', sleet: !!kind && snows, at: FRONT_FROM + Math.random() * (FRONT_TO - FRONT_FROM) } : undefined };
   });
 }
 
@@ -128,8 +135,8 @@ function drawSkies({ tracks }: Championship, sure = 1 + Math.floor(Math.random()
 export function loadSeason(championship = current): Season {
   const { seasons } = load();
   const season = seasons[championship.id];
-  if (season?.skies?.some(({ forecast }) => forecast.storm === 100)) return season;
-  // Sezon zaczęty przed wersją 1.32 zachowuje punkty, a dostaje nową prognozę z pewną burzą w najbliższym wyścigu.
+  if (season?.skies?.every(({ forecast }) => forecast.snow !== undefined)) return season;
+  // Sezon zaczęty przed wersją 1.34 zachowuje punkty, a dostaje nową prognozę z pewną burzą w najbliższym wyścigu.
   const next = season ? { ...season, skies: drawSkies(championship, season.round || undefined) } : newSeason(championship);
   save({ seasons: { ...seasons, [championship.id]: next } });
   return next;

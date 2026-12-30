@@ -347,6 +347,7 @@ function paintArrow(picture: Picture, column: number, row: number, { arrows, len
 }
 
 const OIL_COLORS = ramp(0x050407, 0x100e14, 0x2c2a34, 0x5c5a68);
+const DRIFT_COLORS = ramp(0x6c84b8, 0x94aed8, 0xc4d8f0, 0xeaf4fe, 0xffffff);
 const PUDDLE_COLORS = ramp(0x123c70, 0x2470b0, 0x58b4e4, 0xb8ecfc, 0xffffff);
 
 /** Maluje kawałek przeszkody i mówi, czy ona tu jest. Brzeg ma nierówny, ale trzyma się miejsca, które działa na auta. */
@@ -371,6 +372,13 @@ function paintObstacle(picture: Picture, column: number, row: number, course: Co
     picture.set(column, row, shade(OIL_COLORS, 0.08 + (depth > 0.93 ? 0.55 : shine) + grain, column, row));
     return true;
   }
+  if (kind === 'drift') {
+    // Usypany kopiec: światło pada z lewej z góry, więc prawy dolny stok jest w niebieskawym cieniu.
+    const slope = (-u * 0.35 - v * 0.75) * Math.sqrt(Math.max(0, Math.min(1, depth)));
+    const lumps = noise(column / 11 + seed, row / 8) - 0.5;
+    picture.set(column, row, shade(DRIFT_COLORS, 0.72 + slope * 0.4 + lumps * 0.3 - (depth > 0.86 ? 0.22 : 0) + grain * 0.6, column, row));
+    return true;
+  }
   const waves = noise(column / 9 + noise(row / 12, column / 26) * 3, row / 3.2 + seed);
   const rim = depth > 0.9 ? 0.4 : depth > 0.78 ? 0.14 : 0;
   picture.set(column, row, shade(PUDDLE_COLORS, 0.32 + rim + (waves > 0.7 ? 0.36 : 0) + (waves - 0.5) * 0.2 + grain, column, row));
@@ -380,13 +388,13 @@ function paintObstacle(picture: Picture, column: number, row: number, course: Co
 /** Co ile pikseli liczy się dokładne miejsce na obrazku kałuży. */
 const PUDDLE_GRID = 8;
 
-/** Obrazek kałuży, która rośnie w trakcie wyścigu, i jego środek w jednostkach trasy. */
-export function paintPuddle(scene: Phaser.Scene, course: Course, puddle: Obstacle, name: string): { x: number; y: number } {
+/** Obrazek kałuży albo zaspy, która rośnie w trakcie wyścigu, i jego środek w jednostkach trasy. */
+export function paintGrowing(scene: Phaser.Scene, course: Course, puddle: Obstacle, name: string): { x: number; y: number } {
   const { at, side } = puddle;
   const along = at * course.length;
   const middle = sampleAt(course, along);
   const [x, y] = [middle.x - middle.dy * side, middle.y + middle.dx * side];
-  const reach = OBSTACLES.puddle.length * 1.6;
+  const reach = OBSTACLES[puddle.kind].length * 1.6;
   const left = Math.round((x - reach) * DETAIL);
   const top = Math.round((screenY(y, heightAt(course, { along, side })) - reach) * DETAIL);
   const size = Math.round((2 * reach * DETAIL) / PUDDLE_GRID) * PUDDLE_GRID;

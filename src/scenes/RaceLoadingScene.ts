@@ -1,10 +1,11 @@
 import * as Phaser from 'phaser';
+import { bringsSnow } from '../race/tracks';
 import { t } from '../language';
 import { forgetOtherCars, paintCar, paintPortrait, paintShadow, portraitImage } from '../race/carArt';
 import { chosenCar, rivalsFor } from '../race/championship';
 import { MODELS } from '../race/garage';
 import { paintGround } from '../race/ground';
-import { addPanel, paintBeam, paintFlame, paintPuffs, paintRain } from '../race/hud';
+import { addPanel, paintBeam, paintFlame, paintPuffs, paintRain, paintSnow } from '../race/hud';
 import { buildCourse, TRACKS, type Track } from '../race/tracks';
 import { trackToRace, type Mode } from '../race/modes';
 import { addConditions } from '../race/conditions';
@@ -68,6 +69,7 @@ export class RaceLoadingScene extends Phaser.Scene {
     paintPuffs(this);
     paintBeam(this);
     paintRain(this);
+    if (bringsSnow(track.front)) paintSnow(this);
     paintFlame(this);
     const player = chosenCar(this.mode);
     const models = [player, ...rivalsFor(track, player, this.mode).models];

@@ -325,6 +325,49 @@ export function cupImage(scene: Phaser.Scene, metal: keyof typeof CUP_COLORS = '
 
 export const RAIN_IMAGE = 'race-rain';
 export const DROP_IMAGE = 'race-drop';
+export const SNOW_IMAGE = 'race-snow';
+export const SNOW_COVER = 'race-snow-cover';
+
+/** Kafelek z płatkami śniegu i kafelek śniegu, który przykrywa ziemię. Oba da się powtarzać bez szwów. */
+export function paintSnow(scene: Phaser.Scene): void {
+  if (scene.textures.exists(SNOW_IMAGE)) return;
+  const FLAKES = 256;
+  const flakes = scene.textures.createCanvas(SNOW_IMAGE, FLAKES, FLAKES)!;
+  for (let i = 0; i < 46; i++) {
+    const [x, y, radius] = [random(i, 31) * FLAKES, random(i, 37) * FLAKES, 1.4 + random(i, 41) ** 2 * 3];
+    // Płatek przy brzegu ma ciąg dalszy po drugiej stronie kafelka.
+    for (const dx of [-FLAKES, 0, FLAKES]) {
+      for (const dy of [-FLAKES, 0, FLAKES]) {
+        const glow = flakes.context.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, radius * 1.5);
+        glow.addColorStop(0, 'rgba(255,255,255,0.95)');
+        glow.addColorStop(0.5, 'rgba(244,250,255,0.7)');
+        glow.addColorStop(1, 'rgba(230,242,255,0)');
+        flakes.context.fillStyle = glow;
+        flakes.context.fillRect(x + dx - radius * 1.5, y + dy - radius * 1.5, radius * 3, radius * 3);
+      }
+    }
+  }
+  flakes.refresh();
+
+  const COVER = 512;
+  const cover = new Picture(COVER, COVER);
+  // Szum z czterech rogów przenika się tak, że brzegi kafelka do siebie pasują.
+  const seamless = (x: number, y: number, size: number) => {
+    const [u, v] = [x / COVER, y / COVER];
+    const at = (dx: number, dy: number) => noise((x + dx * COVER) / size + 50, (y + dy * COVER) / (size * 0.7) + 50);
+    return (at(0, 0) * (1 - u) + at(-1, 0) * u) * (1 - v) + (at(0, -1) * (1 - u) + at(-1, -1) * u) * v;
+  };
+  for (let y = 0; y < COVER; y++) {
+    for (let x = 0; x < COVER; x++) {
+      const depth = seamless(x, y, 70) * 0.7 + seamless(x, y, 18) * 0.3;
+      const patch = smoothstep(0.43, 0.54, depth);
+      const light = 0.93 + (seamless(x, y, 9) - 0.5) * 0.14;
+      cover.set(x, y, [236 * light, 244 * light, 255 * light], 0.18 + patch * 0.62);
+    }
+  }
+  cover.addTo(scene, SNOW_COVER);
+}
+
 export const DROP_FRAMES = 4;
 const RAIN_TILE = 160;
 

@@ -44,7 +44,7 @@ export const SURFACES: Record<Surface, { name: Words; grip: number; speed: numbe
   grass: { name: { en: 'grass', pl: 'trawa' }, grip: 200, speed: 1, loose: 0.4 },
 };
 
-export type ObstacleKind = 'oil' | 'puddle' | 'hole';
+export type ObstacleKind = 'oil' | 'puddle' | 'hole' | 'drift';
 
 /** Przeszkoda na drodze: miejsce jako część okrążenia i odległość w prawo od środka drogi. */
 export interface Obstacle {
@@ -58,18 +58,28 @@ export const OBSTACLES: Record<ObstacleKind, { name: Words; length: number; widt
   oil: { name: { en: 'oil', pl: 'olej' }, length: 17, width: 11 },
   puddle: { name: { en: 'puddles', pl: 'kałuże' }, length: 20, width: 12 },
   hole: { name: { en: 'potholes', pl: 'dziury' }, length: 8, width: 8 },
+  drift: { name: { en: 'snowdrifts', pl: 'zaspy' }, length: 15, width: 10 },
 };
 
 export interface Forecast {
   rain: number;
   storm: number;
+  snow: number;
 }
 
 /** Na piasku pada tylko przelotnie, przez jedno okrążenie. */
 export const isShowery = ({ surface }: Track): boolean => surface === 'sand';
 
+/** Śnieg nie pada na pustyni, bagnach, w kosmosie, nad lawą ani tam, gdzie zawsze leje. */
+export const canSnow = ({ surface, theme }: Track): boolean => ['asphalt', 'dirt', 'snow', 'ice'].includes(surface) && theme !== 'volcano';
+
+export const bringsRain = (front?: Front): boolean => !!front && front.kind !== 'snow';
+export const bringsSnow = (front?: Front): boolean => !!front && (front.kind === 'snow' || !!front.sleet);
+
 export interface Front {
-  kind: 'rain' | 'storm';
+  kind: 'rain' | 'storm' | 'snow';
+  /** Razem z deszczem pada śnieg. */
+  sleet?: boolean;
   at: number;
 }
 
@@ -89,8 +99,8 @@ export interface Track {
   surface: Surface;
   roadside: Surface;
   /** Warunki jazdy inne niż zwykłe, zob. weather.ts. */
-  weather?: 'clear' | 'night' | 'rain' | 'storm';
-  /** Prognoza w procentach: szansa na deszcz, także ten z burzą, i na samą burzę. Mają ją tylko wyścigi mistrzostw. */
+  weather?: 'clear' | 'night' | 'rain' | 'storm' | 'snow';
+  /** Prognoza w procentach: szansa na deszcz, także ten z burzą, na samą burzę i na śnieg. Gdy trafi się jedno i drugie, pada deszcz ze śniegiem. Mają ją tylko wyścigi mistrzostw. */
   forecast?: Forecast;
   /** Deszcz, który spadnie w trakcie wyścigu, gdy gracz przejedzie taką jego część. */
   front?: Front;
@@ -1176,8 +1186,8 @@ export interface Course extends Relief {
   crossings: number[];
   /** Środki strzałek, które przed każdym przecięciem i za nim pokazują kierunek jazdy. */
   arrows: number[];
-  /** Kałuże, które robią się dopiero, gdy w trakcie wyścigu zacznie padać. */
-  latePuddles: Obstacle[];
+  /** Kałuże i zaspy, które robią się dopiero, gdy w trakcie wyścigu zacznie padać. */
+  lateObstacles: Obstacle[];
 }
 
 export function buildCourse(track: Track): Course {
@@ -1212,9 +1222,9 @@ export function buildCourse(track: Track): Course {
   const crossings = findCrossings(samples, length);
   const ramps = findRamps(samples);
   const relief = shapeRelief({ track, samples, ramps, length, crossings }, CROSSING + (track.wider ?? 0));
-  const course: Course = { latePuddles: [], track, samples, ramps, length, crossings, arrows: placeArrows(crossings, samples, length, track), ...relief };
+  const course: Course = { lateObstacles: [], track, samples, ramps, length, crossings, arrows: placeArrows(crossings, samples, length, track), ...relief };
   const obstacles = spreadObstacles(course, floodValleys(track, relief.humps));
-  return { ...course, track: { ...track, obstacles }, latePuddles: track.front ? findLatePuddles(course, obstacles) : [] };
+  return { ...course, track: { ...track, obstacles }, lateObstacles: track.front ? findLateObstacles(course, obstacles) : [] };
 }
 
 /** Czy na trasie pada przez cały wyścig. */
@@ -1238,38 +1248,58 @@ function floodValleys(track: Track, humps: Hump[]): Obstacle[] {
 const HOLES: Record<Level, number> = { 1: 2, 2: 3, 3: 4, 4: 5, 5: 6 };
 const RAIN_PUDDLES: Record<Level, number> = { 1: 8, 2: 9, 3: 10, 4: 11, 5: 12 };
 const LATE_PUDDLES = 6;
+const DRIFTS = 9;
+/** Za polem turbo tyle drogi jest wolne od przeszkód, żeby dało się rozpędzić. */
+const TURBO_RUN = 240;
 /** Najmniejszy odstęp między przeszkodami i wolna droga zaraz po starcie. */
 const OBSTACLE_GAP = 110;
 const CLEAR_START = 170;
+/** Tyle przed linią startu stoją auta, więc nic tam nie leży. */
+const CLEAR_GRID = 130;
 
 /** Do przeszkód wpisanych w trasie i w dolinach dokłada dziury, a na mokrej drodze także kałuże. Na tej samej trasie leżą zawsze tak samo. */
 function spreadObstacles(course: Course, obstacles: Obstacle[]): Obstacle[] {
   const { id, level } = course.track;
   const random = randomFor(id, 7);
+  // Pola turbo są ważniejsze: przeszkoda, która psuje rozpęd, przenosi się w inne miejsce.
+  const moved = obstacles.filter(({ kind, at }) => spoilsTurbo(course, kind, at * course.length));
+  obstacles = obstacles.filter((obstacle) => !moved.includes(obstacle));
+  for (const { kind } of moved) addObstacles(course, obstacles, kind, obstacles.filter((other) => other.kind === kind).length + 1, random);
   addObstacles(course, obstacles, 'hole', HOLES[level], random);
   if (isRaining(course.track)) addObstacles(course, obstacles, 'puddle', RAIN_PUDDLES[level], random);
   return obstacles;
 }
 
-/** Kałuże z deszczu, który spadnie w trakcie wyścigu. Leżą z dala od przeszkód, które są na trasie od początku. */
-function findLatePuddles(course: Course, obstacles: Obstacle[]): Obstacle[] {
+/** Czy przeszkoda leżałaby na polu turbo, tuż przed nim albo na drodze, na której auto się po nim rozpędza. */
+function spoilsTurbo({ track, length }: Course, kind: ObstacleKind, along: number): boolean {
+  const reach = OBSTACLES[kind].length;
+  return track.turbos.some(({ at }) => {
+    const ahead = ((along - at * length + 1.5 * length) % length) - length / 2;
+    return ahead > -(TURBO.length + reach + 30) && ahead < TURBO.length + TURBO_RUN + reach;
+  });
+}
+
+/** Kałuże i zaspy z tego, co spadnie w trakcie wyścigu. Leżą z dala od przeszkód, które są na trasie od początku. */
+function findLateObstacles(course: Course, obstacles: Obstacle[]): Obstacle[] {
   const all = [...obstacles];
   const already = obstacles.filter(({ kind }) => kind === 'puddle').length;
-  addObstacles(course, all, 'puddle', already + LATE_PUDDLES, randomFor(course.track.id, 71));
+  const { id, front } = course.track;
+  if (bringsSnow(front)) addObstacles(course, all, 'drift', DRIFTS, randomFor(id, 83));
+  if (bringsRain(front)) addObstacles(course, all, 'puddle', already + LATE_PUDDLES, randomFor(id, 71));
   return all.slice(obstacles.length);
 }
 
 /** Dokłada przeszkody, aż będzie ich tyle, ile trzeba, albo aż skończy się miejsce. */
 function addObstacles(course: Course, obstacles: Obstacle[], kind: ObstacleKind, wanted: number, random: () => number): void {
   const { track, length, crossings, arrows, humps } = course;
-  const { wider = 0, turbos } = track;
+  const { wider = 0 } = track;
   const awayFrom = (along: number, at: number) => gapBetween(length, along, at);
   const isFree = (along: number) => {
     const reach = OBSTACLES[kind].length;
     return (
       along > CLEAR_START &&
-      along < length - 60 &&
-      turbos.every(({ at }) => awayFrom(along, at * length) > TURBO.length + reach + 30) &&
+      along < length - CLEAR_GRID &&
+      !spoilsTurbo(course, kind, along) &&
       humps.every((hump) => !hump.isJump || awayFrom(along, hump.at * length) > hump.length / 2 + reach) &&
       arrows.every((at) => awayFrom(along, at) > ARROW + reach + 4) &&
       crossings.every((at) => awayFrom(along, at) > CROSSING / 2 + wider + reach)
@@ -1508,11 +1538,10 @@ export function isTurbo({ track, length }: Course, { along, side }: Place): bool
 }
 
 /** Przeszkoda w tym miejscu. */
-export function obstacleAt({ track, length }: Course, { along, side }: Place, swell = 1): Obstacle | undefined {
+export function obstacleAt({ track, length }: Course, { along, side }: Place, growth: (kind: ObstacleKind) => number): Obstacle | undefined {
   return track.obstacles?.find((obstacle) => {
     const { length: long, width } = OBSTACLES[obstacle.kind];
-    const size = obstacle.kind === 'puddle' ? swell : 1;
-    return Math.hypot((along - obstacle.at * length) / long, (side - obstacle.side) / width) < size;
+    return Math.hypot((along - obstacle.at * length) / long, (side - obstacle.side) / width) < growth(obstacle.kind);
   });
 }
 

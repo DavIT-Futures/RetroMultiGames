@@ -17,10 +17,13 @@ import {
   ROAD,
   sampleAt,
   SURFACES,
+  bringsRain,
+  bringsSnow,
   isRaining,
   isShowery,
   type Course,
   type Obstacle,
+  type ObstacleKind,
   type Place,
   type Track,
   type Surface,
@@ -99,6 +102,15 @@ const SWELL = { most: 0.4, time: 60, drying: 3 };
  * traci najmocniejsze.
  */
 const HYDROPLANE = { from: 7, range: 11, grip: 0.24 };
+/**
+ * Śnieg w trakcie wyścigu: w ile sekund przykrywa drogę, w ile i ile razy rosną zaspy, ile przyczepności zostaje na każdej
+ * nawierzchni i jaka część z tego, gdy razem z nim pada deszcz.
+ */
+const SNOW = { time: 12, growth: 32, most: 1.65, asphalt: 0.78, dirt: 0.88, frozen: 0.92, sleet: 0.5 };
+/** Zaspa: do jakiej części prędkości zwalnia auto, jak szybko i ile zabiera przyczepności. */
+const DRIFTED = { speed: 0.42, drag: 520, grip: 0.3 };
+/** Pług spycha zaspy i razem z traktorem prawie nie czuje śniegu: tyle działa na nie z tego, co na inne auta. */
+const WINTER = { plow: { snow: 0.1, drift: 0 }, tractor: { snow: 0.15, drift: 0.2 } };
 /** O tyle słabiej trzyma mokra droga, która nie jest z asfaltu. */
 export const WET_GRIP = 0.86;
 /** Kałuża: do jakiej części prędkości zwalnia auto, jak szybko, ile zabiera przyczepności i jak mocno ciągnie w stronę mokrych kół. */
@@ -180,10 +192,14 @@ export interface Car {
   /** Jak bardzo działa kałuża, od 0 do 1, i po której stronie jest woda: -1 z lewej, 1 z prawej. */
   wading: number;
   wadingSide: number;
+  /** Jak bardzo hamuje zaspa, od 0 do 1. */
+  drifted: number;
+  /** Auto gracza stworzone na śnieg. */
+  winter: keyof typeof WINTER | null;
   /** W którą stronę i jak szybko obraca się na oleju. */
   spin: number;
   /** Plama, po której jedzie chociaż jedno koło. */
-  stain: 'oil' | 'puddle' | null;
+  stain: 'oil' | 'puddle' | 'drift' | null;
   /** Które strony auta są w plamie: lewa i prawa. */
   stained: [boolean, boolean];
   /** Dziura, w którą auto właśnie wpadło, żeby nie wpadało w nią kilka razy. */
@@ -206,6 +222,11 @@ export interface Race {
   rain: number;
   /** Ile razy większe są kałuże, bo pada. */
   swell: number;
+  /** Jak bardzo śnieg przykrył drogę, od 0 do 1, i ile razy większe są zaspy. */
+  snow: number;
+  drifts: number;
+  /** Zaspy, które zepchnął pług. */
+  pushed: Obstacle[];
   /** Jak bardzo droga zmokła od deszczu, który spadł w trakcie wyścigu, od 0 do 1. */
   wetness: number;
   line: RacingLine;
@@ -270,6 +291,8 @@ export function newRace(track: Track, model: CarModel, { models, round, pace, sk
       slick: 0,
       wading: 0,
       wadingSide: 0,
+      drifted: 0,
+      winter: row === RIVALS.length && (carModel.body === 'plow' || carModel.body === 'tractor') ? carModel.body : null,
       spin: 0,
       stain: null,
       stained: [false, false],
@@ -298,7 +321,7 @@ export function newRace(track: Track, model: CarModel, { models, round, pace, sk
       terrain: RIVAL_TERRAIN[track.level],
     });
   });
-  return { course, cars: [place(RIVALS.length, 0, 0, model, performance(model)), ...rivals], time: 0, finished: false, rain: 0, swell: 1, wetness: 0, line: findRacingLine(course), wear: newWear(track), rivals: { pace, skill, mercy } };
+  return { course, cars: [place(RIVALS.length, 0, 0, model, performance(model)), ...rivals], time: 0, finished: false, rain: 0, swell: 1, wetness: 0, snow: 0, drifts: 1, pushed: [], line: findRacingLine(course), wear: newWear(track), rivals: { pace, skill, mercy } };
 }
 
 /** Przesuwa wyścig o podany czas. Po mecie autem gracza jedzie komputer. */
@@ -330,25 +353,44 @@ export function frontPhase({ course, cars }: Race): 'before' | 'during' | 'after
 /** Jak mokra jest droga: od początku albo od deszczu, który spadł w trakcie wyścigu. */
 const dampness = ({ course, wetness }: Race): number => (isRaining(course.track) ? 1 : wetness);
 
-/** Deszcz zaczyna padać w wylosowanym miejscu wyścigu. Droga moknie przez kilka sekund, a po przelotnym deszczu powoli wysycha. */
+/** Ile razy większe są teraz przeszkody tego rodzaju. */
+export const growthOf = ({ swell, drifts }: Race, kind: ObstacleKind): number => (kind === 'puddle' ? swell : kind === 'drift' ? drifts : 1);
+
+/** Deszcz albo śnieg zaczyna padać w wylosowanym miejscu wyścigu. Droga moknie przez kilka sekund, a po przelotnym deszczu powoli wysycha. */
 function soak(race: Race, time: number): void {
-  const { course, wetness } = race;
+  const { course, wetness, rain } = race;
+  const { front } = course.track;
   const falls = frontPhase(race) === 'during';
-  if (falls || isRaining(course.track)) race.swell = Math.min(1 + SWELL.most, race.swell + (SWELL.most * time) / SWELL.time);
+  if ((falls && bringsRain(front)) || isRaining(course.track)) race.swell = Math.min(1 + SWELL.most, race.swell + (SWELL.most * time) / SWELL.time);
   else race.swell = Math.max(1, race.swell - (SWELL.drying * SWELL.most * time) / SWELL.time);
-  if (!course.track.front) return;
-  race.rain = falls ? Math.min(1, race.rain + time / RAIN.time) : Math.max(0, race.rain - time / RAIN.time);
-  race.wetness = falls ? Math.min(1, wetness + time / RAIN.soak) : Math.max(0, wetness - time / RAIN.dry);
+  if (!front) return;
+  race.rain = falls ? Math.min(1, rain + time / RAIN.time) : Math.max(0, rain - time / RAIN.time);
+  if (bringsRain(front)) race.wetness = falls ? Math.min(1, wetness + time / RAIN.soak) : Math.max(0, wetness - time / RAIN.dry);
+  if (falls && bringsSnow(front)) {
+    race.snow = Math.min(1, race.snow + time / SNOW.time);
+    race.drifts = Math.min(SNOW.most, race.drifts + ((SNOW.most - 1) * time) / SNOW.growth);
+    // Zaspy są od razu, a nie dopiero, gdy napada.
+    if (!rain) addLate(course, 'drift');
+  }
   // Nowe kałuże działają, gdy już albo jeszcze dobrze je widać.
-  const { obstacles = [] } = course.track;
-  if (wetness < PUDDLES.from && race.wetness >= PUDDLES.from) course.track.obstacles = [...new Set([...obstacles, ...course.latePuddles])];
-  if (wetness > PUDDLES.to && race.wetness <= PUDDLES.to) course.track.obstacles = obstacles.filter((obstacle) => !course.latePuddles.includes(obstacle));
+  if (wetness < PUDDLES.from && race.wetness >= PUDDLES.from) addLate(course, 'puddle');
+  if (wetness > PUDDLES.to && race.wetness <= PUDDLES.to) course.track.obstacles = course.track.obstacles!.filter((obstacle) => !course.lateObstacles.includes(obstacle));
 }
 
-/** Ile przyczepności zostaje na drodze, która zmokła w trakcie wyścigu. */
-function wetGrip(surface: Surface, wetness: number): number {
+function addLate({ track, lateObstacles }: Course, wanted: ObstacleKind): void {
+  track.obstacles = [...new Set([...(track.obstacles ?? []), ...lateObstacles.filter(({ kind }) => kind === wanted)])];
+}
+
+/** Ile przyczepności zostaje autu przez deszcz i śnieg. */
+function weatherGrip(race: Race, car: Car, surface: Surface): number {
+  const { wetness, snow } = race;
   const soaked = surface === 'asphalt' ? SURFACES.wet.grip / SURFACES.asphalt.grip : WET_GRIP;
-  return 1 - (1 - soaked) * wetness;
+  const wet = (1 - (1 - soaked) * wetness) * (1 - car.hydroplane * dampness(race));
+  if (!snow) return wet;
+  const covered = surface === 'snow' || surface === 'ice' ? SNOW.frozen : surface === 'dirt' ? SNOW.dirt : SNOW.asphalt;
+  // Deszcz ze śniegiem to lód: prawie nic się go nie trzyma.
+  const cold = wet * (1 - (1 - covered) * snow) * (1 - (1 - SNOW.sleet) * Math.min(wetness, snow));
+  return car.winter ? 1 - (1 - cold) * WINTER[car.winter].snow : cold;
 }
 
 /** Numery aut od pierwszego do ostatniego. */
@@ -373,20 +415,20 @@ export function goesBackwards({ cars, course }: Race): boolean {
 }
 
 function move(race: Race, car: Car, { steer, brake, tuck = false }: Controls, time: number): void {
-  const { course, wear, wetness } = race;
+  const { course, wear, wetness, snow } = race;
   hitObstacle(race, car, time);
   const slick = car.oiled > 0 ? car.slick : 0;
   const isSliding = slick > 0;
   const isOff = isOffRoad(course, car.place);
   const ground = isOff ? course.track.roadside : course.track.surface;
   const surface = SURFACES[ground];
-  const loose = onLoose(car.terrain, ground === 'asphalt' ? SURFACES.wet.loose * wetness : surface.loose);
+  const loose = onLoose(car.terrain, ground === 'asphalt' ? Math.max(SURFACES.wet.loose * wetness, 0.8 * snow) : surface.loose);
   const kind = wearKind(ground);
   const under = WHEELS.map(([front, right]) => (kind && !car.flying ? wearAt(wear, ...wheelSpot(car, front, right)) : 0));
   car.worn = under.reduce((sum, part) => sum + part, 0) / WHEELS.length;
   const rut = kind === 'rut' ? car.worn * (1 - (RUT.terrain * car.terrain) / 20) : 0;
-  const rubber = kind === 'rubber' ? 1 + RUBBER * car.worn * (1 - wetness) : 1;
-  const traction = rubber * surface.grip * wetGrip(ground, wetness) * loose.grip * (course.track.grip ?? 1) * car.grip * (1 - PUDDLE.grip * car.wading) * (1 - car.hydroplane * dampness(race));
+  const rubber = kind === 'rubber' ? 1 + RUBBER * car.worn * (1 - Math.max(wetness, snow)) : 1;
+  const traction = rubber * surface.grip * weatherGrip(race, car, ground) * loose.grip * (course.track.grip ?? 1) * car.grip * (1 - PUDDLE.grip * car.wading) * (1 - DRIFTED.grip * car.drifted);
   spinWheels(car, traction / (car.acceleration * loose.acceleration), !brake && !(tuck && Math.hypot(car.vx, car.vy) > TUCK.speed), time);
   const grip = traction * (1 - WHEELSPIN.grip * car.spinning) * (car.shoved > 0 ? SHOVE.grip : 1) * (1 - (1 - OIL.grip) * slick) * (tuck ? TUCK.grip : 1);
   car.boost = !car.flying && isTurbo(course, car.place) ? BOOST.time : Math.max(0, car.boost - time);
@@ -414,6 +456,8 @@ function move(race: Race, car: Car, { steer, brake, tuck = false }: Controls, ti
     forward -= car.slope * (course.track.gravity ?? GRAVITY) * SLOPE_PULL * time;
     const wading = car.topSpeed * PUDDLE.speed;
     if (car.wading && forward > wading) forward -= Math.min(forward - wading, PUDDLE.drag * car.wading * time);
+    const buried = car.topSpeed * DRIFTED.speed;
+    if (car.drifted && forward > buried) forward -= Math.min(forward - buried, DRIFTED.drag * car.drifted * time);
     if (forward > car.topSpeed * RUT.speed) forward -= RUT.drag * rut * time;
     const slowed = Math.min(Math.abs(sideways), grip * time);
     sideways -= Math.sign(sideways) * slowed;
@@ -423,7 +467,7 @@ function move(race: Race, car: Car, { steer, brake, tuck = false }: Controls, ti
     car.vy = forward * sin + sideways * cos;
     car.skidding = Math.abs(sideways) > SKID || (brake && forward > 40) || (tuck && forward > TUCK.speed + 10) || (isSliding && speed > 40) || (car.spinning > 0.4 && forward < top * 0.7);
     // Ślad zostawiają tylne koła. Gdy boksują, ryją drogę także wtedy, gdy auto ledwo jedzie.
-    if (kind && car.skidding && !isSliding && !(kind === 'rubber' && wetness > 0.5)) {
+    if (kind && car.skidding && !isSliding && !(kind === 'rubber' && Math.max(wetness, snow) > 0.5)) {
       const distance = Math.max(speed, 60 * car.spinning) * time;
       for (const side of REAR_WHEELS) wearDown(wear, ...wheelSpot(car, REAR_AXLE, side), distance);
     }
@@ -484,22 +528,29 @@ export function wheelSpot({ x, y, angle }: Car, front: number, right: number): [
 }
 
 /** Olej, kałuże i dziury działają na każde koło osobno, a w powietrzu na żadne, więc można je też przeskoczyć. */
-function hitObstacle({ course, swell }: Race, car: Car, time: number): void {
+function hitObstacle(race: Race, car: Car, time: number): void {
+  const { course } = race;
   const { along, side } = car.place;
   const { dx, dy } = sampleAt(course, along);
   // Kierunek auta względem drogi.
   const ahead = Math.cos(car.angle) * dx + Math.sin(car.angle) * dy;
   const across = Math.sin(car.angle) * dx - Math.cos(car.angle) * dy;
   const under = WHEELS.map(([front, right]) =>
-    car.flying ? undefined : obstacleAt(course, { along: (along + front * ahead - right * across + course.length) % course.length, side: side + front * across + right * ahead }, swell),
+    car.flying ? undefined : obstacleAt(course, { along: (along + front * ahead - right * across + course.length) % course.length, side: side + front * across + right * ahead }, (kind) => growthOf(race, kind)),
   );
   const count = (kind: Obstacle['kind']) => under.filter((obstacle) => obstacle?.kind === kind).length;
   const isIn = (kind: Obstacle['kind'], right: boolean) => under.some((obstacle, i) => obstacle?.kind === kind && WHEELS[i]![1] > 0 === right);
-  const [oily, wet] = [count('oil'), count('puddle')];
-  car.stain = oily ? 'oil' : wet ? 'puddle' : null;
+  const [oily, wet, snowy] = [count('oil'), count('puddle'), count('drift')];
+  car.stain = oily ? 'oil' : wet ? 'puddle' : snowy ? 'drift' : null;
   if (car.stain) {
-    car.boost = 0;
+    if (car.stain !== 'drift' || !car.winter) car.boost = 0;
     car.stained = [isIn(car.stain, false), isIn(car.stain, true)];
+  }
+  car.drifted = WET_WHEELS[snowy]! * (car.winter ? WINTER[car.winter].drift : 1);
+  if (snowy && car.winter === 'plow') {
+    const drifts = under.filter((obstacle) => obstacle?.kind === 'drift');
+    race.pushed.push(...new Set(drifts as Obstacle[]));
+    course.track.obstacles = course.track.obstacles!.filter((obstacle) => !drifts.includes(obstacle));
   }
   car.wading = WET_WHEELS[wet]!;
   car.wadingSide = Number(isIn('puddle', true)) - Number(isIn('puddle', false));
@@ -655,7 +706,7 @@ function hit(car: Car, nx: number, ny: number, kick: number, arm: number, share:
 
 /** Komputer celuje w punkt najszybszego toru przed sobą i zwalnia przed zakrętem, na który jedzie za szybko. */
 function autopilot(race: Race, car: Car): Controls {
-  const { course, cars, line, wetness, swell, rivals: { skill } } = race;
+  const { course, cars, line, rivals: { skill } } = race;
   const { samples, length, track } = course;
   const { along } = car.place;
   const speed = Math.hypot(car.vx, car.vy);
@@ -673,21 +724,21 @@ function autopilot(race: Race, car: Car): Controls {
       lane = other.place.side > 0 ? other.place.side - 18 : other.place.side + 18;
     }
   }
-  lane = avoidObstacles(course, along, 40 + speed * 0.5, lane, swell);
+  lane = avoidObstacles(course, along, 40 + speed * 0.5, lane, (kind) => growthOf(race, kind));
   const target = sampleAt(course, along + reach);
   const angle = Math.atan2(target.y + target.dx * lane - car.y, target.x - target.dy * lane - car.x);
   const turn = wrapAngle(angle - car.angle);
 
   const onRamp = Math.abs(ramp) * Math.max(0, Math.min(1, (car.place.side * Math.sign(ramp) - wider) / ROAD));
-  const safeSpeed = line.speeds[indexAt(along + speed * 0.08)]! * Math.sqrt(car.grip * wetGrip(track.surface, wetness) * (1 - car.hydroplane * dampness(race))) * (CORNERS.from + CORNERS.skill * skill + CORNERS.ramp * onRamp);
+  const safeSpeed = line.speeds[indexAt(along + speed * 0.08)]! * Math.sqrt(car.grip * weatherGrip(race, car, track.surface)) * (CORNERS.from + CORNERS.skill * skill + CORNERS.ramp * onRamp);
   return { steer: Math.max(-1, Math.min(1, turn * 4)), brake: speed > safeSpeed };
 }
 
 /** Tor jazdy obok przeszkody, którą auto ma tuż przed sobą. */
-function avoidObstacles({ track, length }: Course, along: number, reach: number, lane: number, swell: number): number {
+function avoidObstacles({ track, length }: Course, along: number, reach: number, lane: number, growth: (kind: ObstacleKind) => number): number {
   for (const { kind, at, side } of track.obstacles ?? []) {
     const size = OBSTACLES[kind];
-    const grown = kind === 'puddle' ? swell : 1;
+    const grown = growth(kind);
     const ahead = at * length - along;
     const room = size.width * grown + 9;
     if (ahead > -size.length * grown && ahead < reach && Math.abs(side - lane) < room) return side > 0 ? side - room : side + room;

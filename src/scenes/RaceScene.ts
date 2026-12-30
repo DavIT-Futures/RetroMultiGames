@@ -4,12 +4,13 @@ import { PIXEL } from '../pixels';
 import { CAR_DETAIL, carFrame, carImage, carPose, directionFrame, paintPortrait, portraitImage, SHADOW_IMAGE } from '../race/carArt';
 import { chosenCar, finishRound, isAvailable, POINTS, rivalsFor } from '../race/championship';
 import { MODELS, type CarModel } from '../race/garage';
-import { GROUND_IMAGE, groundKey, isGroundReady, paintPuddle } from '../race/ground';
-import { BEAM_IMAGE, DROP_FRAMES, DROP_IMAGE, FILM_IMAGE, FLAME_FRAMES, FLAME_IMAGE, paintFilm, PUFF_FRAMES, PUFF_IMAGE, RAIN_IMAGE, roundButton } from '../race/hud';
+import { GROUND_IMAGE, groundKey, isGroundReady, paintGrowing } from '../race/ground';
+import { paintSnow, SNOW_COVER, SNOW_IMAGE, BEAM_IMAGE, DROP_FRAMES, DROP_IMAGE, FILM_IMAGE, FLAME_FRAMES, FLAME_IMAGE, paintFilm, PUFF_FRAMES, PUFF_IMAGE, RAIN_IMAGE, roundButton } from '../race/hud';
 import { loadOptions, VOLUMES, type RaceOptions } from '../race/options';
 import { formatTime, loadResult, saveFinish } from '../race/results';
 import {
   frontPhase,
+  growthOf,
   drive,
   finishOrder,
   goesBackwards,
@@ -26,7 +27,7 @@ import {
 } from '../race/rules';
 import { RaceSound } from '../race/sound';
 import { wearAt, wearKind } from '../race/wear';
-import { FENCE, heightAt, isOffRoad, isRaining, obstacleNames, ROAD, sampleAt, type Obstacle, type Surface, type Track } from '../race/tracks';
+import { bringsRain, bringsSnow, FENCE, heightAt, isOffRoad, isRaining, obstacleNames, ROAD, sampleAt, type Obstacle, type Surface, type Track } from '../race/tracks';
 import { DETAIL, imageSize, screenY, VIEW, viewHeight } from '../race/view';
 import { randomFor } from '../race/relief';
 import { findTrack, nextNewTrack, trackToRace, type Mode } from '../race/modes';
@@ -62,8 +63,8 @@ const BOX = { width: 1000, height: 420 };
 const MAX_FRAME = 50;
 const COUNTDOWN = 3;
 const SKIDS = 'race-skids';
-const PUDDLE = 'race-puddle-';
-const puddleName = (id: Track['id'], { at, side }: Obstacle): string => `${PUDDLE}${id}-${at.toFixed(4)}-${side}`;
+const GROWING = 'race-growing-';
+const growingName = (id: Track['id'], { kind, at, side }: Obstacle): string => `${GROWING}${id}-${kind}-${at.toFixed(4)}-${side}`;
 /** Dno koleiny i wał obok niej w barwach nawierzchni. */
 const RUTS: Partial<Record<Surface, { trench: number; rim: number }>> = {
   dirt: { trench: 0x342c26, rim: 0xf0e8dc },
@@ -84,6 +85,7 @@ const PUFF_EVERY = 0.045;
 const BOOST_TINT = 0x5cf0f0;
 /** Barwa wody pryskającej z kałuży. */
 const SPLASH_TINT = 0x8cd8ff;
+const SNOW_TINT = 0xf0f6ff;
 /** Rozjeżdżanie plam: barwa smug, barwa kolein w samej plamie i jak daleko auto ciągnie smugi. */
 const SMEARS = { oil: { color: 0x060508, rut: 0x4c4858, reach: 190 }, puddle: { color: 0x4aa8dc, rut: 0x174a78, reach: 130 } };
 /** Smuga ma szerokość auta i składa się z wąskich pasów, z których każdy kończy się gdzie indziej. */
@@ -98,6 +100,12 @@ const DROP_LIFE = 0.32;
 const RAIN = [
   { scale: 2, speed: 1500, alpha: 0.6 },
   { scale: 3.4, speed: 2500, alpha: 0.75 },
+];
+/** Trzy warstwy płatków, od dalekiej do bliskiej. */
+const SNOW = [
+  { scale: 1.3, speed: 260, alpha: 0.75 },
+  { scale: 2.1, speed: 430, alpha: 0.85 },
+  { scale: 3.4, speed: 700, alpha: 0.7 },
 ];
 /** Najwyżej tak jasny jest błysk, żeby nie raził w oczy. */
 const FLASH = 0.3;
@@ -182,10 +190,15 @@ export class RaceScene extends Phaser.Scene {
   /** Obrazki, które zmieniają się, gdy w trakcie wyścigu przychodzi deszcz. */
   private grounds: Phaser.GameObjects.Image[] = [];
   private films: Phaser.GameObjects.Image[] = [];
-  private puddles: { image: Phaser.GameObjects.Image; isLate: boolean }[] = [];
+  /** Kałuże i zaspy, które rosną. */
+  private growing: { image: Phaser.GameObjects.Image; obstacle: Obstacle; isLate: boolean }[] = [];
+  /** Śnieg, który przykrywa ziemię, i płatki przed kamerą. */
+  private cover?: Phaser.GameObjects.TileSprite;
+  private flakes: Phaser.GameObjects.TileSprite[] = [];
   private shownWetness = -1;
   private flash?: Phaser.GameObjects.Rectangle;
   /** Ile sekund do następnej błyskawicy. */
+  private sway = 0;
   private untilFlash = 0;
   private sincePuff: number[] = [];
   private wasFlying: boolean[] = [];
@@ -240,7 +253,7 @@ export class RaceScene extends Phaser.Scene {
     };
     if (skiddedTrack !== groundKey(track) && this.textures.exists(SKIDS)) this.textures.remove(SKIDS);
     for (const key of this.textures.getTextureKeys()) {
-      if (key.startsWith(PUDDLE) && !key.startsWith(`${PUDDLE}${track.id}-`)) this.textures.remove(key);
+      if (key.startsWith(GROWING) && !key.startsWith(`${GROWING}${track.id}-`)) this.textures.remove(key);
     }
     skiddedTrack = groundKey(track);
     this.isFresh = true;
@@ -330,7 +343,7 @@ export class RaceScene extends Phaser.Scene {
     // Pod wynikami auta jadą dalej, ale ciszej.
     const sounds = RaceSound.create(this, race.cars, phase === 'finished' ? volume * 0.45 : volume, !!lookOf(race.course.track).rain || !!race.course.track.front);
     this.sounds = sounds;
-    sounds?.setRain(this.rainStrength());
+    sounds?.setRain(this.rainVolume());
     if (phase === 'finished' && isFanfareDue) sounds?.finish(position === 1);
     this.round.isFanfareDue = false;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => sounds?.stop());
@@ -425,7 +438,7 @@ export class RaceScene extends Phaser.Scene {
     this.cars = race.cars.map(({ model }) => picture(carImage(model)).setScale(1 / CAR_DETAIL));
     this.flames = race.cars.flatMap(() => [-3.2, 3.2].map(() => picture(FLAME_IMAGE).setOrigin(1, 0.5).setBlendMode(Phaser.BlendModes.ADD).setVisible(false)));
     this.puffs = Array.from({ length: PUFFS }, () => ({ image: picture(PUFF_IMAGE).setVisible(false), age: 1, driftX: 0, driftY: 0 }));
-    this.drops = rain || front ? Array.from({ length: DROPS }, (_, i) => ({ image: picture(DROP_IMAGE).setVisible(false), age: i / DROPS })) : [];
+    this.drops = rain || bringsRain(front) ? Array.from({ length: DROPS }, (_, i) => ({ image: picture(DROP_IMAGE).setVisible(false), age: i / DROPS })) : [];
     // Strzałka nad autem gracza.
     this.marker = this.add
       .graphics()
@@ -435,20 +448,27 @@ export class RaceScene extends Phaser.Scene {
       .fillTriangle(-4, -4.2, 4, -4.2, 0, 1);
     const skids = picture(SKIDS).setOrigin(0).setAlpha(0.7);
     this.grounds = [picture(GROUND_IMAGE).setOrigin(0), ...(this.isWide ? [-track.width, track.width].map((x) => picture(GROUND_IMAGE).setOrigin(0).setFlipX(true).setX(x)) : []), skids];
-    this.films = front ? this.addFilms() : [];
-    const late = race.course.latePuddles;
-    const wet = front || isRaining(track) ? (track.obstacles ?? []).filter((obstacle) => obstacle.kind === 'puddle' && !late.includes(obstacle)) : [];
-    this.puddles = [...wet, ...late].map((puddle) => {
-      const name = puddleName(track.id, puddle);
-      const { x, y } = paintPuddle(this, race.course, puddle, name);
-      return { image: this.add.image(x, y, name).setScale(1 / DETAIL).setTint(shadeTint(track)).setAlpha(0), isLate: late.includes(puddle) };
+    this.films = bringsRain(front) ? this.addFilms() : [];
+    const late = race.course.lateObstacles;
+    const wet = bringsRain(front) || isRaining(track) ? (track.obstacles ?? []).filter((obstacle) => obstacle.kind === 'puddle' && !late.includes(obstacle)) : [];
+    this.growing = [...wet, ...late].map((obstacle) => {
+      const name = growingName(track.id, obstacle);
+      const { x, y } = paintGrowing(this, race.course, obstacle, name);
+      return { image: this.add.image(x, y, name).setScale(1 / DETAIL).setTint(shadeTint(track)).setAlpha(0), obstacle, isLate: late.includes(obstacle) };
     });
+    this.cover = undefined;
+    if (bringsSnow(front)) {
+      paintSnow(this);
+      const [from, wide] = this.isWide ? [-track.width, 3 * track.width] : [0, track.width];
+      this.cover = this.add.tileSprite(from, 0, wide * DETAIL, viewHeight(track.height) * DETAIL, SNOW_COVER).setOrigin(0).setScale(1 / DETAIL).setAlpha(0);
+    }
     this.shownWetness = -1;
     this.world = this.add
       .container(0, 0, [
         ...this.grounds.slice(0, -1),
         ...this.films,
-        ...this.puddles.map(({ image }) => image),
+        ...(this.cover ? [this.cover] : []),
+        ...this.growing.map(({ image }) => image),
         skids,
         ...this.drops.map(({ image }) => image),
         ...this.beams,
@@ -488,32 +508,42 @@ export class RaceScene extends Phaser.Scene {
 
   /** Ściemnia świat, zalewa drogę i zapala reflektory, gdy deszcz albo burza przychodzi w trakcie wyścigu. */
   private showFront(): void {
-    const { wetness, rain, course } = this.round.race;
+    const { wetness, rain, snow, course } = this.round.race;
     const { front } = course.track;
-    if (!front || wetness + rain === this.shownWetness) return;
-    this.shownWetness = wetness + rain;
+    if (!front || wetness + rain + snow === this.shownWetness) return;
+    this.shownWetness = wetness + rain + snow;
     const strength = this.rainStrength();
     const dark = isDark(course.track);
     const tint = frontTint(front.kind, strength, dark);
     for (const ground of this.grounds) ground.setTint(tint);
     for (const car of this.cars) car.setTint(frontTint(front.kind, strength * 0.6, dark));
     for (const film of this.films) film.setAlpha(wetness * (dark ? 0.45 : 0.8));
-    for (const { image, isLate } of this.puddles) {
+    this.cover?.setTint(shadeTint(course.track, tint)).setAlpha(snow * (dark ? 0.75 : 0.9));
+    for (const { image, isLate, obstacle } of this.growing) {
       image.setTint(shadeTint(course.track, tint));
-      if (isLate) image.setAlpha(Math.min(1, Math.max(0, wetness - 0.2) * 2));
+      if (obstacle.kind === 'drift') image.setAlpha(Math.min(1, rain * 6));
+      else if (isLate) image.setAlpha(Math.min(1, Math.max(0, wetness - 0.2) * 2));
     }
     for (const { image } of this.drops) image.setAlpha(strength);
     if (!lookOf(course.track).night) for (const beam of this.beams) beam.setAlpha(0.6 * strength);
     this.rain.forEach((layer, i) => layer.setAlpha(RAIN[i]!.alpha * strength).setVisible(strength > 0));
-    this.sounds?.setRain(strength);
+    this.flakes.forEach((layer, i) => layer.setAlpha(SNOW[i]!.alpha * strength).setVisible(strength > 0));
+    this.sounds?.setRain(this.rainVolume());
   }
 
-  /** Kałuże namalowane na trasie zakrywa ich własny obrazek, który może rosnąć. */
-  private growPuddles(): void {
-    const { swell } = this.round.race;
-    for (const { image, isLate } of this.puddles) {
-      image.setScale(swell / DETAIL);
-      if (!isLate) image.setAlpha(Math.min(1, (swell - 1) * 25));
+  /** Śnieg pada bez dźwięku. */
+  private rainVolume(): number {
+    const { front } = this.round.race.course.track;
+    return front && !bringsRain(front) ? 0 : this.rainStrength() * (front?.sleet ? 0.6 : 1);
+  }
+
+  /** Kałuże namalowane na trasie zakrywa ich własny obrazek, który może rosnąć. Zaspa zepchnięta przez pług znika. */
+  private growObstacles(): void {
+    const { race } = this.round;
+    for (const { image, isLate, obstacle } of this.growing) {
+      image.setScale(growthOf(race, obstacle.kind) / DETAIL);
+      if (!isLate) image.setAlpha(Math.min(1, (race.swell - 1) * 25));
+      if (race.pushed.includes(obstacle)) image.setVisible(false);
     }
   }
 
@@ -521,7 +551,8 @@ export class RaceScene extends Phaser.Scene {
   private addRain(): void {
     const { width, height } = this.scale;
     const { track } = this.round.race.course;
-    const rain = lookOf(track).rain ?? (track.front?.kind === 'storm' ? 'storm' : track.front && 'shower');
+    const rain = lookOf(track).rain ?? (track.front?.kind === 'storm' ? 'storm' : bringsRain(track.front) ? 'shower' : undefined);
+    this.flakes = bringsSnow(track.front) ? SNOW.map(({ scale, alpha }) => this.add.tileSprite(0, 0, width, height, SNOW_IMAGE).setOrigin(0).setTileScale(scale).setAlpha(alpha)) : [];
     this.rain = [];
     this.flash = undefined;
     if (!rain) return;
@@ -534,8 +565,14 @@ export class RaceScene extends Phaser.Scene {
   private moveRain(seconds: number): void {
     const { phase } = this.round;
     this.showFront();
-    this.growPuddles();
-    if (!this.rain.length || phase === 'paused') return;
+    this.growObstacles();
+    if (!(this.rain.length + this.flakes.length) || phase === 'paused') return;
+    this.sway += seconds;
+    this.flakes.forEach((layer, i) => {
+      const { speed, scale } = SNOW[i]!;
+      layer.tilePositionY -= (speed * seconds) / scale;
+      layer.tilePositionX += ((speed * 0.35 + Math.cos(this.sway * 0.9 + i * 2) * 90) * seconds) / scale;
+    });
     if (!this.rainStrength()) {
       this.flash?.setAlpha(0);
       return;
@@ -628,8 +665,10 @@ export class RaceScene extends Phaser.Scene {
         : t({ en: 'Hold an arrow to steer.\nHold both to brake', pl: 'Trzymaj strzałkę, żeby skręcać.\nObie naraz to hamulec' });
     }
     const { front } = race.course.track;
+    if (phase === 'racing' && front?.kind === 'snow' && race.snow > 0 && race.snow < 0.3) return t({ en: 'It starts to snow, watch the drifts', pl: 'Zaczyna padać śnieg, uważaj na zaspy' });
     if (phase === 'racing' && race.rain > 0 && frontPhase(race) === 'after') return t({ en: 'The rain is over, the road is drying', pl: 'Przestaje padać, droga wysycha' });
     if (phase === 'racing' && front && race.wetness > 0 && race.wetness < 0.4 && frontPhase(race) === 'during') {
+      if (front.sleet) return t({ en: 'Sleet! It is an ice rink', pl: 'Deszcz ze śniegiem! Straszna ślizgawica' });
       return front.kind === 'storm' ? t({ en: 'A storm! The road gets slippery', pl: 'Burza! Robi się ślisko' }) : t({ en: 'It starts to rain, watch the grip', pl: 'Zaczyna padać, robi się ślisko' });
     }
     return phase === 'racing' && goesBackwards(race) ? t({ en: 'Wrong way! Turn around', pl: 'Zły kierunek! Zawróć' }) : '';
@@ -835,7 +874,8 @@ export class RaceScene extends Phaser.Scene {
 
   /** Auto, które przejechało po plamie, rozciąga ją za sobą. Smuga blednie i rwie się na pasy. */
   private drawSmear(car: Car, index: number, ground: number): void {
-    const { stain } = car;
+    // Zaspa zostawia za autem tylko śnieżny pył.
+    const stain = car.stain === 'drift' ? null : car.stain;
     if (stain) this.smears[index] ??= { kind: stain, distance: 0, x: car.x, y: car.y, streaks: Array.from({ length: STREAKS }, () => 0.35 + Math.random() * 0.65) };
     const smear = this.smears[index];
     if (!smear) return;
@@ -920,13 +960,13 @@ export class RaceScene extends Phaser.Scene {
       const hasLanded = this.wasFlying[i] && !car.flying;
       this.wasFlying[i] = car.flying;
       this.sincePuff[i] = (this.sincePuff[i] ?? 0) + seconds;
-      const tint = car.stain === 'puddle' ? SPLASH_TINT : car.boost > 0 ? BOOST_TINT : isOff ? dust : isWet ? SPLASH_TINT : 0xffffff;
+      const tint = car.stain === 'drift' || (race.snow > 0.3 && car.boost <= 0 && car.stain !== 'puddle') ? SNOW_TINT : car.stain === 'puddle' ? SPLASH_TINT : car.boost > 0 ? BOOST_TINT : isOff ? dust : isWet ? SPLASH_TINT : 0xffffff;
       if (hasLanded && speed > 60) for (let n = 0; n < 4; n++) this.addPuff(car, tint);
       if (car.flying || this.sincePuff[i]! < PUFF_EVERY) return;
-      if (car.skidding || car.boost > 0 || car.stain === 'puddle' || (isOff && speed > 40)) {
+      if (car.skidding || car.boost > 0 || car.stain === 'puddle' || car.stain === 'drift' || (isOff && speed > 40)) {
         this.addPuff(car, tint);
         this.sincePuff[i] = 0;
-      } else if (isWet && speed > 70 && this.sincePuff[i]! > 3 * PUFF_EVERY) {
+      } else if ((isWet || race.snow > 0.3) && speed > 70 && this.sincePuff[i]! > 3 * PUFF_EVERY) {
         // Na mokrej drodze spod kół cały czas pryska woda.
         this.addPuff(car, tint);
         this.sincePuff[i] = 0;

@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { t, type Words } from '../language';
 import { css } from './paint';
 import { SCENERY } from './scenery';
-import { isShowery, SURFACES, type Forecast, type Surface, type Track } from './tracks';
+import { canSnow, isShowery, SURFACES, type Forecast, type Surface, type Track } from './tracks';
 import { addLabel, addPlate, fitText, TEXT_COLORS } from './ui';
 import { isDark, WEATHER_NAMES, type Weather } from './weather';
 
@@ -21,12 +21,17 @@ export const weatherName = (track: Track): string => (track.forecast ? timeName(
 const skyName = ({ weather = 'clear', surface }: Track): string => t(weather === 'clear' ? (surface === 'wet' ? WEATHER_NAMES.rain : CLEAR) : WEATHER_NAMES[weather]);
 
 /** Prognoza słowami, na przykład „Deszcz 40%, burza 10%”. */
-export const forecastText = ({ rain, storm }: Forecast): string =>
-  t({ en: `Rain ${rain}%, storm ${storm}%`, pl: `Deszcz ${rain}%, burza ${storm}%` });
+export const forecastText = ({ rain, storm, snow }: Forecast): string =>
+  t({ en: `Rain ${rain}%, storm ${storm}%`, pl: `Deszcz ${rain}%, burza ${storm}%` }) + (snow ? t({ en: `, snow ${snow}%`, pl: `, śnieg ${snow}%` }) : '');
 
 export function carAdvice(track: Track): string {
   const { surface, weather, forecast } = track;
   const mayRain = !!forecast && forecast.rain >= 50;
+  if ((forecast && forecast.snow >= 50) || weather === 'snow') {
+    return forecast && forecast.rain >= 50
+      ? t({ en: 'Sleet is likely: take the plow or the tractor', pl: 'Grozi deszcz ze śniegiem: weź pług albo traktor' })
+      : t({ en: 'Snow is likely: an off-road car or the plow', pl: 'Pewnie spadnie śnieg: weź terenowe albo pług' });
+  }
   if (forecast?.storm === 100) {
     return isShowery(track)
       ? t({ en: 'A passing storm: an off-road car with good grip', pl: 'Będzie przelotna burza: weź przyczepne terenowe' })
@@ -56,7 +61,7 @@ function weatherIcon(scene: Phaser.Scene, weather: Weather): string {
     context.fill();
   };
   const sky = context.createLinearGradient(0, 0, 0, SIZE);
-  const [top, bottom] = { clear: [0x4cb4f4, 0xb8ecff], night: [0x141048, 0x4c4498], rain: [0x4c6c94, 0xa8c0d8], storm: [0x28305c, 0x6c78a4] }[weather] as [number, number];
+  const [top, bottom] = { snow: [0x7c98c4, 0xdcecfc], clear: [0x4cb4f4, 0xb8ecff], night: [0x141048, 0x4c4498], rain: [0x4c6c94, 0xa8c0d8], storm: [0x28305c, 0x6c78a4] }[weather] as [number, number];
   sky.addColorStop(0, css(top));
   sky.addColorStop(1, css(bottom));
   context.fillStyle = sky;
@@ -86,7 +91,10 @@ function weatherIcon(scene: Phaser.Scene, weather: Weather): string {
     disc(47, 32, 15);
     disc(60, 40, 10);
     context.fillRect(28, 37, 34, 13);
-    if (weather === 'storm') {
+    if (weather === 'snow') {
+      context.fillStyle = '#ffffff';
+      for (const [x, y] of [[31, 58], [45, 62], [59, 57], [38, 72], [53, 74]] as const) disc(x, y, 3.6);
+    } else if (weather === 'storm') {
       context.fillStyle = '#ffe04c';
       context.beginPath();
       for (const [x, y] of [[47, 44], [35, 62], [44, 62], [38, 78], [57, 57], [47, 57], [54, 44]] as const) context.lineTo(x, y);
@@ -143,10 +151,10 @@ export function addConditions(scene: Phaser.Scene, x: number, y: number, width: 
   const surface = { image: surfaceIcon(scene, track), label: t({ en: 'Surface', pl: 'Nawierzchnia' }), value: surfaceName(track) };
   if (forecast) {
     const chips = [surface, { image: weatherIcon(scene, isDark(track) ? 'night' : 'clear'), label: t({ en: 'Time of day', pl: 'Pora dnia' }), value: timeName(track) }];
-    const last = width * 0.4;
+    const last = width * (canSnow(track) ? 0.5 : 0.4);
     const wide = (width - last - 2 * GAP) / 2;
     chips.forEach((chip, i) => addChip(scene, x - width / 2 + i * (wide + GAP), y, wide, height, chip));
-    addForecast(scene, x + width / 2 - last, y, last, height, forecast);
+    addForecast(scene, x + width / 2 - last, y, last, height, track);
     return;
   }
   const wide = (width - GAP) / 2;
@@ -173,19 +181,22 @@ function addChip(scene: Phaser.Scene, left: number, y: number, width: number, he
   fitText(addLabel(scene, text, y + height * 0.15, value, 52).setOrigin(0, 0.5), room);
 }
 
-/** Szansa na deszcz i na burzę, każda ze swoim obrazkiem i procentem. */
-function addForecast(scene: Phaser.Scene, left: number, y: number, width: number, height: number, { rain, storm }: Forecast): void {
+/** Szansa na deszcz, burzę i tam, gdzie może padać, na śnieg, każda ze swoim obrazkiem i procentem. */
+function addForecast(scene: Phaser.Scene, left: number, y: number, width: number, height: number, track: Track): void {
+  const { rain, storm, snow } = track.forecast!;
   addPlate(scene, left + width / 2, y, width, height, 'quiet');
-  const icon = height * 0.52;
-  const half = width / 2;
-  [
+  const entries = [
     { image: weatherIcon(scene, 'rain'), name: WEATHER_NAMES.rain, chance: rain },
     { image: weatherIcon(scene, 'storm'), name: WEATHER_NAMES.storm, chance: storm },
-  ].forEach(({ image, name, chance }, i) => {
-    const from = left + i * half + 14;
+    ...(canSnow(track) ? [{ image: weatherIcon(scene, 'snow'), name: WEATHER_NAMES.snow, chance: snow }] : []),
+  ];
+  const icon = height * (entries.length > 2 ? 0.44 : 0.52);
+  const part = width / entries.length;
+  entries.forEach(({ image, name, chance }, i) => {
+    const from = left + i * part + 12;
     scene.add.image(from + icon / 2, y, image).setDisplaySize(icon, icon);
     const text = from + icon + 10;
-    const room = left + (i + 1) * half - 8 - text;
+    const room = left + (i + 1) * part - 6 - text;
     fitText(addLabel(scene, text, y - height * 0.23, t(name), 34, TEXT_COLORS.soft).setOrigin(0, 0.5), room);
     fitText(addLabel(scene, text, y + height * 0.15, `${chance}%`, 46, chance >= 50 ? TEXT_COLORS.accent : TEXT_COLORS.plain).setOrigin(0, 0.5), room);
   });

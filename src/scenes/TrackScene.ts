@@ -11,7 +11,7 @@ import { AI_LEVELS, DIFFICULTIES, loadOptions, saveOptions } from '../race/optio
 import { countWonNewTracks, formatTime, isUnlocked, loadResult } from '../race/results';
 import { SCENERY } from '../race/scenery';
 import { TERRAINS, tracksIn, type Terrain } from '../race/terrains';
-import type { Track } from '../race/tracks';
+import { canSnow, type Track } from '../race/tracks';
 import { addButton, addLabel, addPlate, addTitle, fitText, pressable, TEXT_COLORS } from '../race/ui';
 import { WEATHER_NAMES, WEATHERS, type Weather } from '../race/weather';
 import { fitScreen } from '../screen';
@@ -21,10 +21,10 @@ import { onResize } from '../ui';
 const ROW_WIDTH = 996;
 const GAP = 12;
 /** Układ ekranu: w pionie wszystko stoi jedno pod drugim, a w poziomie wybór jest z lewej, a trasy z prawej. */
-const TALL = { tabsInRow: 6, tab: 104, weathersInRow: 4, weather: 88, menu: ROW_WIDTH };
-const WIDE = { tabsInRow: 3, tab: 96, weathersInRow: 2, weather: 88, menu: 660 };
+const TALL = { tabsInRow: 6, tab: 104, weathersInRow: 5, weather: 88, menu: ROW_WIDTH };
+const WIDE = { tabsInRow: 3, tab: 96, weathersInRow: 3, weather: 88, menu: 660 };
 /** Odcień kafelków tras w wybranych warunkach. */
-const TINTS: Record<Weather, number> = { clear: 0xffffff, night: 0x6070b4, rain: 0xa8bcd4, storm: 0x6a7ca4 };
+const TINTS: Record<Weather, number> = { clear: 0xffffff, night: 0x6070b4, rain: 0xa8bcd4, storm: 0x6a7ca4, snow: 0xdce8ff };
 /** Trasy stoją w dwóch kolumnach, od lewej do prawej coraz trudniejsze. */
 const CARDS_IN_ROW = 2;
 const CARD_HEIGHT = { tall: 250, wide: 280 };
@@ -91,7 +91,10 @@ export class TrackScene extends Phaser.Scene {
       return from + Math.ceil(items.length / inRow) * (rowHeight + GAP);
     };
     const tabsEnd = spread(TABS, top + (isWide ? 158 : 166), layout.tabsInRow, layout.tab, (tab, x, y, tabWidth) => this.addTab(tab, x, y, tabWidth, layout.tab));
-    const menuEnd = spread(WEATHERS, tabsEnd + 6, layout.weathersInRow, layout.weather, (id, x, y, buttonWidth) =>
+    // Na pustyni i na bagnach śnieg nie pada.
+    const weathers = WEATHERS.filter((id) => id !== 'snow' || chosenTab === NEW_TAB || tracksIn(chosenTab).some(canSnow));
+    const shown = weathers.includes(weather) ? weather : 'clear';
+    const menuEnd = spread(weathers, tabsEnd + 6, layout.weathersInRow, layout.weather, (id, x, y, buttonWidth) =>
           addButton(this, {
             x,
             y,
@@ -99,7 +102,7 @@ export class TrackScene extends Phaser.Scene {
             height: layout.weather,
             fontSize: 46,
             label: t(WEATHER_NAMES[id]),
-            highlighted: id === weather,
+            highlighted: id === shown,
             onPress: () => this.change({ weather: id }),
           }),
         );
