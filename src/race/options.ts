@@ -27,6 +27,8 @@ export interface RaceOptions {
   /** Czy są czerwone strzałki do skrętu z dohamowaniem. */
   brakeArrows: 'on' | 'off';
   map: 'on' | 'off';
+  /** Czy obok gracza jedzie jego najlepszy przejazd. */
+  ghost: 'on' | 'off';
   units: 'kmh' | 'mph';
   screen: ScreenMode;
   /** Warunki jazdy w zwykłych wyścigach: noc, deszcz i śnieg łączą się dowolnie. */
@@ -35,7 +37,7 @@ export interface RaceOptions {
   snow: boolean;
 }
 
-const DEFAULTS: RaceOptions = { sound: 'loud', difficulty: 'normal', arrows: 'medium', brakeArrows: 'on', map: 'on', units: 'kmh', screen: 'auto', night: false, rain: null, snow: false };
+const DEFAULTS: RaceOptions = { sound: 'loud', difficulty: 'normal', arrows: 'medium', brakeArrows: 'on', map: 'on', ghost: 'on', units: 'kmh', screen: 'auto', night: false, rain: null, snow: false };
 
 export function loadOptions(): RaceOptions {
   try {

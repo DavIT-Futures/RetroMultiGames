@@ -119,12 +119,16 @@ const WET_WHEELS = [0, 0.4, 0.65, 0.85, 1];
  * W `after` sekund za lodem opony łapią przyczepność z powrotem, a w `time` sekund kałuża zamarza.
  */
 const ICE = { grip: 0.95, steering: 0.75, spin: 2.2, after: 0.3, time: 7 };
+/** Postój za metą: jak daleko staje pierwsze auto, co ile następne i jak mocno najwyżej hamują. */
+const HALT = { first: 250, gap: 45, hardest: 90 };
 /** Tyle sekund zapada noc w trakcie wyścigu. */
 const DUSK_TIME = 9;
 /** Dziura: jaka część prędkości zostaje, jak wysoko podrzuca auto i jak mocno je skręca. Jedno koło czuje połowę tego. */
 const HOLE = { speed: 0.62, hop: 42, turn: 0.12 };
 /** Koła: jak daleko od środka auta stoją w przód i w bok. */
 const WHEELS = [[6, -4.6], [6, 4.6], [-6, -4.6], [-6, 4.6]] as const;
+/** Połowa szerokości opony. */
+const TIRE = 1.5;
 /** Tylne koła, które zostawiają ślady. */
 export const REAR_AXLE = -6.5;
 export const REAR_WHEELS = [-4.6, 4.6] as const;
@@ -212,6 +216,8 @@ export interface Car {
   hole: Obstacle | null;
   /** Jaka część prędkości zostaje na poboczu. */
   roadside: number;
+  /** Miejsce za metą, w którym auto się zatrzyma, i jak mocno do niego hamuje. */
+  halt: { at: number; brake: number } | null;
   /** Tor jazdy rywala: ile w prawo od środka drogi. */
   lane: number;
   /** Jak wysoko na rampy wjeżdża rywal: odległość od środka drogi. */
@@ -310,6 +316,7 @@ export function newRace(track: Track, model: CarModel, { models, round, pace, sk
       wadingSide: 0,
       drifted: 0,
       icy: 0,
+      halt: null,
       winter: winterOf(carModel),
       spin: 0,
       stain: null,
@@ -351,13 +358,37 @@ export function drive(race: Race, controls: Controls, seconds: number): void {
     for (const car of race.cars) {
       const behind = (player!.distance - car.distance) / 3000;
       car.topSpeed = car.baseSpeed * (1 + Math.max(-race.rivals.mercy, Math.min(CATCH_UP, behind)));
+      if (car.halt && !car.flying && !car.vx && !car.vy) continue;
       move(race, car, car === player && !race.finished ? controls : autopilot(race, car), time);
     }
     collide(race.cars, time);
+    if (race.finished) stopBehindLine(race, time);
     soak(race, time);
     if (race.finished) continue;
     race.time += time;
     if (player!.distance >= LAPS * race.course.length) race.finished = true;
+  }
+}
+
+/** Po wyścigu auta, które minęły metę, powoli zwalniają i stają jedno za drugim. */
+function stopBehindLine({ course, cars }: Race, time: number): void {
+  const line = LAPS * course.length;
+  const arrived = cars.filter(({ halt, distance }) => !halt && distance >= line).sort((a, b) => b.distance - a.distance);
+  for (const car of arrived) {
+    const speed = Math.hypot(car.vx, car.vy);
+    const at = line + HALT.first - HALT.gap * cars.filter(({ halt }) => halt).length;
+    // Auto, które jest już za swoim miejscem, zwalnia tam, gdzie jest.
+    const left = Math.max(at - car.distance, speed ** 2 / (2 * HALT.hardest));
+    car.halt = { at: car.distance + left, brake: Math.max(1, speed ** 2 / (2 * left)) };
+  }
+  for (const car of cars) {
+    if (!car.halt || car.flying) continue;
+    car.boost = 0;
+    const speed = Math.hypot(car.vx, car.vy);
+    const allowed = Math.sqrt(2 * car.halt.brake * Math.max(0, car.halt.at - car.distance));
+    const next = allowed < 4 ? 0 : Math.min(speed, Math.max(allowed, speed - 2 * HALT.hardest * time));
+    if (speed) [car.vx, car.vy] = [(car.vx * next) / speed, (car.vy * next) / speed];
+    if (!next) [car.skidding, car.spinning] = [false, 0];
   }
 }
 
@@ -513,7 +544,7 @@ function move(race: Race, car: Car, { steer, brake, tuck = false }: Controls, ti
   const traction = rubber * surface.grip * weatherGrip(course.track, goingOf(race), car, ground) * loose.grip * (course.track.grip ?? 1) * car.grip * (1 - PUDDLE.grip * car.wading) * (1 - DRIFTED.grip * car.drifted) * (1 - ICE.grip * car.icy);
   spinWheels(car, traction / (car.acceleration * loose.acceleration), !brake && !(tuck && Math.hypot(car.vx, car.vy) > TUCK.speed), time);
   const grip = traction * (1 - WHEELSPIN.grip * car.spinning) * (car.shoved > 0 ? SHOVE.grip : 1) * (1 - (1 - OIL.grip) * slick) * (tuck ? TUCK.grip : 1);
-  car.boost = !car.flying && isTurbo(course, car.place) ? BOOST.time : Math.max(0, car.boost - time);
+  car.boost = !car.flying && touchesTurbo(course, car) ? BOOST.time : Math.max(0, car.boost - time);
   const [faster, stronger] = car.boost > 0 ? [BOOST.speed, BOOST.acceleration] : [1, 1];
   car.wheels += Math.max(-STEERING * time, Math.min(STEERING * time, steer * (1 - slick) - car.wheels));
   if (!car.flying) {
@@ -609,16 +640,29 @@ export function wheelSpot({ x, y, angle }: Car, front: number, right: number): [
   return [x + cos * front - sin * right, y + sin * front + cos * right];
 }
 
+/** Czy chociaż jedno koło jest na polu turbo. */
+function touchesTurbo(course: Course, car: Car): boolean {
+  const { along, side } = car.place;
+  return (
+    isTurbo(course, car.place) ||
+    wheelPlaces(course, car).some(([ahead, right]) => isTurbo(course, { along: (along + ahead + course.length) % course.length, side: side + right }, TIRE))
+  );
+}
+
+/** Koła względem środka auta w osiach drogi: ile w przód i ile w prawo. */
+function wheelPlaces(course: Course, { angle, place }: Car): [ahead: number, right: number][] {
+  const { dx, dy } = sampleAt(course, place.along);
+  const ahead = Math.cos(angle) * dx + Math.sin(angle) * dy;
+  const across = Math.sin(angle) * dx - Math.cos(angle) * dy;
+  return WHEELS.map(([front, right]) => [front * ahead - right * across, front * across + right * ahead]);
+}
+
 /** Olej, kałuże i dziury działają na każde koło osobno, a w powietrzu na żadne, więc można je też przeskoczyć. */
 function hitObstacle(race: Race, car: Car, time: number): void {
   const { course } = race;
   const { along, side } = car.place;
-  const { dx, dy } = sampleAt(course, along);
-  // Kierunek auta względem drogi.
-  const ahead = Math.cos(car.angle) * dx + Math.sin(car.angle) * dy;
-  const across = Math.sin(car.angle) * dx - Math.cos(car.angle) * dy;
-  const under = WHEELS.map(([front, right]) =>
-    car.flying ? undefined : obstacleAt(course, { along: (along + front * ahead - right * across + course.length) % course.length, side: side + front * across + right * ahead }, (kind) => growthOf(race, kind)),
+  const under = wheelPlaces(course, car).map(([ahead, right]) =>
+    car.flying ? undefined : obstacleAt(course, { along: (along + ahead + course.length) % course.length, side: side + right }, (kind) => growthOf(race, kind)),
   );
   const count = (kind: Obstacle['kind']) => under.filter((obstacle) => obstacle?.kind === kind).length;
   const isIn = (kind: Obstacle['kind'], right: boolean) => under.some((obstacle, i) => obstacle?.kind === kind && WHEELS[i]![1] > 0 === right);

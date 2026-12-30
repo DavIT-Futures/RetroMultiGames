@@ -1514,8 +1514,8 @@ export function isOffRoad(course: Course, { along, side }: Place): boolean {
 }
 
 /** Czy to miejsce leży na polu turbo. */
-export function isTurbo({ track, length }: Course, { along, side }: Place): boolean {
-  return track.turbos.some((turbo) => Math.abs(along - turbo.at * length) < TURBO.length && Math.abs(side - turbo.side) < TURBO.width);
+export function isTurbo({ track, length }: Course, { along, side }: Place, margin = 0): boolean {
+  return track.turbos.some((turbo) => Math.abs(along - turbo.at * length) < TURBO.length + margin && Math.abs(side - turbo.side) < TURBO.width + margin);
 }
 
 /** Przeszkoda w tym miejscu. */

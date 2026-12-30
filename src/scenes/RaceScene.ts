@@ -4,8 +4,9 @@ import { PIXEL } from '../pixels';
 import { CAR_DETAIL, carFrame, carImage, carPose, directionFrame, paintPortrait, portraitImage, SHADOW_IMAGE } from '../race/carArt';
 import { chosenCar, finishRound, isAvailable, POINTS, rivalsFor } from '../race/championship';
 import { MODELS, type CarModel } from '../race/garage';
-import { GROUND_IMAGE, groundKey, isGroundReady, LAMP_REACH, lampSpots, paintGrowing } from '../race/ground';
-import { BIG_FLAKE_IMAGE, GLOW_IMAGE, paintGlow, paintSnow, SNOW_COVER, SNOW_IMAGE, BEAM_IMAGE, DROP_FRAMES, DROP_IMAGE, FILM_IMAGE, FLAME_FRAMES, FLAME_IMAGE, paintFilm, PUFF_FRAMES, PUFF_IMAGE, RAIN_IMAGE, roundButton } from '../race/hud';
+import { GROUND_IMAGE, groundKey, heapSpots, isGroundReady, LAMP_REACH, lampSpots, paintGrowing } from '../race/ground';
+import { ghostAt, ghostOf, GhostRecorder, saveGhost, type Ghost } from '../race/ghost';
+import { BIG_FLAKE_IMAGE, HEAP_IMAGE, HEAPS, GLOW_IMAGE, paintGlow, paintSnow, SNOW_COVER, SNOW_IMAGE, BEAM_IMAGE, DROP_FRAMES, DROP_IMAGE, FILM_IMAGE, FLAME_FRAMES, FLAME_IMAGE, paintFilm, PUFF_FRAMES, PUFF_IMAGE, RAIN_IMAGE, roundButton } from '../race/hud';
 import { loadOptions, VOLUMES, type RaceOptions } from '../race/options';
 import { formatTime, loadResult, saveFinish } from '../race/results';
 import {
@@ -80,6 +81,8 @@ let skiddedTrack: string | null = null;
 const PUFFS = 48;
 const PUFF_LIFE = 0.7;
 const PUFF_EVERY = 0.045;
+/** Ghost: barwa, jak mocno go widać i jak blisko gracza zaczyna blednąć. */
+const GHOST = { tint: 0x7cc4e8, alpha: 0.6, near: 26 };
 /** Barwa smugi za autem z turbo. */
 const BOOST_TINT = 0x5cf0f0;
 /** Barwa wody pryskającej z kałuży. */
@@ -140,6 +143,9 @@ interface Round {
   opened: Track | null;
   /** Czy melodia na mecie jeszcze nie zagrała. */
   isFanfareDue: boolean;
+  /** Najlepszy dotąd przejazd i zapis tego, który trwa. */
+  ghost: Ghost | null;
+  recorder: GhostRecorder;
 }
 
 /** Olej albo woda, którą auto rozciąga za sobą. */
@@ -181,6 +187,8 @@ export class RaceScene extends Phaser.Scene {
   private options!: RaceOptions;
   /** Gra tylko podczas jazdy i odliczania. */
   private sounds: RaceSound | null = null;
+  /** Najlepszy przejazd gracza, który jedzie obok jako przezroczyste auto. */
+  private ghostCar?: Phaser.GameObjects.Image;
   /** Trasa jeszcze się maluje na osobnym ekranie, więc tu nie ma czego rysować. */
   private isLoading = false;
   /** Nowy wyścig zaczyna się z nierozjechanymi plamami. */
@@ -208,6 +216,7 @@ export class RaceScene extends Phaser.Scene {
   private growing: { image: Phaser.GameObjects.Image; obstacle: Obstacle; isLate: boolean; pushed: number }[] = [];
   /** Śnieg, który przykrywa ziemię, i płatki przed kamerą. */
   private cover?: Phaser.GameObjects.TileSprite;
+  private heaps: { image: Phaser.GameObjects.Image; size: number; from: number }[] = [];
   private flakes: Phaser.GameObjects.TileSprite[] = [];
   private bigFlake?: Phaser.GameObjects.Image;
   private untilBigFlake = 0;
@@ -269,6 +278,8 @@ export class RaceScene extends Phaser.Scene {
       mode,
       opened: null,
       isFanfareDue: false,
+      ghost: ghostOf(track),
+      recorder: new GhostRecorder(),
     };
     if (skiddedTrack !== groundKey(track) && this.textures.exists(SKIDS)) this.textures.remove(SKIDS);
     for (const key of this.textures.getTextureKeys()) {
@@ -281,7 +292,8 @@ export class RaceScene extends Phaser.Scene {
   create(): void {
     fitScreen(this, true);
     const { cars, course } = this.round.race;
-    if (!isGroundReady(this, course.track) || cars.some(({ model }) => !this.textures.exists(carImage(model)))) {
+    const models = [...cars.map(({ model }) => model), ...(this.round.ghost ? [this.round.ghost.model] : [])];
+    if (!isGroundReady(this, course.track) || models.some((model) => !this.textures.exists(carImage(model)))) {
       this.isLoading = true;
       this.scene.start('raceLoading', { trackId: course.track.id, mode: this.round.mode });
       return;
@@ -329,6 +341,7 @@ export class RaceScene extends Phaser.Scene {
       if (round.countdown <= 0) round.phase = 'racing';
     } else if (round.phase === 'racing') {
       drive(race, this.readControls(), seconds);
+      round.recorder.add(race);
       if (race.finished) {
         round.position = playerPosition(race);
         const { id } = race.course.track;
@@ -337,6 +350,7 @@ export class RaceScene extends Phaser.Scene {
         round.prize = (won && MODELS.find((model) => model.prize === id && !isAvailable(model, round.mode))) || null;
         const wasNew = nextNewTrack(race.course.track);
         round.newRecord = saveFinish(race.course.track, race.time, won);
+        saveGhost(race.course.track, race.cars[0]!.model, race.time, round.recorder);
         const isNew = nextNewTrack(race.course.track);
         round.opened = round.mode === 'single' && isNew && isNew !== wasNew ? findTrack(isNew) : null;
         if (round.mode === 'cup') finishRound(finishOrder(race));
@@ -345,7 +359,7 @@ export class RaceScene extends Phaser.Scene {
         return;
       }
     } else if (round.phase === 'finished') {
-      // Auta jadą dalej w tle wyników.
+      // Auta zwalniają za metą w tle wyników.
       drive(race, { steer: 0, brake: false }, seconds);
     } else {
       return;
@@ -455,6 +469,8 @@ export class RaceScene extends Phaser.Scene {
       : [];
     this.shadows = race.cars.map(() => picture(SHADOW_IMAGE).setScale(1 / CAR_DETAIL));
     this.cars = race.cars.map(({ model }) => picture(carImage(model)).setScale(1 / CAR_DETAIL));
+    const { ghost } = this.round;
+    this.ghostCar = ghost ? picture(carImage(ghost.model)).setScale(1 / CAR_DETAIL).setTint(GHOST.tint).setTintMode(Phaser.TintModes.SCREEN).setVisible(false) : undefined;
     this.flames = race.cars.flatMap(() => [-3.2, 3.2].map(() => picture(FLAME_IMAGE).setOrigin(1, 0.5).setBlendMode(Phaser.BlendModes.ADD).setVisible(false)));
     this.puffs = Array.from({ length: PUFFS }, () => ({ image: picture(PUFF_IMAGE).setVisible(false), age: 1, driftX: 0, driftY: 0 }));
     this.drops = rain || bringsRain(front) ? Array.from({ length: DROPS }, (_, i) => ({ image: picture(DROP_IMAGE).setVisible(false), age: i / DROPS })) : [];
@@ -484,6 +500,9 @@ export class RaceScene extends Phaser.Scene {
       const [from, wide] = this.isWide ? [-track.width, 3 * track.width] : [0, track.width];
       this.cover = this.add.tileSprite(from, 0, wide * DETAIL, viewHeight(track.height) * DETAIL, SNOW_COVER).setOrigin(0).setScale(1 / DETAIL).setAlpha(0);
     }
+    this.heaps = bringsSnow(front)
+      ? heapSpots(race.course).map(({ x, y, roll, size, from }) => ({ image: this.add.image(x, y, HEAP_IMAGE, Math.floor(roll * HEAPS)).setVisible(false), size, from }))
+      : [];
     this.shown = '';
     this.glows = [];
     if (front?.nightAt !== undefined) {
@@ -500,7 +519,9 @@ export class RaceScene extends Phaser.Scene {
         ...this.glows,
         ...this.drops.map(({ image }) => image),
         ...this.beams,
+        ...this.heaps.map(({ image }) => image),
         ...this.shadows,
+        ...(this.ghostCar ? [this.ghostCar] : []),
         ...this.flames,
         ...this.cars,
         ...this.puffs.map(({ image }) => image),
@@ -542,7 +563,12 @@ export class RaceScene extends Phaser.Scene {
     // Auta w ciemności widać lepiej niż drogę.
     for (const car of this.cars) car.setTint(skyTint(race, 0.6));
     for (const film of this.films) film.setAlpha(wetness * (dark ? 0.45 : 0.8) * (1 - 0.6 * dusk));
-    this.cover?.setTint(shadeTint(course.track, tint)).setAlpha(snow * (dark ? 0.75 : 0.9));
+    this.cover?.setTint(shadeTint(course.track, tint)).setAlpha(snow * (dark ? 0.24 : 0.3));
+    // Kopki na poboczu rosną po kolei, w miarę jak przybywa śniegu.
+    for (const { image, size, from } of this.heaps) {
+      const grown = Phaser.Math.Clamp((snow - from) / 0.4, 0, 1);
+      image.setTint(shadeTint(course.track, tint)).setVisible(grown > 0).setAlpha(Math.min(1, grown * 3)).setScale((size * (0.4 + 0.6 * grown)) / DETAIL);
+    }
     for (const { image, isLate, obstacle } of this.growing) {
       image.setTint(shadeTint(course.track, tint));
       const isOut = course.track.obstacles!.some(({ kind, at }) => at === obstacle.at && kind === 'puddle');
@@ -890,6 +916,7 @@ export class RaceScene extends Phaser.Scene {
       this.drawSkids(car, i, ground);
     });
     this.skids.render();
+    this.drawGhost();
     // Bliższe auta zasłaniają dalsze.
     cars
       .map((car, i) => ({ y: car.y, image: this.cars[i]! }))
@@ -904,6 +931,7 @@ export class RaceScene extends Phaser.Scene {
     if (!this.dots) return;
     this.dots.clear();
     const scale = this.mapScale();
+    if (this.ghostCar?.visible) this.dots.fillStyle(GHOST.tint, 0.6).fillCircle(this.ghostCar.x * scale, ghostAt(this.round.ghost!, race.time)!.y * scale, 9);
     for (let i = cars.length - 1; i >= 0; i--) {
       const size = i ? 14 : 22;
       this.dots
@@ -912,6 +940,21 @@ export class RaceScene extends Phaser.Scene {
         .fillStyle(cars[i]!.model.color)
         .fillRect(cars[i]!.x * scale - size / 2, cars[i]!.y * scale - size / 2, size, size);
     }
+  }
+
+  /** Przezroczyste auto z najlepszego przejazdu. Tuż przy graczu blednie, żeby go nie zasłaniać. */
+  private drawGhost(): void {
+    const { race, phase, ghost } = this.round;
+    if (!ghost || !this.ghostCar) return;
+    const spot = phase === 'finished' || !race.time ? null : ghostAt(ghost, race.time);
+    this.ghostCar.setVisible(!!spot);
+    if (!spot) return;
+    const player = race.cars[0]!;
+    const away = Math.hypot(spot.x - player.x, spot.y - player.y);
+    this.ghostCar
+      .setPosition(spot.x, screenY(spot.y, spot.z))
+      .setFrame(carFrame(spot.angle, carPose(0, 0)))
+      .setAlpha(GHOST.alpha * Phaser.Math.Clamp(away / GHOST.near, 0.35, 1));
   }
 
   /** Podczas turbo z obu rur wydechowych strzelają płomienie, które migoczą i na koniec gasną. */

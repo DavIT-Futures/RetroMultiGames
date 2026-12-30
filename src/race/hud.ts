@@ -343,10 +343,15 @@ export function paintGlow(scene: Phaser.Scene): void {
 export const SNOW_IMAGE = 'race-snow';
 export const SNOW_COVER = 'race-snow-cover';
 
-/** Kafelek z płatkami śniegu i kafelek śniegu, który przykrywa ziemię. Oba da się powtarzać bez szwów. */
 /** Duży płatek z sześcioma ramionami, który czasem przelatuje tuż przed kamerą. */
 export const BIG_FLAKE_IMAGE = 'race-big-flake';
 
+/** Kopki śniegu na pobocze, każda w osobnej klatce. */
+export const HEAP_IMAGE = 'race-heap';
+export const HEAPS = 4;
+const HEAP = { width: 96, height: 72 };
+
+/** Kafelek z płatkami śniegu i kafelek śniegu, który przykrywa ziemię. Oba da się powtarzać bez szwów. */
 export function paintSnow(scene: Phaser.Scene): void {
   if (scene.textures.exists(SNOW_IMAGE)) return;
   const BIG = 112;
@@ -409,6 +414,37 @@ export function paintSnow(scene: Phaser.Scene): void {
     }
   }
   cover.addTo(scene, SNOW_COVER);
+
+  // Kopka to mała zaspa widziana z góry: nieregularna plama, miękko zaokrąglona przy brzegu, z cieniem i okruchami śniegu obok.
+  const heaps = new Picture(HEAP.width * HEAPS, HEAP.height);
+  for (let frame = 0; frame < HEAPS; frame++) {
+    const [wide, high] = [25 + random(frame, 61) * 9, 15 + random(frame, 67) * 6];
+    const tilt = (random(frame, 71) - 0.5) * 0.5;
+    const depthAt = (x: number, y: number) => {
+      const [u, v] = [(x - 48) / wide, (y - 36 - (x - 48) * tilt) / high];
+      const angle = Math.atan2(v, u);
+      const edge = 1 + (noise(Math.cos(angle) * 1.6 + frame * 9 + 20, Math.sin(angle) * 1.6 + 20) - 0.5) * 0.75;
+      return 1 - Math.hypot(u, v) / edge;
+    };
+    const domeAt = (x: number, y: number) => Math.sqrt(Math.max(0, Math.min(1, depthAt(x, y) * 1.9))) + (noise(x / 8 + frame * 30, y / 6) - 0.5) * 0.22;
+    for (let y = 2; y < HEAP.height - 2; y++) {
+      for (let x = 2; x < HEAP.width - 2; x++) {
+        const depth = depthAt(x, y);
+        const left = frame * HEAP.width + x;
+        if (depth <= 0) {
+          const shadow = smoothstep(-0.05, 0.25, depthAt(x - 4, y - 4));
+          const crumb = depth > -0.45 && noise(x / 2.6 + frame * 40, y / 2.2) > 0.8;
+          if (crumb) heaps.set(left, y, [222, 234, 250], 0.85);
+          else if (shadow > 0) heaps.set(left, y, [30, 40, 68], 0.35 * shadow);
+          continue;
+        }
+        const slope = domeAt(x + 1.5, y + 1.5) - domeAt(x - 1.5, y - 1.5);
+        const light = Math.max(0, Math.min(1, 0.76 + slope * 1.1));
+        heaps.set(left, y, [146 + 106 * light, 172 + 79 * light, 216 + 39 * light], smoothstep(0, 0.07, depth));
+      }
+    }
+  }
+  heaps.addFramesTo(scene, HEAP_IMAGE, HEAP.width);
 }
 
 export const DROP_FRAMES = 4;

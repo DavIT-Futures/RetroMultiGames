@@ -30,6 +30,7 @@ const OPTIONS: Option[] = [
   },
   { key: 'brakeArrows', label: { en: 'Red brake arrows', pl: 'Czerwone strzałki' }, values: SWITCH },
   { key: 'map', label: { en: 'Track map', pl: 'Mapa trasy' }, values: SWITCH },
+  { key: 'ghost', label: { en: 'Ghost of best run', pl: 'Ghost, rekord trasy' }, values: SWITCH },
   { key: 'units', label: { en: 'Speed', pl: 'Prędkość' }, values: { kmh: { en: 'km/h', pl: 'km/h' }, mph: { en: 'mph', pl: 'mph' } } },
   {
     key: 'screen',
@@ -68,15 +69,18 @@ export class RaceOptionsScene extends Phaser.Scene {
     });
     const last = first + inColumn * (ROW.height + ROW.gap);
     addLabel(this, width / 2, last - ROW.height / 2 + 30, t({ en: 'A championship keeps the AI level it began with', pl: 'Trwające mistrzostwa zachowują swój poziom AI' }), 42, TEXT_COLORS.accent);
-    if (CHAMPIONSHIPS.some(isUnderway)) this.addRestart(last + 76);
+    // W poziomie oba przyciski stoją obok siebie, bo pod wierszami mieści się tylko jeden rząd.
+    const canRestart = CHAMPIONSHIPS.some(isUnderway);
+    if (canRestart) this.addRestart(isWide ? width / 2 - 240 : width / 2, isWide ? height - 110 : last + 76);
+    const back = isWide && canRestart ? width / 2 + 470 : width / 2;
 
-    addButton(this, { x: width / 2, y: height - 110, width: 460, label: t({ en: 'Back', pl: 'Wróć' }), onPress: () => this.scene.start('raceMode') });
+    addButton(this, { x: back, y: height - 110, width: 460, label: t({ en: 'Back', pl: 'Wróć' }), onPress: () => this.scene.start('raceMode') });
     onResize(this, () => this.scene.restart());
   }
 
   /** Zaczyna trwające mistrzostwa od nowa, ale dopiero po drugim dotknięciu. */
-  private addRestart(y: number): void {
-    const add = (label: Words, onPress: () => void) => addButton(this, { x: this.scale.width / 2, y, width: ROW.width, label: t(label), onPress });
+  private addRestart(x: number, y: number): void {
+    const add = (label: Words, onPress: () => void) => addButton(this, { x, y, width: ROW.width, label: t(label), onPress });
     const button = add({ en: 'Restart championship', pl: 'Mistrzostwa od nowa' }, () => {
       button.destroy();
       add({ en: 'Lose the points? Tap again', pl: 'Skasować punkty? Dotknij znowu' }, () => {

@@ -722,6 +722,28 @@ function isOnOtherRoad({ samples, length }: Course, x: number, y: number, along:
   });
 }
 
+/** Kopki śniegu na poboczu, które pojawiają się, gdy napada. `from` mówi, przy jak głębokim śniegu, od 0 do 1. */
+export function heapSpots(course: Course): { x: number; y: number; roll: number; size: number; from: number }[] {
+  const { length, track } = course;
+  const wider = track.wider ?? 0;
+  const EVERY = 24;
+  return Array.from({ length: Math.floor(length / EVERY) }, (_, i) => {
+    const along = ((i + random(i, 73) * 0.8) * EVERY) % length;
+    const side = (random(i, 79) < 0.5 ? -1 : 1) * (ROAD + wider + 12 + random(i, 83) * 7);
+    const middle = sampleAt(course, along);
+    const [x, y] = [middle.x - middle.dy * side, middle.y + middle.dx * side];
+    return { along, side, x, y, roll: random(i, 89), size: 0.55 + random(i, 97) * 0.55, from: random(i, 101) * 0.6 };
+  })
+    // Na pochyłej ścianie i na przecięciu dróg kopka leżałaby na torze jazdy.
+    .filter(({ x, y }, i, all) => all.slice(0, i).every((other) => Math.hypot(x - other.x, y - other.y) > 17))
+    .filter(({ along, side, x, y }) => !isRampNear(course, along, side) && !isAtCrossing(course, along) && !isOnOtherRoad(course, x, y, along, ROAD + wider + 14))
+    .map(({ along, side, x, y, roll, size, from }) => ({ x, y: screenY(y, heightAt(course, { along, side })), roll, size, from }));
+}
+
+/** Czy obok tego miejsca po tej stronie drogi zaczyna się pochyła ściana. */
+const isRampNear = (course: Course, along: number, side: number): boolean =>
+  [-14, 0, 14].some((shift) => rampAt(course, (along + shift + course.length) % course.length) * side > 0);
+
 /** Kibice stoją w grupach tuż za płotem: przy starcie i w kilku miejscach trasy. */
 function fans(course: Course, clearance: Clearance): Thing[] {
   const { samples, length, track } = course;
