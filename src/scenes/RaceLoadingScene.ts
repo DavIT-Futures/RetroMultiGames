@@ -22,9 +22,9 @@ const BAR = { height: 26, from: 0x1c9cb0, to: 0x9cfff0 };
  * Ekran trwa tyle razy dłużej niż samo malowanie, żeby było co oglądać. W milisekundach: ile co najmniej, gdy trasa jest już gotowa,
  * i ile najwyżej dokłada na telefonie, który maluje wolno.
  */
-const PACE = { slower: 2, shortest: 1400, extra: 3000 };
+const PACE = { slower: 4, shortest: 2800, extra: 6000 };
 /** Ile sekund auto na planie jedzie całe okrążenie. */
-const LAP = 10;
+const LAP = 20;
 
 /** Pokazuje plan trasy, który na oczach gracza zmienia się w gotową trasę, i włącza wyścig, gdy wszystko jest namalowane. */
 export class RaceLoadingScene extends Phaser.Scene {
