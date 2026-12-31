@@ -387,7 +387,7 @@ export class RaceScene extends Phaser.Scene {
     const { place } = race.cars[0]!;
     const { surface } = race.course.track;
     const isRough = isOffRoad(race.course, place) || (surface !== 'asphalt' && surface !== 'wet' && surface !== 'ice');
-    this.sounds?.update(race.cars, isRough, phase === 'countdown' ? Math.ceil(countdown) : 0, seconds);
+    this.sounds?.update(race.cars, playerLap(race), isRough, phase === 'countdown' ? Math.ceil(countdown) : 0, seconds);
   }
 
   /** Lewa i prawa połowa ekranu skręca, obie naraz hamują, a czerwone strzałki skręcają z dohamowaniem. */

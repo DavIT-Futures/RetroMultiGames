@@ -1,9 +1,10 @@
 import * as Phaser from 'phaser';
 import { synthesizePuddle } from './effects';
 import type { CarModel } from './garage';
-import type { Car } from './rules';
+import { LAPS, type Car } from './rules';
+import { LAST_LAP, synthesizeShout, TURBO } from './shouts';
 
-/** Dźwięki wyścigu. Wszystkie powstają w kodzie, więc gra nie wczytuje żadnych nagrań. */
+/** Dźwięki wyścigu. Wszystkie powstają w kodzie, więc gra nie wczytuje żadnych plików. */
 
 /** Ile zapłonów na sekundę ma nagranie silnika przy zwykłej prędkości odtwarzania. */
 const FIRING = 100;
@@ -16,6 +17,8 @@ const GEARS = [0.3, 0.5, 0.7, 0.88, 1.5];
 const EARSHOT = 260;
 /** Nagła zmiana prędkości, od której słychać uderzenie. */
 const HIT = 16;
+/** Głośność okrzyków. */
+const SHOUT = 0.6;
 
 interface Engine {
   source: AudioBufferSourceNode;
@@ -32,7 +35,7 @@ interface Hiss {
 }
 
 /** Nagrania powstają raz na całą grę. */
-let samples: { engine: AudioBuffer; noise: AudioBuffer; puddles: AudioBuffer[] } | null = null;
+let samples: { engine: AudioBuffer; noise: AudioBuffer; puddles: AudioBuffer[]; turbo: AudioBuffer; lastLap: AudioBuffer } | null = null;
 
 export class RaceSound {
   private readonly context: AudioContext;
@@ -42,8 +45,11 @@ export class RaceSound {
   private readonly gravel: Hiss;
   /** Szum deszczu: wysoki szelest kropli i niski pomruk ulewy. */
   private readonly rain: Hiss[];
-  private last = { vx: 0, vy: 0, flying: false, wet: false };
+  private last = { vx: 0, vy: 0, flying: false, wet: false, boost: 0 };
   private count = 0;
+  private lap = 0;
+  /** Do kiedy trwa ostatni okrzyk, żeby dwa nie nakładały się na siebie. */
+  private shoutEnd = 0;
 
   /** Daje null, gdy przeglądarka nie umie grać dźwięków. */
   static create(scene: Phaser.Scene, cars: Car[], volume: number, isRaining: boolean): RaceSound | null {
@@ -55,7 +61,7 @@ export class RaceSound {
     this.context = context;
     // Przeglądarka usypia dźwięk do pierwszego dotknięcia, a tu gracz już czegoś dotknął.
     if (context.state === 'suspended') void context.resume();
-    samples ??= { engine: recordEngine(context), noise: recordNoise(context), puddles: [1, 2, 3].map(() => record(context, synthesizePuddle)) };
+    samples ??= { engine: recordEngine(context), noise: recordNoise(context), puddles: [1, 2, 3].map(() => record(context, synthesizePuddle)), turbo: record(context, (rate) => synthesizeShout(TURBO, rate)), lastLap: record(context, (rate) => synthesizeShout(LAST_LAP, rate)) };
     this.output = context.createGain();
     this.output.gain.setValueAtTime(0, context.currentTime);
     this.output.gain.setTargetAtTime(volume, context.currentTime, 0.05);
@@ -67,11 +73,11 @@ export class RaceSound {
     this.gravel = this.addHiss('lowpass', 620, 0.6);
     this.rain = isRaining ? [this.addHiss('highpass', 3200, 0.5), this.addHiss('bandpass', 520, 0.4)] : [];
     const [player] = cars;
-    this.last = { vx: player!.vx, vy: player!.vy, flying: player!.flying, wet: !!player!.stain };
+    this.last = { vx: player!.vx, vy: player!.vy, flying: player!.flying, wet: !!player!.stain, boost: player!.boost };
   }
 
   /** Dopasowuje dźwięki do tego, co robią auta. Odliczanie to liczba na ekranie, a po starcie 0. */
-  update(cars: Car[], isRough: boolean, count: number, seconds: number): void {
+  update(cars: Car[], lap: number, isRough: boolean, count: number, seconds: number): void {
     const player = cars[0]!;
     if (count !== this.count) this.beep(count ? 520 : 1040, count ? 0.16 : 0.5);
     this.count = count;
@@ -89,7 +95,11 @@ export class RaceSound {
     if (change > HIT) this.thump(Math.min(1, change / 90), true);
     else if (last.flying && !player.flying) this.thump(0.45, false);
     if (player.stain === 'puddle' && !last.wet) this.splash(speed);
-    this.last = { vx: player.vx, vy: player.vy, flying: player.flying, wet: !!player.stain };
+    // Po wznowieniu wyścigu okrążenie jest już znane i nie trzeba go ogłaszać.
+    if (this.lap && lap > this.lap && lap === LAPS) this.shout(samples!.lastLap);
+    this.lap = lap;
+    if (player.boost > last.boost) this.shout(samples!.turbo);
+    this.last = { vx: player.vx, vy: player.vy, flying: player.flying, wet: !!player.stain, boost: player.boost };
   }
 
   /** Głośność deszczu, od 0 do 1. */
@@ -218,6 +228,14 @@ export class RaceSound {
   private splash(speed: number): void {
     const { puddles } = samples!;
     this.play(puddles[Math.floor(Math.random() * puddles.length)]!, 0.1 + 0.12 * Math.min(1, speed / 160), 0.9 + Math.random() * 0.2);
+  }
+
+  /** Okrzyk komentatora, chyba że poprzedni jeszcze trwa. */
+  private shout(buffer: AudioBuffer): void {
+    const { currentTime } = this.context;
+    if (currentTime < this.shoutEnd) return;
+    this.shoutEnd = currentTime + buffer.duration;
+    this.play(buffer, SHOUT);
   }
 
   private play(buffer: AudioBuffer, volume: number, playbackRate = 1): void {
