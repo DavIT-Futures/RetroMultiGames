@@ -22,7 +22,7 @@ npm run dev
 - `src/scenes/`: ekrany: tytułowy i ekrany gier.
 - `scripts/title/`: gotowe obrazy ekranu startowego w `src/title/*.webp` powstają na komputerze: `scripts/title/make.sh` liczy auto na torze (`scene.ts`) i kafelki małych gier (`posters.ts`), a `scripts/title/make.sh kafelki` same kafelki. Nową grę dopisz też do listy `GAMES` w `src/scenes/TitleScene.ts` i do `GAME_NAMES` w `src/language.ts`.
 - `src/title/planes.ts` i `src/title/ball.ts`: minigierka z samolotami i skacząca piłka na ekranie startowym.
-- `src/title/song.ts` i `src/title/music.ts`: muzyka tytułowa. W pierwszym pliku są nuty i instrumenty, a w drugim to, na których ekranach gra.
+- `src/title/pinballSong.ts` i `src/title/raceSong.ts`: nuty muzyki na ekran startowy i do menu Skid Kings. Instrumenty są w `src/title/tracker.ts`, a w `src/title/music.ts` to, co na którym ekranie gra.
 - `src/ticTacToe/`: kółko i krzyżyk: zasady i ruchy komputera.
 - `src/gomoku/`: gomoku: zasady i ruchy komputera.
 - `src/levels.ts`, `src/scores.ts` i `src/marks.ts`: poziomy, wyniki i znaki wspólne dla obu tych gier.

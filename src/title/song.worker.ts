@@ -1,6 +1,10 @@
-import { renderSong } from './song';
+import { renderPinballSong } from './pinballSong';
+import { renderRaceSong } from './raceSong';
+import type { SongName } from './music';
 
-const scope = self as unknown as { postMessage: (message: unknown, transfer: Transferable[]) => void };
+const scope = self as unknown as { onmessage: (event: MessageEvent<SongName>) => void; postMessage: (message: unknown, transfer: Transferable[]) => void };
 
-const song = renderSong();
-scope.postMessage(song, [song.left.buffer, song.right.buffer]);
+scope.onmessage = ({ data }) => {
+  const song = data === 'race' ? renderRaceSong() : renderPinballSong();
+  scope.postMessage(song, [song.left.buffer, song.right.buffer]);
+};
