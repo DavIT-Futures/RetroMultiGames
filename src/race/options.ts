@@ -21,6 +21,8 @@ export const VOLUMES = { loud: 1, quiet: 0.35, off: 0 };
 
 export interface RaceOptions {
   sound: keyof typeof VOLUMES;
+  /** Muzyka tytułowa, z przełącznikiem na ekranie startowym. */
+  music: 'on' | 'off';
   /** Poziom AI zwykłych wyścigów i następnych mistrzostw. */
   difficulty: Difficulty;
   arrows: 'small' | 'medium' | 'large';
@@ -37,14 +39,16 @@ export interface RaceOptions {
   snow: boolean;
 }
 
-const DEFAULTS: RaceOptions = { sound: 'loud', difficulty: 'normal', arrows: 'medium', brakeArrows: 'on', map: 'on', ghost: 'on', units: 'kmh', screen: 'auto', night: false, rain: null, snow: false };
+const DEFAULTS: RaceOptions = { sound: 'loud', music: 'on', difficulty: 'normal', arrows: 'medium', brakeArrows: 'on', map: 'on', ghost: 'on', units: 'kmh', screen: 'auto', night: false, rain: null, snow: false };
 
 export function loadOptions(): RaceOptions {
   try {
     const { weather, ...saved } = JSON.parse(localStorage.getItem(KEY) ?? '{}');
     // Do wersji 1.35 pogoda i noc były jednym wyborem.
     const old = weather === 'night' ? { night: true } : weather === 'snow' ? { snow: true } : weather === 'rain' || weather === 'storm' ? { rain: weather } : {};
-    return { ...DEFAULTS, ...old, ...saved };
+    // Kto wyłączył dźwięki, zanim pojawiła się muzyka, nie chce też muzyki.
+    const music = saved.sound === 'off' ? 'off' : 'on';
+    return { ...DEFAULTS, ...old, music, ...saved };
   } catch {
     return DEFAULTS;
   }

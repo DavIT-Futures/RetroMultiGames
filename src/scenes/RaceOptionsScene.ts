@@ -10,7 +10,7 @@ import { onResize } from '../ui';
 const ROW = { width: 900, height: 136, gap: 20 };
 
 interface Option {
-  key: Exclude<keyof RaceOptions, 'night' | 'rain' | 'snow'>;
+  key: Exclude<keyof RaceOptions, 'music' | 'night' | 'rain' | 'snow'>;
   label: Words;
   values: Partial<Record<string, Words>>;
 }

@@ -4,6 +4,7 @@ import { addJoystick } from '../joystick';
 import { COMMON, GAME_NAMES, language, setLanguage, t } from '../language';
 import { LEVELS } from '../levels';
 import { PROJECT_URL, PUBLISHER_URL } from '../links';
+import { loadOptions, saveOptions } from '../race/options';
 import { loadResult } from '../race/results';
 import { TRACKS } from '../race/tracks';
 import { addButton, addLabel, addPlate, addTitle, fitText, pressable, TEXT_COLORS } from '../race/ui';
@@ -11,6 +12,7 @@ import { loadRecord } from '../records';
 import { loadScore, type LevelGame } from '../scores';
 import { fitScreen } from '../screen';
 import { Ball } from '../title/ball';
+import { update as updateMusic } from '../title/music';
 import tilesUrl from '../title/kafelki.webp';
 import tallUrl from '../title/pion.webp';
 import { PlaneHunt } from '../title/planes';
@@ -131,7 +133,7 @@ export class TitleScene extends Phaser.Scene {
       .fillRect(0, top, width, 5);
   }
 
-  /** U góry mała nazwa całego zbioru gier i przełącznik języka. */
+  /** U góry mała nazwa całego zbioru gier oraz przełączniki muzyki i języka. */
   private addHeader(): void {
     const { width } = this.scale;
     const y = 74;
@@ -142,7 +144,8 @@ export class TitleScene extends Phaser.Scene {
     const stick = addJoystick(this, 82, y, 160);
     stick.setScale(100 / stick.height);
     const title = addTitle(this, 134, y, 'RETRO MULTI GAMES', 54, 'teal');
-    fitText(title.setOrigin(0, 0.5), 640);
+    fitText(title.setOrigin(0, 0.5), 560);
+    this.addMusicSwitch(width - 290, y);
 
     const isEnglish = language() === 'en';
     const plate = addPlate(this, 0, 0, 190, 84, 'plain');
@@ -152,6 +155,25 @@ export class TitleScene extends Phaser.Scene {
     pressable(this.add.container(width - 128, y, [plate, chosen, ...labels]).setSize(230, 130), () => {
       setLanguage(isEnglish ? 'pl' : 'en');
       this.scene.restart();
+    });
+  }
+
+  /** Przycisk z nutą. Przekreślona nuta znaczy, że muzyka jest wyłączona. */
+  private addMusicSwitch(x: number, y: number): void {
+    const note = this.add.graphics();
+    const paint = () => {
+      const isOn = loadOptions().music === 'on';
+      const color = isOn ? 0x5cf0d8 : 0x8c88b8;
+      note.clear().fillStyle(color).fillEllipse(-13, 17, 21, 16).fillEllipse(15, 11, 21, 16);
+      note.fillRect(-7, -20, 5, 37).fillRect(21, -26, 5, 37).fillPoints([{ x: -7, y: -20 }, { x: 26, y: -27 }, { x: 26, y: -15 }, { x: -7, y: -8 }] as Phaser.Math.Vector2[], true);
+      if (!isOn) note.lineStyle(7, 0xff7a5c).lineBetween(-27, 26, 27, -26);
+    };
+    paint();
+    // Pole dotyku kończy się tam, gdzie zaczyna się przełącznik języka.
+    pressable(this.add.container(x, y, [addPlate(this, 0, 0, 84, 84, 'plain'), note]).setSize(94, 130), () => {
+      saveOptions({ music: loadOptions().music === 'on' ? 'off' : 'on' });
+      paint();
+      updateMusic(this.game);
     });
   }
 

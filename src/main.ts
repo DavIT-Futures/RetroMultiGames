@@ -22,6 +22,7 @@ import { TrackScene } from './scenes/TrackScene';
 import { loadOptions } from './race/options';
 import { lockScreen } from './screen';
 import { TEXT_FONT, TITLE_FONT } from './race/ui';
+import { followScenes } from './title/music';
 import { watchForUpdates } from './updates';
 
 function start(): void {
@@ -52,6 +53,8 @@ function start(): void {
       RaceScene,
     ],
   });
+  // Ekrany powstają dopiero, gdy gra jest gotowa.
+  game.events.once(Phaser.Core.Events.READY, () => followScenes(game));
   watchForUpdates((update) => game.registry.set('update', update));
 }
 
