@@ -18,8 +18,13 @@ export function followScenes(game: Phaser.Game): void {
   // Gdy telefon chowa aplikację albo gaśnie ekran, muzyka nie może grać dalej.
   const { sound } = game;
   if (!(sound instanceof Phaser.Sound.WebAudioSoundManager)) return;
-  game.events.on(Phaser.Core.Events.HIDDEN, () => void sound.context.suspend());
-  game.events.on(Phaser.Core.Events.VISIBLE, () => void sound.context.resume());
+  const setHidden = (isHidden: boolean) => {
+    // Bez tego Phaser sam wznawia dźwięk w następnej klatce.
+    sound.gameLostFocus = isHidden;
+    void (isHidden ? sound.context.suspend() : sound.context.resume());
+  };
+  game.events.on(Phaser.Core.Events.HIDDEN, () => setHidden(true));
+  game.events.on(Phaser.Core.Events.VISIBLE, () => setHidden(false));
 }
 
 /** Włącza, wycisza albo zmienia głośność według ustawień gracza. */
