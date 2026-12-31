@@ -54,7 +54,7 @@ const COMPING = ['---x--o---x--o--', '--o---x---ox----'];
 const FUNK = ['k--ks-gk-gk-s--g', 'k-k-s-gk-gkks-gg'];
 const FILL = 'k-k-s-gss-sstttl';
 
-/** Dzwonek ze zderzaka flippera i pianino elektryczne: jeden sinus szybko kołysze drugim, stąd metaliczny początek. */
+/** Drewniany dzwonek ze zderzaka flippera i pianino elektryczne: jeden sinus szybko kołysze drugim, stąd wyraźny początek. */
 function bell(pitch: number, seconds: number, ratio: number, shine: number, fall: number): Wave {
   const turn = 2 * Math.PI * frequencyOf(pitch);
   return drum(seconds, (time) => Math.sin(turn * time + shine * Math.exp(-time * fall * 2.5) * Math.sin(turn * ratio * time)) * Math.exp(-time * fall) * Math.min(1, time * 900));
@@ -64,19 +64,19 @@ export function renderPinballSong(): Song {
   const { STEP, keep, timeOf, mix, eachNote, hit, finish } = createSheet({ tempo: 112, bars: BARS, intro: INTRO, swing: 0.2 });
 
   const bass = (pitch: number) => keep(`bass${pitch}`, () => amplify([ring(frequencyOf(pitch), 0.9, 24, 2.4, 1.1)], 3.2, 3000, 45));
-  /** Szeroka, lekko rozstrojona barwa syntezatora na melodię. */
-  const lead = (pitch: number) => keep(`lead${pitch}`, () => amplify([0.996, 1.004].map((detune) => ring(frequencyOf(pitch) * detune, 2, 18, 0.5, 0.05)), 1.8, 4200, 200));
+  /** Szeroka, miękka i lekko rozstrojona barwa syntezatora na melodię. */
+  const lead = (pitch: number) => keep(`lead${pitch}`, () => amplify([0.996, 1.004].map((detune) => ring(frequencyOf(pitch) * detune, 2, 18, 0.5, 0.05)), 1.5, 2400, 120));
   const stab = (name: string) => keep(`stab${name}`, () => amplify(CHORDS[name]!.map((pitch) => ring(frequencyOf(pitch + 12), 0.4, 12, 5, 0.4)), 1.6, 3600, 320));
   const brass = (name: string) =>
     keep(`brass${name}`, () => amplify(CHORDS[name]!.flatMap((pitch) => [ring(frequencyOf(pitch) * 1.003, 0.8, 20, 1.6, 0.2), ring(frequencyOf(pitch + 12) * 0.997, 0.8, 14, 1.6, 0.2)]), 0.9, 3200, 220));
   /** Miękkie tło, które powoli narasta. */
   const pad = (name: string) =>
     keep(`pad${name}`, () => {
-      const wave = amplify(CHORDS[name]!.flatMap((pitch) => [0.995, 1.005].map((detune) => ring(frequencyOf(pitch + 12) * detune, 2.4, 6, 0.15, 0))), 0.35, 1500, 200);
+      const wave = amplify(CHORDS[name]!.flatMap((pitch) => [0.995, 1.005].map((detune) => ring(frequencyOf(pitch + 12) * detune, 2.4, 6, 0.15, 0))), 0.35, 950, 160);
       return wave.map((value, i) => value * Math.min(1, i / (0.35 * SONG_RATE)));
     });
-  const piano = (pitch: number) => keep(`piano${pitch}`, () => bell(pitch, 1.3, 1, 1.7, 3));
-  const chime = (pitch: number) => keep(`chime${pitch}`, () => bell(pitch, 1.1, 3.5, 2.6, 4.2));
+  const piano = (pitch: number) => keep(`piano${pitch}`, () => bell(pitch, 1.6, 1, 1.1, 2.4));
+  const chime = (pitch: number) => keep(`chime${pitch}`, () => bell(pitch, 0.9, 4, 0.5, 5));
 
   const eachChord = (part: string[], start: number, play: (name: string, from: number, to: number) => void) =>
     part.forEach((bar, i) => {
@@ -118,7 +118,7 @@ export function renderPinballSong(): Song {
   const ripple = (part: string[], start: number, volume: number) =>
     eachChord(part, start, (name, from, to) => {
       const notes = [...CHORDS[name]!, CHORDS[name]![0]! + 12, CHORDS[name]![2]!];
-      for (let step = from; step < to; step++) mix(piano(notes[(step * 5) % notes.length]! + 12), timeOf(step), STEP * 3, { volume: volume * (step % 4 ? 0.7 : 1), pan: 0.7 * Math.sin(step * 0.4) });
+      for (let step = from; step < to; step++) mix(piano(notes[(step * 5) % notes.length]!), timeOf(step), STEP * 3, { volume: volume * (step % 4 ? 0.7 : 1), pan: 0.7 * Math.sin(step * 0.4) });
     });
   const beat = (start: number, length: number, { fill = true, crash = true, open = false } = {}) => {
     if (crash) hit('crash', start * BAR, 0.2, 0.35);
@@ -137,12 +137,12 @@ export function renderPinballSong(): Song {
       }
     }
   };
-  /** Kulka obija się o zderzaki: dzwonki coraz szybciej, każdy z innej strony stołu. */
+  /** Kulka obija się o zderzaki: ciche, niskie dzwonki coraz szybciej, każdy z innej strony stołu. */
   const bumpers = (step: number, hits: number, volume: number) => {
     let at = timeOf(step);
     let gap = STEP * 1.9;
     for (let i = 0; i < hits; i++) {
-      mix(chime([86, 93, 81, 89, 96][i % 5]!), at, SONG_RATE, { volume, pan: i % 2 ? 0.8 : -0.8 });
+      mix(chime([62, 69, 57, 65, 72][i % 5]!), at, SONG_RATE, { volume, pan: i % 2 ? 0.8 : -0.8 });
       at += gap;
       gap *= 0.86;
     }
@@ -154,16 +154,13 @@ export function renderPinballSong(): Song {
     bars += length;
   };
 
-  // Wstęp: kulka toczy się po stole i trafia w zderzaki, a potem wchodzi bas i perkusja.
+  // Wstęp: spokojne niskie tło, pojedyncze dźwięki pianina i długi bas, a perkusja dochodzi w połowie.
   section(INTRO, (at) => {
-    const roll = drum(2, (time, noise) => {
-      const wood = Math.sin(2 * Math.PI * 95 * time + noise * 0.9) * (0.6 + 0.4 * Math.sin(2 * Math.PI * (9 + 5 * time) * time));
-      return wood * Math.min(1, time * 3) * Math.min(1, (2 - time) * 3);
-    });
-    mix(roll, 0, roll.length, { volume: 0.2, pan: -0.3 });
-    bumpers(8, 9, 0.2);
-    pads(['Dm9', 'Dm9', 'G13', 'Bb A7'], at, 0.12);
-    ripple(['Dm9', 'G13', 'Bb A7'], at + 1, 0.12);
+    pads(['Dm9', 'Dm9', 'G13', 'Bb A7'], at, 0.13);
+    mix(bass(38), 0, STEP * 14, { volume: 0.3, pan: 0 });
+    mix(bass(38), BAR * STEP, STEP * 12, { volume: 0.3, pan: 0 });
+    melody(['D3:4 A3:4 C4:4 E4:4', 'F4:6 E4:2 C4:4 A3:4'], at, piano, 0.24);
+    ripple(['G13', 'Bb A7'], at + 2, 0.12);
     basses(GROOVE_BASS.slice(2), at + 2);
     beat(at + 2, 2, { crash: false });
   });
@@ -179,15 +176,15 @@ export function renderPinballSong(): Song {
       comp(GROOVE_CHORDS, half);
       pads(GROOVE_CHORDS, half, 0.07);
     }
-    melody(VERSE, at, lead, 0.27);
+    melody(VERSE, at, lead, 0.3, 0.05, -12);
     beat(at, 8);
   });
   const chorus = (isLast: boolean) => (at: number) => {
     basses(CHORUS_BASS, at);
     pads(CHORUS_CHORDS, at, 0.14);
     ripple(CHORUS_CHORDS, at, 0.08);
-    melody(CHORUS, at, lead, 0.28);
-    if (isLast) melody(CHORUS, at, chime, 0.09, -0.3, 12);
+    melody(CHORUS, at, lead, 0.32, 0.05, -12);
+    if (isLast) melody(CHORUS, at, piano, 0.12, -0.3);
     beat(at, 8, { open: true });
   };
   section(8, chorus(false));

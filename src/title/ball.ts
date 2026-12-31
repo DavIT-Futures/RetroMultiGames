@@ -15,6 +15,8 @@ const FRAMES = 14;
 const TILT = -0.3;
 const GRAVITY = 1500;
 const SPEED = 230;
+/** Po odbiciu kursorem piłka przez tyle sekund nie reaguje na następne, żeby nie drżała w miejscu. */
+const REST = 0.18;
 /** Obrót w polach na sekundę. */
 const SPIN = 5;
 
@@ -67,6 +69,10 @@ export class Ball {
   private speedY = 0;
   private side = 1;
   private spin = 0;
+  /** Kursor myszy teraz i w poprzedniej klatce. Bez myszy albo poza grą jest pusty. */
+  private mouse: { x: number; y: number } | null = null;
+  private lastMouse: { x: number; y: number } | null = null;
+  private rest = 0;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -78,7 +84,30 @@ export class Ball {
     this.shadow = scene.add.ellipse(0, floor, size * 0.9, size * 0.17, 0x080618, 0.4);
     this.image = scene.add.image(this.half, floor - size * 2, 'title-ball', 0).setDisplaySize(size, size).setInteractive();
     this.image.on('pointerdown', () => this.kick());
+    // Wydarzenia ekranu znikają razem z nim, więc nie trzeba ich tu wyłączać.
+    scene.input.on('pointermove', (pointer: Phaser.Input.Pointer) => (this.mouse = pointer.wasTouch ? null : { x: pointer.worldX, y: pointer.worldY }));
+    scene.input.on('gameout', () => (this.mouse = null));
     this.update(0);
+  }
+
+  /** Sam kursor, bez naciskania, odbija piłkę w przeciwną stronę: od dołu w górę, od góry w dół, a z boku na bok. */
+  private meetMouse(seconds: number): void {
+    const { mouse, image, half } = this;
+    const from = this.lastMouse ?? mouse;
+    this.lastMouse = mouse;
+    this.rest -= seconds;
+    if (!mouse || !from || this.rest > 0) return;
+    // Szybka mysz mija piłkę między klatkami, więc liczy się cała droga kursora.
+    const [wayX, wayY] = [mouse.x - from.x, mouse.y - from.y];
+    const part = clamp(((image.x - from.x) * wayX + (image.y - from.y) * wayY) / (wayX ** 2 + wayY ** 2 || 1));
+    const [near, nearY] = [from.x + wayX * part, from.y + wayY * part];
+    if (Math.hypot(image.x - near, image.y - nearY) > half) return;
+    // Strona, z której kursor wszedł na piłkę. Gdy stał w miejscu, to piłka wpadła na niego.
+    const [awayX, awayY] = [image.x - from.x, image.y - from.y];
+    if (Math.abs(awayX) > half * 0.15) this.side = Math.sign(awayX);
+    if (awayY > Math.abs(awayX)) this.speedY = Math.max(this.speedY, 700);
+    else this.jump(this.place.size * 3.5);
+    this.rest = REST;
   }
 
   /** Dotknięta piłka wyskakuje wysoko i zaczyna lecieć w drugą stronę. */
@@ -97,6 +126,7 @@ export class Ball {
   }
 
   update(seconds: number): void {
+    this.meetMouse(seconds);
     const { image, shadow, half } = this;
     const { floor, step, size } = this.place;
     const x = image.x + this.side * SPEED * seconds;
@@ -111,6 +141,11 @@ export class Ball {
     const ground = this.isOverStep(image.x) ? step.y : floor;
     this.speedY += GRAVITY * seconds;
     image.y += this.speedY * seconds;
+    // Podbijana raz za razem piłka nie może uciec ponad ekran.
+    if (image.y < half && this.speedY < 0) {
+      image.y = half;
+      this.speedY *= -0.5;
+    }
     if (image.y > ground - half && this.speedY > 0) {
       image.y = ground - half;
       // Z podłogi skacze tak wysoko, żeby zawsze wpaść na przycisk.
