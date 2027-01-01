@@ -1,232 +1,212 @@
 import type * as Phaser from 'phaser';
-import { clamp, lightOn, Picture, ramp, shade, smoothstep, type Ramp } from '../race/paint';
+import { clamp, Picture, toRgb, type Rgb } from '../race/paint';
 import { BISHOP, KING, KNIGHT, PAWN, QUEEN, ROOK } from './rules';
 
-const IVORY = ramp(0x4a3040, 0xa07c74, 0xe4c8a4, 0xfff0d4, 0xffffff);
-const EBONY = ramp(0x030306, 0x12121c, 0x2c2c3e, 0x74789c, 0xf4f6ff);
+/**
+ * Klasyczne figury turniejowe widziane z boku, jak na diagramach: szerokie, prawie płaskie i z wyraźnym konturem.
+ * Rysunek ma 100 na 100 jednostek, podstawa kończy się na wysokości 92, a krzyż króla zaczyna na 6.
+ */
+const BOTTOM = 92;
+const KING_TALL = 86;
 
-/** Obrys figury toczonej: wysokość od podstawy i promień, w częściach wysokości króla. */
-type Profile = readonly (readonly [height: number, radius: number])[];
+interface Look {
+  light: Rgb;
+  dark: Rgb;
+  glint: Rgb;
+  line: Rgb;
+}
+const WHITE: Look = { light: toRgb(0xfffef8), dark: toRgb(0xdcd8cc), glint: toRgb(0xffffff), line: toRgb(0x3c3834) };
+const BLACK: Look = { light: toRgb(0x62605e), dark: toRgb(0x3a3837), glint: toRgb(0xa8a5a2), line: toRgb(0x141313) };
 
-/** Wspólna podstawa z dwoma wałkami. */
-const base = (radius: number): Profile => [[0, radius * 0.94], [0.03, radius], [0.07, radius], [0.1, radius * 0.9], [0.115, radius * 0.8], [0.13, radius * 0.84], [0.16, radius * 0.8]];
-/** Kula albo jajo jako kawałek obrysu. */
-const bulb = (middle: number, half: number, radius: number, from = -1, to = 1): Profile =>
-  Array.from({ length: 17 }, (_, i) => {
-    const t = from + ((to - from) * i) / 16;
-    return [middle + half * t, radius * Math.sqrt(Math.max(0, 1 - t * t))] as const;
-  });
+type Point = readonly [x: number, y: number];
 
-const PROFILES: Record<number, Profile> = {
-  [PAWN]: [...base(0.25), [0.2, 0.15], [0.28, 0.1], [0.4, 0.08], [0.42, 0.14], [0.45, 0.15], [0.47, 0.13], ...bulb(0.58, 0.14, 0.14, -0.72)],
-  [ROOK]: [...base(0.28), [0.21, 0.19], [0.3, 0.16], [0.5, 0.145], [0.52, 0.19], [0.55, 0.2], [0.57, 0.17], [0.6, 0.2], [0.63, 0.22], [0.77, 0.22], [0.78, 0.21]],
-  [BISHOP]: [...base(0.27), [0.21, 0.16], [0.32, 0.1], [0.5, 0.075], [0.52, 0.14], [0.55, 0.15], [0.57, 0.1], [0.59, 0.1], ...bulb(0.71, 0.17, 0.135, -0.68, 0.96), ...bulb(0.895, 0.035, 0.036, -0.7)],
-  [QUEEN]: [...base(0.29), [0.21, 0.18], [0.32, 0.115], [0.54, 0.08], [0.56, 0.15], [0.59, 0.16], [0.61, 0.11], [0.64, 0.11], [0.72, 0.13], [0.79, 0.165], [0.86, 0.215]],
-  [KING]: [...base(0.29), [0.21, 0.185], [0.32, 0.125], [0.55, 0.09], [0.57, 0.16], [0.6, 0.17], [0.62, 0.12], [0.65, 0.12], [0.74, 0.15], [0.81, 0.185], [0.83, 0.18], ...bulb(0.83, 0.065, 0.15, 0, 0.97)],
-  [KNIGHT]: [...base(0.28), [0.19, 0.2], [0.21, 0]],
-};
+/** Zamknięty kształt z zapisu jak w SVG: M, L, Q i C z bezwzględnymi współrzędnymi. */
+function path(text: string): Point[] {
+  const points: Point[] = [];
+  for (const [, command, numbers] of text.matchAll(/([MLQC])([^MLQC]*)/g)) {
+    const values = numbers!.trim().split(/\s+/).map(Number);
+    const ends = Array.from({ length: values.length / 2 }, (_, i): Point => [values[i * 2]!, values[i * 2 + 1]!]);
+    if (command === 'M' || command === 'L') {
+      points.push(...ends);
+      continue;
+    }
+    const start = points[points.length - 1]!;
+    // Łuk z jednym punktem sterującym to szczególny przypadek łuku z dwoma.
+    const [a, b, end] = command === 'C' ? (ends as [Point, Point, Point]) : [mix(start, ends[0]!, 2 / 3), mix(ends[1]!, ends[0]!, 2 / 3), ends[1]!];
+    for (let i = 1; i <= 10; i++) {
+      const t = i / 10;
+      const u = 1 - t;
+      points.push([0, 1].map((c) => u ** 3 * start[c]! + 3 * u * u * t * a[c]! + 3 * u * t * t * b[c]! + t ** 3 * end[c]!) as [number, number]);
+    }
+  }
+  return points;
+}
+const mix = (from: Point, to: Point, part: number): Point => [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part];
 
-/** Głowa konia patrzącego w lewo, od karku wokół pyska do piersi. */
-const HORSE: readonly (readonly [x: number, y: number])[] = [
-  [0.2, 0.16], [0.225, 0.3], [0.215, 0.44], [0.18, 0.58], [0.115, 0.7], [0.05, 0.77], [0.035, 0.86], [-0.02, 0.785], [-0.075, 0.76], [-0.12, 0.7],
-  [-0.17, 0.61], [-0.235, 0.52], [-0.245, 0.465], [-0.215, 0.425], [-0.165, 0.42], [-0.12, 0.455], [-0.06, 0.47], [-0.02, 0.475], [-0.07, 0.4], [-0.135, 0.3], [-0.165, 0.22], [-0.17, 0.16],
-];
-const CURVE = smoothCurve(HORSE);
-
-/** Zamknięta krzywa przez wszystkie punkty. Czubek ucha zostaje ostry, bo ma blisko sąsiadów. */
-function smoothCurve(points: typeof HORSE): [number, number][] {
-  const at = (i: number) => points[(i + points.length) % points.length]!;
-  return points.flatMap((_, i) =>
-    Array.from({ length: 5 }, (_, s): [number, number] => {
-      const t = s / 5;
-      const along = (c: 0 | 1) => {
-        const [a, b, d, e] = [at(i - 1)[c], at(i)[c], at(i + 1)[c], at(i + 2)[c]];
-        return b + (t / 2) * (d - a + t * (2 * a - 5 * b + 4 * d - e + t * (3 * (b - d) + e - a)));
-      };
-      return [along(0), along(1)];
-    }),
-  );
+/** Kształt symetryczny: zapis opisuje prawą połowę od góry do dołu, a x liczy się od osi figury. */
+function both(text: string): Point[] {
+  const half = path(text);
+  return [...half.map(([x, y]): Point => [50 + x, y]), ...half.reverse().map(([x, y]): Point => [50 - x, y])];
 }
 
-/** Odległość od brzegu głowy konia, w środku dodatnia. */
-function measureHorse(x: number, y: number): number {
+const circle = (x: number, y: number, radius: number): Point[] => Array.from({ length: 28 }, (_, i) => [x + Math.cos((i / 14) * Math.PI) * radius, y + Math.sin((i / 14) * Math.PI) * radius]);
+/** Poziomy wałek z zaokrąglonymi końcami. */
+const band = (half: number, top: number, bottom: number): Point[] => {
+  const r = (bottom - top) / 2;
+  return both(`M0 ${top} L${half - r} ${top} Q${half} ${top} ${half} ${top + r} Q${half} ${bottom} ${half - r} ${bottom} L0 ${bottom}`);
+};
+const foot = (half: number): Point[] => both(`M0 80 L${half - 6} 80 Q${half} 81 ${half} 87 L${half} 89 Q${half} 92 ${half - 3} 92 L0 92`);
+
+interface Drawing {
+  /** Części od spodu do wierzchu, każda ze swoim konturem. */
+  parts: Point[][];
+  /** Kreski na wierzchu. */
+  strokes?: { points: Point[]; width: number }[];
+  dots?: readonly (readonly [x: number, y: number, radius: number])[];
+}
+
+const DRAWINGS: Record<number, Drawing> = {
+  [PAWN]: { parts: [both('M0 48 L8 48 C9 62 21 66 22 81 L0 81'), foot(27), circle(50, 37, 14.5), band(15, 49, 56)] },
+  [ROOK]: {
+    parts: [both('M0 36 L15 36 C15 54 17 64 21 76 L0 76'), band(24, 72, 82), foot(30), both('M0 17 L6.5 17 L6.5 24 L13 24 L13 17 L23.5 17 L23.5 33 Q23 37 17 41 L0 41')],
+  },
+  [BISHOP]: {
+    parts: [both('M0 56 L9 56 C10 68 21 70 23 81 L0 81'), foot(29), circle(50, 15.5, 5.5), both('M0 19 C10 25 18.5 35 18.5 44 C18.5 51 14 56 10 58 L0 58'), band(16, 55, 62)],
+    strokes: [{ points: [[59.5, 29], [52.5, 41]], width: 3 }],
+  },
+  [QUEEN]: {
+    parts: [
+      both('M0 62 L14 62 C15 72 23 73 25 81 L0 81'), foot(31),
+      both('M0 20 L7.5 42 L17 23 L20 44 L32 30 L21 60 L0 60'),
+      circle(50, 15, 5.2), circle(33, 20, 4.8), circle(67, 20, 4.8), circle(18, 28, 4.8), circle(82, 28, 4.8),
+      band(22, 57, 65),
+    ],
+  },
+  [KING]: {
+    parts: [
+      both('M0 60 L14 60 C15 71 23 73 25 81 L0 81'), foot(31),
+      both('M0 6 L3.6 6 L3.6 11.5 L9 11.5 L9 18.5 L3.6 18.5 L3.6 30 L0 30'),
+      both('M0 26 C9 26 20 28 25.5 33 C27 41 20 50 17.5 60 L0 60'),
+      band(21, 56, 64),
+    ],
+    strokes: [{ points: path('M28 37.5 C40 32.5 60 32.5 72 37.5'), width: 2 }],
+  },
+  [KNIGHT]: {
+    parts: [
+      path('M30 82 C30 68 47 63 48 50 C43 54 38 54 34 58 C31 63 26 66 21 63 C15 60 13 55 16 50 C20 43 25 39 27 31 C28 25 31 21 34 19 L35 9 L44 17 C64 18 78 34 79 56 C79.5 66 79 74 77 82'),
+      foot(30),
+    ],
+    strokes: [{ points: path('M49 24 C63 30 69 44 68 73'), width: 2.2 }],
+    dots: [[36.5, 33, 2.4], [21, 51.5, 1.5]],
+  },
+};
+
+/** Odległość od brzegu kształtu, w środku dodatnia. */
+function inside(points: readonly Point[], x: number, y: number): number {
   let isIn = false;
   let nearest = Infinity;
-  for (let i = 0, j = CURVE.length - 1; i < CURVE.length; j = i++) {
-    const [[ax, ay], [bx, by]] = [CURVE[i]!, CURVE[j]!];
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [[ax, ay], [bx, by]] = [points[i]!, points[j]!];
     if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) isIn = !isIn;
-    const [dx, dy] = [bx - ax, by - ay];
-    const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1));
-    nearest = Math.min(nearest, (x - ax - dx * t) ** 2 + (y - ay - dy * t) ** 2);
+    nearest = Math.min(nearest, awayFrom(ax, ay, bx, by, x, y));
   }
   return Math.sqrt(nearest) * (isIn ? 1 : -1);
 }
 
-/** Gęstość siatek policzonych z góry, bo figury malują się na telefonie przy wejściu do gry. */
-const GRID = 256;
-const HORSE_WIDTH = 140;
-const HORSE_LEFT = -70;
-let horseGrid: Float32Array | null = null;
-
-function insideHorse(x: number, y: number): number {
-  horseGrid ??= Float32Array.from({ length: HORSE_WIDTH * GRID }, (_, i) => measureHorse(((i % HORSE_WIDTH) + HORSE_LEFT) / GRID, Math.floor(i / HORSE_WIDTH) / GRID));
-  const [gx, gy] = [x * GRID - HORSE_LEFT, y * GRID];
-  const [left, low] = [Math.floor(gx), Math.floor(gy)];
-  if (left < 0 || low < 0 || left >= HORSE_WIDTH - 1 || low >= GRID - 1) return -1;
-  const [u, v, at] = [gx - left, gy - low, low * HORSE_WIDTH + left];
-  return (horseGrid[at]! * (1 - u) + horseGrid[at + 1]! * u) * (1 - v) + (horseGrid[at + HORSE_WIDTH]! * (1 - u) + horseGrid[at + HORSE_WIDTH + 1]! * u) * v;
+/** Kwadrat odległości punktu od odcinka. */
+function awayFrom(ax: number, ay: number, bx: number, by: number, x: number, y: number): number {
+  const [dx, dy] = [bx - ax, by - ay];
+  const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1));
+  return (x - ax - dx * t) ** 2 + (y - ay - dy * t) ** 2;
 }
 
-const radii = new Map<Profile, Float32Array>();
+/** Połowa grubości konturu i szerokość jasnego oraz ciemnego brzegu. */
+const LINE = 1.35;
+const BEVEL = 3.2;
 
-function radiusAt(profile: Profile, height: number): number {
-  const top = profile[profile.length - 1]![0];
-  if (height < 0 || height > top) return -1;
-  let grid = radii.get(profile);
-  if (!grid) {
-    grid = Float32Array.from({ length: GRID * 2 + 1 }, (_, i) => measureRadius(profile, (i / (GRID * 2)) * top));
-    radii.set(profile, grid);
-  }
-  return grid[Math.round((height / top) * GRID * 2)]!;
+interface Depths {
+  left: number;
+  top: number;
+  width: number;
+  values: Float32Array;
+}
+/** Odległości od brzegu dla każdego piksela części. Biała i czarna figura mają te same, a ich liczenie trwa najdłużej. */
+const measured = new Map<string, Depths>();
+
+function measure(part: readonly Point[], scale: number, originX: number, originY: number, key: string): Depths {
+  const known = measured.get(key);
+  if (known) return known;
+  const room = LINE + 3;
+  const [xs, ys] = [part.map(([x]) => x), part.map(([, y]) => y)];
+  const [left, top] = [Math.floor(originX + (Math.min(...xs) - room) * scale), Math.floor(originY + (Math.min(...ys) - room) * scale)];
+  const width = Math.ceil(originX + (Math.max(...xs) + room) * scale) - left + 1;
+  const height = Math.ceil(originY + (Math.max(...ys) + room) * scale) - top + 1;
+  const values = Float32Array.from({ length: width * height }, (_, i) => inside(part, (left + (i % width) + 0.5 - originX) / scale, (top + Math.floor(i / width) + 0.5 - originY) / scale));
+  const depths = { left, top, width, values };
+  measured.set(key, depths);
+  return depths;
 }
 
-function measureRadius(profile: Profile, height: number): number {
-  let i = 1;
-  while (i < profile.length - 1 && profile[i]![0] < height) i++;
-  const [[low, from], [high, to]] = [profile[i - 1]!, profile[i]!];
-  return high > low ? from + ((to - from) * clamp((height - low) / (high - low))) : to;
-}
-
-/** Patrzymy trochę z góry, więc poziome wałki wyginają się w dół. */
-const TILT = 0.2;
-
-/** Jasność figury w punkcie albo null, gdy tam jej nie ma. Środek podstawy to (0, 0), a y rośnie w górę. */
-function lightAt(kind: number, x: number, y: number): number | null {
-  if (Math.abs(x) > 0.31 || y > 1.03) return null;
-  const profile = PROFILES[kind]!;
-  if (kind === KNIGHT) {
-    const horse = horseLight(x, y);
-    if (horse !== null) return horse;
-  }
-  if (kind === KING) {
-    const isCross = (Math.abs(x) < 0.027 && y > 0.86 && y < 1.02) || (Math.abs(x) < 0.066 && Math.abs(y - 0.96) < 0.026);
-    if (isCross) return 0.68 - x * 2.4 + (y - 0.95) * 1.2;
-  }
-  if (kind === QUEEN) {
-    // Zęby korony z kulkami i jedna większa na środku.
-    for (const [cx, cy, size] of [[0, 0.9, 0.044], [-0.205, 0.876, 0.034], [0.205, 0.876, 0.034], [-0.108, 0.872, 0.034], [0.108, 0.872, 0.034]] as const) {
-      const [dx, dy] = [(x - cx) / size, (y - cy) / size];
-      const inside = 1 - dx * dx - dy * dy;
-      if (inside > 0) return shine(lightOn(dx, -dy, Math.sqrt(inside)));
-    }
-    // Trójkątne zęby pod kulkami.
-    const near = Math.min(Math.abs(x), Math.abs(Math.abs(x) - 0.108), Math.abs(Math.abs(x) - 0.205));
-    if (y > 0.77 && y > 0.86 - near * 1.7) return null;
-    if (y > 0.77 && Math.abs(x) < 0.215) return shine(lightOn(x / 0.215, 0.3, Math.sqrt(1 - (x / 0.215) ** 2)));
-  }
-  let height = y;
-  let radius = 0;
-  for (let i = 0; i < 4; i++) {
-    radius = radiusAt(profile, clamp(height, 0, 1));
-    height = y + TILT * Math.sqrt(Math.max(0, radius * radius - x * x));
-  }
-  radius = radiusAt(profile, height);
-  if (radius <= 0 || Math.abs(x) > radius) return null;
-  const turn = x / radius;
-  if (kind === ROOK && height > 0.705) {
-    // Blanki: cztery zęby widoczne od przodu.
-    const notch = Math.abs(((Math.asin(turn) / Math.PI + 0.5) * 4) % 1 - 0.5);
-    if (notch > 0.3) return height > 0.74 ? null : 0.12;
-  }
-  const slope = clamp((radiusAt(profile, Math.min(height + 0.012, 1)) - radiusAt(profile, Math.max(0, height - 0.012))) / 0.024, -3, 3);
-  let light = shine(lightOn(turn, slope, Math.sqrt(1 - turn * turn)));
-  // Odbite światło z prawej oddziela ciemną figurę od tła.
-  light += smoothstep(0.7, 1, turn) * 0.16;
-  if (kind === BISHOP && Math.abs(x * 0.8 - (height - 0.74) * 0.75 + 0.01) < 0.012 && x > -0.02 && height < 0.85 && height > 0.7) light *= 0.25;
-  return light;
-}
-
-const shine = (light: number): number => 0.14 + light * 0.6 + light ** 16 * 0.26;
-
-function horseLight(x: number, y: number): number | null {
-  const depth = insideHorse(x, y);
-  if (depth <= 0) return null;
-  const E = 0.006;
-  const ROUND = 0.1;
-  const heightAt = (d: number) => Math.sqrt(1 - (1 - clamp(d / ROUND)) ** 2) * ROUND;
-  const nx = (heightAt(insideHorse(x - E, y)) - heightAt(insideHorse(x + E, y))) / (2 * E);
-  const ny = (heightAt(insideHorse(x, y + E)) - heightAt(insideHorse(x, y - E))) / (2 * E);
-  let light = shine(lightOn(nx, ny, 1)) - 0.04;
-  // Grzywa w pasmach wzdłuż karku.
-  const mane = x - (0.2 - Math.max(0, y - 0.36) * 0.5 - 0.075);
-  if (mane > 0 && y > 0.22 && y < 0.72) light += Math.sin((y * 1.1 + x * 0.9) * 62) * 0.12 * smoothstep(0, 0.03, mane) - smoothstep(0.016, 0, mane) * 0.1;
-  const eye = Math.hypot(x + 0.065, (y - 0.655) * 1.25);
-  if (eye < 0.026) light = eye < 0.011 ? 0.95 : 0.04;
-  if (Math.hypot(x + 0.212, (y - 0.49) * 1.4) < 0.013) light = 0.06;
-  // Kreska pyska i policzek.
-  if (Math.abs(y - 0.462 - (x + 0.2) * 0.25) < 0.006 && x < -0.13) light *= 0.45;
-  if (Math.abs(Math.hypot(x - 0.005, y - 0.585) - 0.115) < 0.006 && x > -0.03 && y < 0.6) light *= 0.72;
-  return light;
-}
-
-/** Tyle próbek w każdą stronę na jeden piksel. */
-const SAMPLES = 3;
-
-/** Figura z ciemnym konturem i cieniem. `tall` to wysokość króla w pikselach, a podstawa stoi na `bottom`. */
+/** Maluje figurę, której podstawa stoi na `bottom`. `tall` to wysokość króla w pikselach, bo figury mają zachować proporcje. */
 export function paintPiece(picture: Picture, kind: number, isWhite: boolean, middle: number, bottom: number, tall: number): void {
-  const colors: Ramp = isWhite ? IVORY : EBONY;
-  const edge = isWhite ? ([40, 20, 40] as const) : ([2, 2, 8] as const);
-  const [left, top] = [Math.floor(middle - tall * 0.42), Math.floor(bottom - tall * 1.07)];
-  const [width, height] = [Math.ceil(tall * 0.84), Math.ceil(tall * 1.2)];
-  const covers = new Float32Array(width * height);
-  const sums = new Float32Array(width * height * 3);
-  for (let i = 0; i < covers.length; i++) {
-    const [px, py] = [left + (i % width), top + Math.floor(i / width)];
-    for (let s = 0; s < SAMPLES * SAMPLES; s++) {
-      const x = (px + ((s % SAMPLES) + 0.5) / SAMPLES - middle) / tall;
-      const y = (bottom - py - (Math.floor(s / SAMPLES) + 0.5) / SAMPLES) / tall;
-      const light = lightAt(kind, x, y);
-      if (light === null) continue;
-      const color = shade(colors, light);
-      covers[i]!++;
-      for (let c = 0; c < 3; c++) sums[i * 3 + c]! += color[c]!;
+  const look = isWhite ? WHITE : BLACK;
+  const { parts, strokes = [], dots = [] } = DRAWINGS[kind]!;
+  const scale = tall / KING_TALL;
+  const [left, top] = [middle - 50 * scale, bottom - BOTTOM * scale];
+  const paint = (points: readonly Point[], room: number, color: (x: number, y: number, px: number, py: number) => void) => {
+    const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
+    for (let py = Math.floor(top + (Math.min(...ys) - room) * scale); py <= top + (Math.max(...ys) + room) * scale; py++) {
+      for (let px = Math.floor(left + (Math.min(...xs) - room) * scale); px <= left + (Math.max(...xs) + room) * scale; px++) color((px + 0.5 - left) / scale, (py + 0.5 - top) / scale, px, py);
     }
+  };
+  // Miękki cień pod podstawą.
+  paint([[8, 82], [96, 99]], 0, (x, y, px, py) => {
+    const shadow = clamp(1.2 - Math.hypot((x - 52) / 33, (y - 90.5) / 6)) * 0.55;
+    if (shadow) picture.set(px, py, [0, 0, 0], Math.min(0.35, shadow));
+  });
+  parts.forEach((part, index) => {
+    const { left: from, top: first, width, values } = measure(part, scale, left, top, [kind, index, scale, left, top].join());
+    const shift = (x: number, y: number) => Math.round(y * scale) * width + Math.round(x * scale);
+    const [toLight, toDark] = [shift(-1.6, -1.6), shift(1.8, 1.4)];
+    values.forEach((depth, i) => {
+      const edge = clamp((depth + LINE) * scale + 0.5);
+      if (!edge) return;
+      const [px, py] = [from + (i % width), first + Math.floor(i / width)];
+      picture.set(px, py, look.line, edge);
+      const fill = clamp((depth - LINE) * scale + 0.5);
+      if (!fill) return;
+      // Od lewej do prawej figura łagodnie ciemnieje, a brzeg od strony światła jest jaśniejszy.
+      picture.set(px, py, mixColors(look.light, look.dark, clamp(((px - left) / scale - 24) / 54)), fill);
+      const lit = clamp(1 - (values[i + toLight]! - LINE) / BEVEL);
+      const dim = clamp(1 - (values[i + toDark]! - LINE) / BEVEL);
+      if (lit > dim) picture.set(px, py, look.glint, (lit - dim) * fill * (isWhite ? 0.9 : 0.6));
+      else if (dim > lit) picture.set(px, py, look.line, (dim - lit) * fill * (isWhite ? 0.24 : 0.4));
+    });
+  });
+  for (const { points, width } of strokes) {
+    paint(points, width, (x, y, px, py) => {
+      let nearest = Infinity;
+      for (let i = 1; i < points.length; i++) nearest = Math.min(nearest, awayFrom(...points[i - 1]!, ...points[i]!, x, y));
+      const cover = clamp((width / 2 - Math.sqrt(nearest)) * scale + 0.5);
+      if (cover) picture.set(px, py, look.line, cover);
+    });
   }
-  const all = SAMPLES * SAMPLES;
-  // Kontur wokół figury gruby na około półtora piksela, tak samo wygładzony jak ona.
-  const reach = tall / 75;
-  const far = Math.ceil(reach);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = y * width + x;
-      const [px, py] = [left + x, top + y];
-      const shadow = clamp(1.25 - Math.hypot((px - middle - tall * 0.05) / (tall * 0.3), (py - bottom + tall * 0.005) / (tall * 0.085))) * 0.8;
-      if (shadow) picture.set(px, py, [4, 2, 16], Math.min(0.5, shadow));
-      if (covers[i]! < all) {
-        let outline = 0;
-        for (let dy = -far; dy <= far; dy++) {
-          for (let dx = -far; dx <= far; dx++) {
-            if (x + dx < 0 || x + dx >= width || y + dy < 0 || y + dy >= height) continue;
-            outline = Math.max(outline, (covers[i + dy * width + dx]! / all) * clamp(reach + 0.5 - Math.hypot(dx, dy)));
-          }
-        }
-        if (outline) picture.set(px, py, edge, outline * 0.8);
-      }
-      const hits = covers[i]!;
-      if (hits) picture.set(px, py, [sums[i * 3]! / hits, sums[i * 3 + 1]! / hits, sums[i * 3 + 2]! / hits], hits / all);
-    }
+  for (const [dotX, dotY, radius] of dots) {
+    paint([[dotX, dotY]], radius + 1, (x, y, px, py) => {
+      const cover = clamp((radius - Math.hypot(x - dotX, y - dotY)) * scale + 0.5);
+      // Ciemne oko na ciemnej figurze byłoby niewidoczne.
+      if (cover) picture.set(px, py, isWhite ? look.line : [226, 224, 220], cover);
+    });
   }
 }
 
-/** Pionek jest niższy od innych, więc jest trochę powiększony, żeby dobrze go było widać na telefonie. */
-const GROW = { [PAWN]: 1.12, [ROOK]: 1.08, [KNIGHT]: 1.08 } as Record<number, number>;
+const mixColors = (a: Rgb, b: Rgb, part: number): Rgb => [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part, a[2] + (b[2] - a[2]) * part];
 
 export function pieceTexture(scene: Phaser.Scene, piece: number, size: number): string {
   const name = `chess-${piece}-${size}`;
   if (scene.textures.exists(name)) return name;
-  const kind = Math.abs(piece);
   const picture = new Picture(size, size);
-  paintPiece(picture, kind, piece > 0, size / 2, size * 0.87, size * 0.81 * (GROW[kind] ?? 1));
+  paintPiece(picture, Math.abs(piece), piece > 0, size / 2, size * 0.94, size * 0.89);
   picture.addTo(scene, name);
   return name;
 }

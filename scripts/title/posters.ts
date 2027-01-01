@@ -521,8 +521,8 @@ function* chess(picture: Picture): Generator<void> {
     if (moon < 46) return shade(ramp(0xc8dcb4, 0xfcfce0, 0xffffff), 0.85 - noise(x / 13, y / 13) * 0.5, x, y);
     return shade(sky, (y / horizon) ** 1.6 * 0.62 + clamp(1 - moon / 170) ** 2 * 0.4, x, y);
   });
-  const light = ramp(0x6c84b8, 0xc8d8f8, 0xffffff);
-  const dark = ramp(0x101c48, 0x3454a0, 0x7c9ce0);
+  const light = ramp(0x8c9c78, 0xf3efd9, 0xffffff);
+  const dark = ramp(0x1c3424, 0x4c8050, 0x8cbc80);
   yield* rows(picture, horizon, height, (x, y) => {
     const scale = 0.45 + ((y - horizon) / (height - horizon)) * 1.1;
     const u = (x - MIDDLE) / (105 * scale);
@@ -531,8 +531,8 @@ function* chess(picture: Picture): Generator<void> {
   });
   yield;
   for (const [kind, isWhite, x, bottom, tall] of [
-    [ROOK, false, 372, 440, 150], [PAWN, false, 300, 432, 130], [BISHOP, true, 84, 440, 165],
-    [KNIGHT, false, 306, 560, 285], [KING, true, 150, 572, 318],
+    [ROOK, false, 376, 424, 150], [PAWN, true, 70, 424, 150], [BISHOP, true, 236, 424, 150],
+    [KNIGHT, false, 322, 568, 232], [KING, true, 140, 572, 262],
   ] as const) {
     paintPiece(picture, kind, isWhite, x, bottom, tall);
     yield;

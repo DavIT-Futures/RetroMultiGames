@@ -22,9 +22,9 @@ const STEP_MS = 90;
 const PROMOTIONS = [QUEEN, ROOK, BISHOP, KNIGHT];
 const CHOICE = 190;
 
-const TRACE = 0xffd84c;
+const TRACE = 0xffe02c;
 const CHECK = 0xe8203c;
-const MARK = 0x0a6c64;
+const MARK = 0x10241a;
 
 interface Round {
   level: Level;
@@ -122,7 +122,7 @@ export class ChessScene extends Phaser.Scene {
   private addBoard(): void {
     const { left: x, top: y } = this.corner();
     const { position, round } = this;
-    addBoard(this, { x, y, width: BOARD, height: BOARD, columns: SIZE, rows: SIZE, lines: 0.03, checks: -0.45, light: 0.76, fade: 0.1, look: 'chess' });
+    addBoard(this, { x, y, width: BOARD, height: BOARD, columns: SIZE, rows: SIZE, lines: 0.02, checks: -0.62, light: 0.94, fade: 0.04, look: 'chess' });
     const traces = this.add.graphics({ x, y });
     const last = round.game.moves[round.game.moves.length - 1];
     if (last !== undefined) {
@@ -142,7 +142,7 @@ export class ChessScene extends Phaser.Scene {
     const { left, top } = this.corner();
     for (let i = 0; i < SIZE; i++) {
       const line = this.round.player === 1 ? i : SIZE - 1 - i;
-      const color = (isLight: boolean) => (isLight ? '#3c5490' : '#d4e0fa');
+      const color = (isLight: boolean) => (isLight ? '#4c7a4c' : '#f3efd9');
       addLabel(this, left + i * CELL + CELL - 7, top + BOARD - 3, 'abcdefgh'[line]!, 28, color(i % 2 === 1)).setOrigin(1, 1);
       addLabel(this, left + 8, top + i * CELL + 2, `${SIZE - line}`, 28, color(i % 2 === 0)).setOrigin(0, 0);
     }
@@ -179,12 +179,12 @@ export class ChessScene extends Phaser.Scene {
     marks.clear();
     if (chosen === null) return;
     const [left, top] = this.cornerOf(chosen);
-    marks.fillStyle(MARK, 0.45).fillRect(left, top, CELL, CELL).lineStyle(6, MARK).strokeRect(left + 3, top + 3, CELL - 6, CELL - 6);
+    marks.fillStyle(TRACE, 0.6).fillRect(left, top, CELL, CELL);
     for (const move of this.moves) {
       if (fromOf(move) !== chosen) continue;
       const [x, y] = this.cornerOf(toOf(move)).map((corner) => corner + CELL / 2) as [number, number];
-      if (this.pieces.has(toOf(move))) marks.lineStyle(9, MARK, 0.9).strokeCircle(x, y, CELL / 2 - 7);
-      else marks.fillStyle(MARK, 0.9).fillCircle(x, y, 20);
+      if (this.pieces.has(toOf(move))) marks.lineStyle(10, MARK, 0.42).strokeCircle(x, y, CELL / 2 - 7);
+      else marks.fillStyle(MARK, 0.42).fillCircle(x, y, 21);
     }
   }
 
