@@ -12,6 +12,7 @@ export interface Box {
 
 export const METAL = ramp(0x14121e, 0x3e3c54, 0x7c7c9c, 0xbcc0da, 0xffffff);
 const NIGHT = ramp(0x03030c, 0x0a0a20, 0x16183c, 0x2a3066, 0x4c5aa0);
+const CHESS = ramp(0x20305c, 0x4864ac, 0x98aee0, 0xe2eafc);
 const LAWN = ramp(0x020a08, 0x08201a, 0x103c2a, 0x1e6040, 0x48a068);
 
 interface BoardOptions extends Box {
@@ -24,7 +25,9 @@ interface BoardOptions extends Box {
   checks?: number;
   /** Jasność wnętrza u góry planszy. */
   light?: number;
-  look?: 'night' | 'lawn';
+  /** O ile dół planszy jest jaśniejszy od góry. */
+  fade?: number;
+  look?: 'night' | 'lawn' | 'chess';
 }
 
 /** Miejsce wokół planszy na ramę i jej cień. */
@@ -38,9 +41,9 @@ export function addBoard(scene: Phaser.Scene, options: BoardOptions): void {
   scene.add.image(Math.round(x) - ROOM, Math.round(y) - ROOM, name).setOrigin(0);
 }
 
-function paintBoard({ width, height, columns = 1, rows = 1, border = 12, lines = 0.1, checks = 0.035, light: base = 0.1, look = 'night' }: BoardOptions): Picture {
+function paintBoard({ width, height, columns = 1, rows = 1, border = 12, lines = 0.1, checks = 0.035, light: base = 0.1, fade = 0.26, look = 'night' }: BoardOptions): Picture {
   const picture = new Picture(width + 2 * ROOM, height + 2 * ROOM);
-  const colors: Ramp = look === 'lawn' ? LAWN : NIGHT;
+  const colors: Ramp = { night: NIGHT, lawn: LAWN, chess: CHESS }[look];
   const [cellWidth, cellHeight] = [width / columns, height / rows];
   const isGrid = columns > 1;
   /** Odległość od prostokąta planszy i kierunek na zewnątrz. */
@@ -53,7 +56,7 @@ function paintBoard({ width, height, columns = 1, rows = 1, border = 12, lines =
     for (let px = 0; px < picture.width; px++) {
       const [x, y] = [px - ROOM, py - ROOM];
       if (x >= 0 && y >= 0 && x < width && y < height) {
-        let light = base + (y / height) * 0.26;
+        let light = base + (y / height) * fade;
         if (isGrid) {
           const [cx, cy] = [x % cellWidth, y % cellHeight];
           light += ((Math.floor(x / cellWidth) + Math.floor(y / cellHeight)) % 2) * checks;

@@ -2,6 +2,8 @@ import { blockColors, paintBlock } from '../../src/blocks/art';
 import type { Kind } from '../../src/blocks/rules';
 import { paintBrick, paintPaddle } from '../../src/bricks/art';
 import type { BrickKind } from '../../src/bricks/rules';
+import { paintPiece } from '../../src/chess/art';
+import { BISHOP, KING, KNIGHT, PAWN, ROOK } from '../../src/chess/rules';
 import { dither } from '../../src/pixels';
 import { clamp, lightOn, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ramp, type Rgb } from '../../src/race/paint';
 
@@ -496,6 +498,47 @@ function* checkers(picture: Picture): Generator<void> {
   king.pasteOn(picture, 0.5);
 }
 
+/** Biały król naprzeciw czarnego skoczka, a za nimi zamek w świetle księżyca. */
+function* chess(picture: Picture): Generator<void> {
+  const { height } = picture;
+  const horizon = NAME + 250;
+  const sky = ramp(0x06203c, 0x0c4a68, 0x1c8c90, 0x70d4b4, 0xe4fcd4);
+  const castle = ramp(0x062434, 0x0c3c50, 0x185c6c);
+  const wallTop = (x: number): number => {
+    for (const [middle, half, top] of [[75, 34, 250], [225, 42, 205], [385, 36, 240]] as const) {
+      const away = Math.abs(x - middle);
+      if (away < half + 5) return away < half && (Math.floor((x - middle + 100) / 12) % 2) ? top + 10 : top;
+    }
+    return Math.floor(x / 11) % 2 ? 322 : 312;
+  };
+  yield* rows(picture, 0, horizon, (x, y) => {
+    const top = wallTop(x);
+    if (y >= top) {
+      const isLit = [75, 225, 385].some((middle) => Math.abs(x - middle) < 5) && y > top + 32 && y < top + 52;
+      return isLit ? toRgb(0xffe49c) : shade(castle, 0.35 + clamp((y - top) / 130) * 0.5, x, y);
+    }
+    const moon = Math.hypot(x - 318, y - 268);
+    if (moon < 46) return shade(ramp(0xc8dcb4, 0xfcfce0, 0xffffff), 0.85 - noise(x / 13, y / 13) * 0.5, x, y);
+    return shade(sky, (y / horizon) ** 1.6 * 0.62 + clamp(1 - moon / 170) ** 2 * 0.4, x, y);
+  });
+  const light = ramp(0x6c84b8, 0xc8d8f8, 0xffffff);
+  const dark = ramp(0x101c48, 0x3454a0, 0x7c9ce0);
+  yield* rows(picture, horizon, height, (x, y) => {
+    const scale = 0.45 + ((y - horizon) / (height - horizon)) * 1.1;
+    const u = (x - MIDDLE) / (105 * scale);
+    const isLight = (Math.floor(u + 20) + Math.floor(5.4 / scale)) % 2 === 0;
+    return shade(isLight ? light : dark, 0.42 + clamp((y - horizon) / 200) * 0.3, x, y);
+  });
+  yield;
+  for (const [kind, isWhite, x, bottom, tall] of [
+    [ROOK, false, 372, 440, 150], [PAWN, false, 300, 432, 130], [BISHOP, true, 84, 440, 165],
+    [KNIGHT, false, 306, 560, 285], [KING, true, 150, 572, 318],
+  ] as const) {
+    paintPiece(picture, kind, isWhite, x, bottom, tall);
+    yield;
+  }
+}
+
 /** Plansza z piątką w rzędzie pod kwitnącą wiśnią i górą ze śniegiem. */
 function* gomoku(picture: Picture): Generator<void> {
   const { height } = picture;
@@ -727,7 +770,7 @@ function windows(x: number, y: number, width: number, top: number, wall: Rgb, la
 }
 
 /** Kafelek jest zmniejszonym środkiem dużego rysunku, więc wychodzi gładki. */
-const POSTERS = { snake, mole, gomoku, checkers, blocks, bricks, ticTacToe } satisfies Record<string, Poster>;
+const POSTERS = { snake, mole, gomoku, checkers, chess, blocks, bricks, ticTacToe } satisfies Record<string, Poster>;
 export const NAMES = Object.keys(POSTERS) as (keyof typeof POSTERS)[];
 
 export function paintPoster(name: keyof typeof POSTERS, height: number): Picture {

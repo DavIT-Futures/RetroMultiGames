@@ -8,6 +8,7 @@ import { BlocksScene } from './scenes/BlocksScene';
 import { BricksScene } from './scenes/BricksScene';
 import { ChampionshipScene } from './scenes/ChampionshipScene';
 import { CheckersScene } from './scenes/CheckersScene';
+import { ChessScene } from './scenes/ChessScene';
 import { CupListScene } from './scenes/CupListScene';
 import { GarageScene } from './scenes/GarageScene';
 import { GomokuScene } from './scenes/GomokuScene';
@@ -46,6 +47,8 @@ function start(): void {
       GomokuScene,
       new LevelScene('checkers', GAME_NAMES.checkers, { en: 'Take all the pieces', pl: 'Zbij wszystkie bierki' }),
       CheckersScene,
+      new LevelScene('chess', GAME_NAMES.chess, { en: 'Checkmate the king', pl: 'Daj mata królowi' }),
+      ChessScene,
       BlocksScene,
       BricksScene,
       RaceModeScene,

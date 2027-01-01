@@ -44,6 +44,7 @@ const GAMES: SmallGame[] = [
   { name: 'mole', scene: 'mole', result: () => record(loadRecord('mole')), color: 0xf09cb0 },
   { name: 'gomoku', scene: 'gomokuLevel', result: () => wins('gomoku'), color: 0x74ccec },
   { name: 'checkers', scene: 'checkersLevel', result: () => wins('checkers'), color: 0xff8a70 },
+  { name: 'chess', scene: 'chessLevel', result: () => wins('chess'), color: 0xf4dcae },
   { name: 'blocks', scene: 'blocks', result: () => record(loadRecord('blocks')), color: 0x3fd6b8 },
   { name: 'bricks', scene: 'bricks', result: () => record(loadRecord('bricks')), color: 0xff8a7c },
   { name: 'ticTacToe', scene: 'ticTacToeLevel', result: () => wins('ticTacToe'), color: 0x9c8cf4 },
@@ -219,7 +220,10 @@ export class TitleScene extends Phaser.Scene {
   private addTallGames(top: number): void {
     const { width, height } = this.scale;
     addLabel(this, 44, top + 44, t({ en: 'More retro games', pl: 'Inne gry retro' }), 44).setOrigin(0, 0.5);
-    this.addTiles(20, width - 20, top + 174, 180);
+    // Dwa rzędy, a w nich obrazki z napisami obok, bo wszystkie gry w jednym rzędzie byłyby za małe na palec.
+    const columns = Math.ceil(GAMES.length / 2);
+    const step = Math.min(300, (width - 36) / columns);
+    GAMES.forEach((game, i) => this.addRowTile(game, i, width / 2 + ((i % columns) - (columns - 1) / 2) * step, top + 152 + Math.floor(i / columns) * 156, step));
 
     const y = height - 50;
     if (this.addUpdate(width / 2, y - 6, width - 88)) return;
@@ -253,7 +257,22 @@ export class TitleScene extends Phaser.Scene {
     GAMES.forEach((game, i) => this.addTile(game, i, middle - reach + i * step, y, size, step - 8));
   }
 
-  /** Kafelek małej gry: obrazek w ramce, pod nim nazwa i najlepszy wynik. */
+  /** Kafelek w pionie: obrazek w ramce, a z prawej nazwa i najlepszy wynik. */
+  private addRowTile({ name, scene, result, color }: SmallGame, frame: number, x: number, y: number, width: number): void {
+    const size = 124;
+    const left = -width / 2 + 6;
+    const image = this.add.image(left + size / 2, 0, 'title-tiles', frame).setDisplaySize(size, size);
+    const border = this.add.graphics().lineStyle(5, color).strokeRoundedRect(left, -size / 2, size, size, size * 0.14);
+    const room = width - size - 20;
+    const words = t(GAME_NAMES[name]);
+    const done = result();
+    const label = addLabel(this, left + size + 10, done ? -18 : 0, words, words.includes('\n') ? 34 : 38).setOrigin(0, 0.5).setAlign('left').setLineSpacing(-10);
+    const parts: Phaser.GameObjects.GameObject[] = [image, border, fitText(label, room)];
+    if (done) parts.push(fitText(addLabel(this, left + size + 10, words.includes('\n') ? 42 : 24, done, 32, TEXT_COLORS.accent).setOrigin(0, 0.5), room));
+    pressable(this.add.container(x, y, parts).setSize(width - 6, 146), () => this.play(scene));
+  }
+
+  /** Kafelek w poziomie: obrazek w ramce, pod nim nazwa i najlepszy wynik. */
   private addTile({ name, scene, result, color }: SmallGame, frame: number, x: number, y: number, size: number, room: number): void {
     const image = this.add.image(0, 0, 'title-tiles', frame).setDisplaySize(size, size);
     const border = this.add.graphics().lineStyle(5, color).strokeRoundedRect(-size / 2, -size / 2, size, size, size * 0.14);

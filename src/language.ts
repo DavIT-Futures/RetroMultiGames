@@ -63,6 +63,7 @@ export const GAME_NAMES = {
   mole: { en: 'Mole', pl: 'Kret' },
   gomoku: { en: 'Gomoku', pl: 'Gomoku' },
   checkers: { en: 'Checkers', pl: 'Warcaby' },
+  chess: { en: 'Chess', pl: 'Szachy' },
   blocks: { en: 'Picsblox', pl: 'Picsblox' },
   bricks: { en: 'Ballblox', pl: 'Ballblox' },
   ticTacToe: { en: 'Tic Tac\nToe', pl: 'Kółko\ni krzyżyk' },

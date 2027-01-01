@@ -1,6 +1,6 @@
 # Retro Multi Games
 
-Kilka prostych gier retro w jednej aplikacji. Na razie jest ich osiem: kółko i krzyżyk, gomoku (pięć w rzędzie) oraz warcaby z komputerem na czterech poziomach trudności, klasyczny Snake, Kret, czyli ucieczka przed łasicami w losowanych tunelach, Picsblox, czyli układanie spadających klocków w pełne rzędy, które odkrywają obrazek, Ballblox, czyli rozbijanie cegieł biało-czerwoną kulą, oraz Skid Kings, czyli wyścigi małych samochodzików na stu dziesięciu trasach i na nowych, losowanych bez końca, w dzień, w nocy, w deszczu, w burzy i w śniegu, pojedynczo albo w ośmiu mistrzostwach o puchary.
+Kilka prostych gier retro w jednej aplikacji. Na razie jest ich dziewięć: kółko i krzyżyk, gomoku (pięć w rzędzie), warcaby oraz szachy z komputerem na czterech poziomach trudności, klasyczny Snake, Kret, czyli ucieczka przed łasicami w losowanych tunelach, Picsblox, czyli układanie spadających klocków w pełne rzędy, które odkrywają obrazek, Ballblox, czyli rozbijanie cegieł biało-czerwoną kulą, oraz Skid Kings, czyli wyścigi małych samochodzików na stu dziesięciu trasach i na nowych, losowanych bez końca, w dzień, w nocy, w deszczu, w burzy i w śniegu, pojedynczo albo w ośmiu mistrzostwach o puchary.
 
 - **Strona projektu:** https://rmg.davit.com.pl/
 - **Aplikacja na Androida:** [najnowszy plik APK](https://github.com/DavIT-Futures/RetroMultiGames/releases/latest/download/RetroMultiGames.apk)
@@ -26,6 +26,7 @@ npm run dev
 - `src/ticTacToe/`: kółko i krzyżyk: zasady i ruchy komputera.
 - `src/gomoku/`: gomoku: zasady i ruchy komputera.
 - `src/checkers/`: warcaby klasyczne: zasady, ruchy komputera i rysunki bierek.
+- `src/chess/`: szachy: zasady, ruchy komputera (liczone w wątku w tle), rysunki figur i zapis przerwanych partii.
 - `src/levels.ts` i `src/scores.ts`: poziomy i wyniki wspólne dla gier z komputerem, a `src/marks.ts`: krzyżyki i kółka.
 - `src/snake/`: zasady Snake'a.
 - `src/mole/`: Kret: losowanie tuneli, zasady, rysunki postaci i tło z tunelami.

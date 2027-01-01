@@ -21,7 +21,8 @@ tile snake 330x330+100+130
 tile mole 370x370+35+205
 tile gomoku 300x300+70+325
 tile checkers 370x370+40+230
+tile chess 370x370+40+225
 tile blocks 380x380+30+235
 tile bricks 400x400+20+222
 tile ticTacToe 370x370+35+165
-convert "$work/snake.png" "$work/mole.png" "$work/gomoku.png" "$work/checkers.png" "$work/blocks.png" "$work/bricks.png" "$work/ticTacToe.png" +append -quality 88 src/title/kafelki.webp
+convert "$work/snake.png" "$work/mole.png" "$work/gomoku.png" "$work/checkers.png" "$work/chess.png" "$work/blocks.png" "$work/bricks.png" "$work/ticTacToe.png" +append -quality 88 src/title/kafelki.webp
