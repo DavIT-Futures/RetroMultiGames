@@ -18,8 +18,8 @@ export class LevelScene extends Phaser.Scene {
     private readonly gameKey: LevelGame,
     private readonly gameName: Words,
     private readonly hint?: Words,
-    /** Dodatkowe ustawienie gry: przycisk obok powrotu do menu, który otwiera podany ekran. */
-    private readonly option?: { label: () => string; scene: string },
+    /** Ekran z następnym wyborem. Bez niego po wybraniu poziomu od razu zaczyna się gra. */
+    private readonly next: string = gameKey,
   ) {
     super(`${gameKey}Level`);
   }
@@ -51,16 +51,13 @@ export class LevelScene extends Phaser.Scene {
         addLabel(this, 0, -36, t(name), 74).setFontFamily(TITLE_FONT),
         fitText(addLabel(this, 0, 48, details, 50, TEXT_COLORS.accent), BUTTON_WIDTH - 60),
       ]);
-      pressable(button.setSize(BUTTON_WIDTH, BUTTON_HEIGHT), () => this.scene.start(this.gameKey, { level: id }));
+      pressable(button.setSize(BUTTON_WIDTH, BUTTON_HEIGHT), () => this.scene.start(this.next, { level: id }));
     });
 
-    const { option } = this;
-    const y = height - (isWide ? 95 : 150);
-    if (option) addButton(this, { x: width / 2 + 195, y, width: 560, label: option.label(), onPress: () => this.scene.start(option.scene) });
     addButton(this, {
-      x: option ? width / 2 - 290 : width / 2,
-      y,
-      width: option ? 370 : 460,
+      x: width / 2,
+      y: height - (isWide ? 95 : 150),
+      width: 460,
       label: t(COMMON.menu),
       onPress: () => this.scene.start('title'),
     });
