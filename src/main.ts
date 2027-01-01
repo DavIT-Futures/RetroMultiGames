@@ -12,6 +12,7 @@ import { ChessScene } from './scenes/ChessScene';
 import { CupListScene } from './scenes/CupListScene';
 import { GarageScene } from './scenes/GarageScene';
 import { GomokuScene } from './scenes/GomokuScene';
+import { HornetScene } from './scenes/HornetScene';
 import { LevelScene } from './scenes/LevelScene';
 import { MoleScene } from './scenes/MoleScene';
 import { RaceLoadingScene } from './scenes/RaceLoadingScene';
@@ -51,6 +52,7 @@ function start(): void {
       ChessScene,
       BlocksScene,
       BricksScene,
+      HornetScene,
       RaceModeScene,
       RaceOptionsScene,
       CupListScene,

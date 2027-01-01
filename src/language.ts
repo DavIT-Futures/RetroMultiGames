@@ -65,6 +65,7 @@ export const GAME_NAMES = {
   checkers: { en: 'Checkers', pl: 'Warcaby' },
   chess: { en: 'Chess', pl: 'Szachy' },
   blocks: { en: 'Picsblox', pl: 'Picsblox' },
+  hornet: { en: 'Nova\nHornet', pl: 'Nova\nHornet' },
   bricks: { en: 'Ballblox', pl: 'Ballblox' },
   ticTacToe: { en: 'Tic Tac\nToe', pl: 'Kółko\ni krzyżyk' },
 } satisfies Record<string, Words>;

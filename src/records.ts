@@ -1,5 +1,5 @@
-/** Rekordy gier na punkty, każda gra pod własnym kluczem. `blocksLevel` i `bricksLevel` to najwyższe poziomy, do których gracz doszedł w Picsblox i w Ballblox. */
-type ScoredGame = 'snake' | 'mole' | 'blocks' | 'blocksLevel' | 'bricks' | 'bricksLevel' | 'planes';
+/** Rekordy gier na punkty, każda gra pod własnym kluczem. `blocksLevel`, `bricksLevel` i `hornetLevel` to najwyższe poziomy, do których gracz doszedł w Picsblox, Ballblox i Nova Hornet. */
+type ScoredGame = 'snake' | 'mole' | 'blocks' | 'blocksLevel' | 'bricks' | 'bricksLevel' | 'hornet' | 'hornetLevel' | 'planes';
 
 const key = (game: ScoredGame) => `retromultigames.${game}`;
 

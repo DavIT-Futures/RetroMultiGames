@@ -1,5 +1,4 @@
-import * as Phaser from 'phaser';
-import { loadOptions, VOLUMES } from '../race/options';
+import { Beeper } from '../beeper';
 import { frequencyOf } from '../title/tracker';
 import type { GameEvent } from './rules';
 
@@ -9,28 +8,7 @@ import type { GameEvent } from './rules';
 const SCALE = [0, 2, 4, 7, 9];
 const noteOf = (combo: number) => frequencyOf(60 + SCALE[combo % 5]! + 12 * Math.min(2, Math.floor(combo / 5)));
 
-export class BrickSound {
-  private readonly context: AudioContext;
-  private readonly output: GainNode;
-  private hiss: AudioBuffer | null = null;
-
-  /** Daje null, gdy dźwięki są wyłączone albo przeglądarka nie umie ich grać. */
-  static create(scene: Phaser.Scene): BrickSound | null {
-    const { sound } = scene;
-    const volume = VOLUMES[loadOptions().sound];
-    return volume && sound instanceof Phaser.Sound.WebAudioSoundManager ? new BrickSound(scene, sound, volume) : null;
-  }
-
-  private constructor(scene: Phaser.Scene, { context, destination }: Phaser.Sound.WebAudioSoundManager, volume: number) {
-    this.context = context;
-    this.output = new GainNode(context, { gain: volume * 0.5 });
-    // Kilka cegieł i wybuch naraz nie mogą trzeszczeć.
-    const limiter = context.createDynamicsCompressor();
-    this.output.connect(limiter).connect(destination);
-    // Ostatni dźwięk wybrzmiewa jeszcze po zmianie ekranu.
-    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setTimeout(() => limiter.disconnect(), 1500));
-  }
-
+export class BrickSound extends Beeper {
   play(event: GameEvent): void {
     switch (event.type) {
       case 'broken':
@@ -62,36 +40,5 @@ export class BrickSound {
 
   cleared(): void {
     [60, 64, 67, 72, 67, 72, 76].forEach((pitch, i) => this.tone('triangle', frequencyOf(pitch), 0.42, i === 6 ? 0.7 : 0.18, i * 0.1));
-  }
-
-  private tone(type: OscillatorType, frequency: number, volume: number, length: number, delay = 0, slideTo = frequency): void {
-    const start = this.context.currentTime + delay;
-    const tone = new OscillatorNode(this.context, { type, frequency });
-    tone.frequency.setValueAtTime(frequency, start);
-    tone.frequency.exponentialRampToValueAtTime(slideTo, start + length);
-    const gain = new GainNode(this.context, { gain: 0 });
-    gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(volume, start + 0.004);
-    gain.gain.setTargetAtTime(0, start + 0.01, length / 3);
-    tone.connect(gain).connect(this.output);
-    tone.start(start);
-    tone.stop(start + length * 2);
-  }
-
-  private burst(): void {
-    const { context } = this;
-    if (!this.hiss) {
-      this.hiss = context.createBuffer(1, context.sampleRate / 2, context.sampleRate);
-      const wave = this.hiss.getChannelData(0);
-      for (let i = 0; i < wave.length; i++) wave[i] = Math.random() * 2 - 1;
-    }
-    const now = context.currentTime;
-    const source = new AudioBufferSourceNode(context, { buffer: this.hiss });
-    const filter = new BiquadFilterNode(context, { type: 'lowpass', frequency: 2400 });
-    filter.frequency.setTargetAtTime(200, now, 0.1);
-    const gain = new GainNode(context, { gain: 0.5 });
-    gain.gain.setTargetAtTime(0, now + 0.02, 0.1);
-    source.connect(filter).connect(gain).connect(this.output);
-    source.start(now);
   }
 }

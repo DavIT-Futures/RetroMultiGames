@@ -40,6 +40,7 @@ interface SmallGame {
 
 /** Małe gry obok wyścigów, w kolejności kafelków w kafelki.webp. */
 const GAMES: SmallGame[] = [
+  { name: 'hornet', scene: 'hornet', result: () => record(loadRecord('hornet')), color: 0x58c8ff },
   { name: 'snake', scene: 'snake', result: () => record(loadRecord('snake')), color: 0x9cd848 },
   { name: 'mole', scene: 'mole', result: () => record(loadRecord('mole')), color: 0xf09cb0 },
   { name: 'gomoku', scene: 'gomokuLevel', result: () => wins('gomoku'), color: 0x74ccec },
@@ -52,7 +53,7 @@ const GAMES: SmallGame[] = [
 const TILE = 320;
 
 /** Wysokość dolnego panelu z małymi grami. */
-const PANEL = { tall: 470, wide: 268 };
+const PANEL = { tall: 560, wide: 268 };
 /** W tej części wysokości obrazu kończą się koła auta. */
 const CAR_BOTTOM = { tall: 0.695, wide: 0.735 };
 const PANEL_COLOR = 0x14113a;
@@ -220,10 +221,10 @@ export class TitleScene extends Phaser.Scene {
   private addTallGames(top: number): void {
     const { width, height } = this.scale;
     addLabel(this, 44, top + 44, t({ en: 'More retro games', pl: 'Inne gry retro' }), 44).setOrigin(0, 0.5);
-    // Dwa rzędy, a w nich obrazki z napisami obok, bo wszystkie gry w jednym rzędzie byłyby za małe na palec.
-    const columns = Math.ceil(GAMES.length / 2);
-    const step = Math.min(300, (width - 36) / columns);
-    GAMES.forEach((game, i) => this.addRowTile(game, i, width / 2 + ((i % columns) - (columns - 1) / 2) * step, top + 152 + Math.floor(i / columns) * 156, step));
+    // Trzy rzędy, a w nich obrazki z napisami obok, bo wszystkie gry w jednym rzędzie byłyby za małe na palec.
+    const columns = Math.ceil(GAMES.length / 3);
+    const step = Math.min(400, (width - 36) / columns);
+    GAMES.forEach((game, i) => this.addRowTile(game, i, width / 2 + ((i % columns) - (columns - 1) / 2) * step, top + 142 + Math.floor(i / columns) * 128, step));
 
     const y = height - 50;
     if (this.addUpdate(width / 2, y - 6, width - 88)) return;
@@ -259,17 +260,17 @@ export class TitleScene extends Phaser.Scene {
 
   /** Kafelek w pionie: obrazek w ramce, a z prawej nazwa i najlepszy wynik. */
   private addRowTile({ name, scene, result, color }: SmallGame, frame: number, x: number, y: number, width: number): void {
-    const size = 124;
+    const size = 110;
     const left = -width / 2 + 6;
     const image = this.add.image(left + size / 2, 0, 'title-tiles', frame).setDisplaySize(size, size);
     const border = this.add.graphics().lineStyle(5, color).strokeRoundedRect(left, -size / 2, size, size, size * 0.14);
     const room = width - size - 20;
-    const words = t(GAME_NAMES[name]);
+    const words = t(GAME_NAMES[name]).replace('\n', ' ');
     const done = result();
-    const label = addLabel(this, left + size + 10, done ? -18 : 0, words, words.includes('\n') ? 34 : 38).setOrigin(0, 0.5).setAlign('left').setLineSpacing(-10);
+    const label = addLabel(this, left + size + 10, done ? -18 : 0, words, 42).setOrigin(0, 0.5).setAlign('left');
     const parts: Phaser.GameObjects.GameObject[] = [image, border, fitText(label, room)];
-    if (done) parts.push(fitText(addLabel(this, left + size + 10, words.includes('\n') ? 42 : 24, done, 32, TEXT_COLORS.accent).setOrigin(0, 0.5), room));
-    pressable(this.add.container(x, y, parts).setSize(width - 6, 146), () => this.play(scene));
+    if (done) parts.push(fitText(addLabel(this, left + size + 10, 24, done, 34, TEXT_COLORS.accent).setOrigin(0, 0.5), room));
+    pressable(this.add.container(x, y, parts).setSize(width - 6, 124), () => this.play(scene));
   }
 
   /** Kafelek w poziomie: obrazek w ramce, pod nim nazwa i najlepszy wynik. */

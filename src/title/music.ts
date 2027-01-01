@@ -2,11 +2,11 @@ import * as Phaser from 'phaser';
 import { loadOptions, VOLUMES } from '../race/options';
 import { SONG_RATE, type Song } from './tracker';
 
-/** Muzyka: na ekranie startowym funk jak z flippera, w menu Skid Kings gitarowy rock. Milknie, gdy zaczyna się wyścig albo mała gra. */
+/** Muzyka: na ekranie startowym funk jak z flippera, w menu Skid Kings gitarowy rock, a w Nova Hornet syntezatory. Milknie, gdy zaczyna się wyścig albo inna mała gra. */
 
-export type SongName = 'pinball' | 'race';
+export type SongName = 'pinball' | 'race' | 'space';
 
-const SCENES: Partial<Record<string, SongName>> = { title: 'pinball', raceMode: 'race', raceOptions: 'race', raceCups: 'race', raceCup: 'race', raceTracks: 'race', raceGarage: 'race' };
+const SCENES: Partial<Record<string, SongName>> = { title: 'pinball', raceMode: 'race', raceOptions: 'race', raceCups: 'race', raceCup: 'race', raceTracks: 'race', raceGarage: 'race', hornet: 'space' };
 const VOLUME = 0.55;
 
 /** Gotowe utwory. `composing` to utwór, który właśnie powstaje w tle. */
