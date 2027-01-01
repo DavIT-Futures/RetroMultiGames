@@ -3,7 +3,7 @@ import { loadOptions, VOLUMES } from '../race/options';
 import { frequencyOf } from '../title/tracker';
 import type { GameEvent } from './rules';
 
-/** Dźwięki Boingbrix. Powstają w kodzie, a ich głośność jest taka jak dźwięków w opcjach Skid Kings. */
+/** Dźwięki Ballblox. Powstają w kodzie, a ich głośność jest taka jak dźwięków w opcjach Skid Kings. */
 
 /** Kolejne cegły bez dotknięcia paletki grają coraz wyżej, po wesołej skali bez fałszywych nut. */
 const SCALE = [0, 2, 4, 7, 9];
