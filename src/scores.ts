@@ -1,7 +1,7 @@
 import type { Level } from './levels';
 
 /** Gry z komputerem. Od nazwy zależy klucz w pamięci telefonu, więc nie wolno jej zmieniać. */
-export type LevelGame = 'ticTacToe' | 'gomoku';
+export type LevelGame = 'ticTacToe' | 'gomoku' | 'checkers';
 
 /** Wyniki gracza na jednym poziomie. */
 export interface Score {

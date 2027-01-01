@@ -433,6 +433,69 @@ function* mole(picture: Picture): Generator<void> {
   }
 }
 
+/** Damka ze złotą koroną i pionki na szachownicy, a w tle zachód słońca nad morzem. */
+function* checkers(picture: Picture): Generator<void> {
+  const { height } = picture;
+  const horizon = NAME + 95;
+  const sky = ramp(0x1c1660, 0x4a2ca0, 0xa04cc0, 0xf084b0, 0xffc8a8, 0xfff0d0);
+  const sea = ramp(0x14104a, 0x3c3ca4, 0x9c6cd0, 0xffc8c0);
+  yield* rows(picture, 0, height, (x, y) => {
+    const sun = Math.hypot(x - 330, y - horizon + 30);
+    if (y >= horizon) {
+      const glitter = Math.abs(x - 330) < 50 + noise(3, y / 2) * 30 && random(x >> 2, y) > 0.5 ? 0.4 : 0;
+      return shade(sea, 0.5 - (y - horizon) / 300 + Math.sin(y * 0.9 + noise(x / 18, y / 3) * 7) * 0.09 + glitter, x, y);
+    }
+    if (sun < 42) return shade(ramp(0xffb0a0, 0xfff0d0, 0xffffff), 0.8 - (y - horizon + 30) / 120, x, y);
+    const cloud = smoothstep(0.55, 0.8, noise(x / 60, y / 11 + 3)) * 0.2;
+    return shade(sky, (y / horizon) ** 1.5 * 0.85 + cloud + clamp(1 - sun / 130) ** 2 * 0.25, x, y);
+  });
+
+  // Plansza zwęża się ku morzu.
+  const light = ramp(0x8c78c0, 0xd8ccf4, 0xffffff);
+  const dark = ramp(0x0c0a30, 0x2c2878, 0x6058c0);
+  const [back, front] = [horizon + 22, height - 60];
+  yield* rows(picture, back, height, (x, y) => {
+    const scale = 0.5 + ((y - back) / (front - back)) * 0.75;
+    const u = (x - MIDDLE) / (110 * scale);
+    const v = 6 / scale;
+    if (Math.abs(u) > 4) return Math.abs(u) < 4.15 ? shade(dark, 0.75, x, y) : picture.get(x, y);
+    const isLight = (Math.floor(u + 20) + Math.floor(v)) % 2 === 0;
+    return shade(isLight ? light : dark, 0.78 - clamp((y - back) / 420) * 0.3 + (noise(x / 40, y / 9) - 0.5) * 0.08, x, y);
+  });
+
+  const FLAT = 0.5;
+  const disc = (sculpture: Sculpture, x: number, y: number, radius: number, z: number, paint: Ramp) => {
+    const ring = (size: number, lift: number) => Array.from({ length: 49 }, (_, i): [number, number] => [x + Math.cos((i / 24) * Math.PI) * size, y - lift + Math.sin((i / 24) * Math.PI) * size * FLAT]);
+    const thick = radius * 0.15;
+    sculpture.add({ x, y, z, rx: radius * 0.95, ry: radius * 0.95 * FLAT, rz: 5, paint });
+    sculpture.tube(ring(radius * 0.86, 0), thick, { z, paint, shine: 0.6 });
+    sculpture.tube(ring(radius * 0.52, radius * 0.06), thick * 0.42, { z: z + 4, paint, shine: 0.5 });
+  };
+  for (const [x, y, radius, paint] of [[118, 325, 54, TEAL], [352, 345, 60, TEAL], [66, 470, 74, CORAL]] as const) {
+    const one = new Sculpture(POSTER_WIDTH, height);
+    disc(one, x, y, radius, 0, paint);
+    one.pasteOn(picture, 0.45);
+    yield;
+  }
+  const king = new Sculpture(POSTER_WIDTH, height);
+  const [x, y, radius] = [238, 500, 118];
+  disc(king, x, y, radius, 0, CORAL);
+  disc(king, x, y - radius * 0.3, radius, 40, CORAL);
+  const gold = ramp(0x5a2c08, 0xc07818, 0xffc83c, 0xfff0a0, 0xffffff);
+  const [base, wide] = [y - radius * 0.46, radius * 0.5];
+  const around = (size: number, level: number) => Array.from({ length: 41 }, (_, i): [number, number] => [x + Math.cos((i / 20) * Math.PI) * size, base - level + Math.sin((i / 20) * Math.PI) * size * 0.34]);
+  // Korona: obręcz i pięć zębów z kulkami, od tyłu do przodu.
+  for (let level = 0; level <= 34; level += 3) king.tube(around(wide * (1 + level / 300), level), 6, { z: 80, paint: gold, shine: 0.5 });
+  for (const turn of [1.25, 1.75, 0.95, 0.5, 0.05]) {
+    const [side, depth] = [Math.cos(turn * Math.PI), Math.sin(turn * Math.PI)];
+    const at = (spread: number, level: number): [number, number] => [x + side * spread, base - level + depth * spread * 0.34];
+    const z = 90 + depth * 30;
+    for (let level = 30; level <= 74; level += 2) king.add({ x: at(wide * 1.12, 0)[0], y: at(wide * 1.12, level)[1], z, rx: 20 * (1 - (level - 30) / 52), ry: 5, rz: 6, paint: gold, shine: 0.4 });
+    king.add({ x: at(wide * 1.12, 0)[0], y: at(wide * 1.12, 82)[1], z: z + 4, rx: 9, paint: TEAL, shine: 0.8 });
+  }
+  king.pasteOn(picture, 0.5);
+}
+
 /** Plansza z piątką w rzędzie pod kwitnącą wiśnią i górą ze śniegiem. */
 function* gomoku(picture: Picture): Generator<void> {
   const { height } = picture;
@@ -664,7 +727,7 @@ function windows(x: number, y: number, width: number, top: number, wall: Rgb, la
 }
 
 /** Kafelek jest zmniejszonym środkiem dużego rysunku, więc wychodzi gładki. */
-const POSTERS = { snake, mole, gomoku, blocks, bricks, ticTacToe } satisfies Record<string, Poster>;
+const POSTERS = { snake, mole, gomoku, checkers, blocks, bricks, ticTacToe } satisfies Record<string, Poster>;
 export const NAMES = Object.keys(POSTERS) as (keyof typeof POSTERS)[];
 
 export function paintPoster(name: keyof typeof POSTERS, height: number): Picture {

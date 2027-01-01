@@ -7,6 +7,7 @@ import { GAME_NAMES, markPage } from './language';
 import { BlocksScene } from './scenes/BlocksScene';
 import { BricksScene } from './scenes/BricksScene';
 import { ChampionshipScene } from './scenes/ChampionshipScene';
+import { CheckersScene } from './scenes/CheckersScene';
 import { CupListScene } from './scenes/CupListScene';
 import { GarageScene } from './scenes/GarageScene';
 import { GomokuScene } from './scenes/GomokuScene';
@@ -43,6 +44,8 @@ function start(): void {
       MoleScene,
       new LevelScene('gomoku', GAME_NAMES.gomoku, { en: 'Get five in a row', pl: 'Ułóż pięć w rzędzie' }),
       GomokuScene,
+      new LevelScene('checkers', GAME_NAMES.checkers, { en: 'Take all the pieces', pl: 'Zbij wszystkie bierki' }),
+      CheckersScene,
       BlocksScene,
       BricksScene,
       RaceModeScene,

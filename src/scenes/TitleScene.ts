@@ -43,6 +43,7 @@ const GAMES: SmallGame[] = [
   { name: 'snake', scene: 'snake', result: () => record(loadRecord('snake')), color: 0x9cd848 },
   { name: 'mole', scene: 'mole', result: () => record(loadRecord('mole')), color: 0xf09cb0 },
   { name: 'gomoku', scene: 'gomokuLevel', result: () => wins('gomoku'), color: 0x74ccec },
+  { name: 'checkers', scene: 'checkersLevel', result: () => wins('checkers'), color: 0xff8a70 },
   { name: 'blocks', scene: 'blocks', result: () => record(loadRecord('blocks')), color: 0x3fd6b8 },
   { name: 'bricks', scene: 'bricks', result: () => record(loadRecord('bricks')), color: 0xff8a7c },
   { name: 'ticTacToe', scene: 'ticTacToeLevel', result: () => wins('ticTacToe'), color: 0x9c8cf4 },
@@ -218,8 +219,7 @@ export class TitleScene extends Phaser.Scene {
   private addTallGames(top: number): void {
     const { width, height } = this.scale;
     addLabel(this, 44, top + 44, t({ en: 'More retro games', pl: 'Inne gry retro' }), 44).setOrigin(0, 0.5);
-    const step = Math.min(206, (width - 40) / GAMES.length);
-    GAMES.forEach((game, i) => this.addTile(game, i, width / 2 + (i - (GAMES.length - 1) / 2) * step, top + 174, Math.min(180, step - 24)));
+    this.addTiles(20, width - 20, top + 174, 180);
 
     const y = height - 50;
     if (this.addUpdate(width / 2, y - 6, width - 88)) return;
@@ -231,7 +231,8 @@ export class TitleScene extends Phaser.Scene {
   private addWideGames(top: number): void {
     const { width, height } = this.scale;
     addLabel(this, 40, top + 66, t({ en: 'More retro games', pl: 'Inne gry retro' }), 48).setOrigin(0, 0.5);
-    GAMES.forEach((game, i) => this.addTile(game, i, width / 2 + (i - (GAMES.length - 1) / 2) * 196, top + 98, 150));
+    // Z lewej są napisy, a z prawej linki albo szerszy od nich przycisk aktualizacji.
+    this.addTiles(345, width - (this.registry.get('update') ? 435 : 255), top + 98, 150);
 
     const x = width - 40;
     if (!this.addUpdate(width - 230, top + 100, 390)) {
@@ -241,15 +242,26 @@ export class TitleScene extends Phaser.Scene {
     this.addVersion(x, height - 76);
   }
 
+  /** Rząd kafelków między podanymi brzegami. Im więcej gier, tym są mniejsze. */
+  private addTiles(left: number, right: number, y: number, largest: number): void {
+    const step = Math.min(largest + 46, (right - left) / GAMES.length);
+    const size = Math.min(largest, step - 16);
+    const reach = ((GAMES.length - 1) / 2) * step;
+    const half = reach + step / 2;
+    // Na środku ekranu, a gdy się nie mieści, przesunięty do wolnego miejsca.
+    const middle = Phaser.Math.Clamp(this.scale.width / 2, left + half, Math.max(left + half, right - half));
+    GAMES.forEach((game, i) => this.addTile(game, i, middle - reach + i * step, y, size, step - 8));
+  }
+
   /** Kafelek małej gry: obrazek w ramce, pod nim nazwa i najlepszy wynik. */
-  private addTile({ name, scene, result, color }: SmallGame, frame: number, x: number, y: number, size: number): void {
+  private addTile({ name, scene, result, color }: SmallGame, frame: number, x: number, y: number, size: number, room: number): void {
     const image = this.add.image(0, 0, 'title-tiles', frame).setDisplaySize(size, size);
     const border = this.add.graphics().lineStyle(5, color).strokeRoundedRect(-size / 2, -size / 2, size, size, size * 0.14);
     const label = addLabel(this, 0, size / 2 + 8, t(GAME_NAMES[name]).replace('\n', ' '), 38).setOrigin(0.5, 0);
-    const parts: Phaser.GameObjects.GameObject[] = [image, border, fitText(label, size + 20)];
+    const parts: Phaser.GameObjects.GameObject[] = [image, border, fitText(label, room)];
     const done = result();
-    if (done) parts.push(fitText(addLabel(this, 0, size / 2 + 52, done, 32, TEXT_COLORS.accent).setOrigin(0.5, 0), size + 16));
-    const tile = this.add.container(x, y, parts).setSize(size + 16, size + 16);
+    if (done) parts.push(fitText(addLabel(this, 0, size / 2 + 52, done, 32, TEXT_COLORS.accent).setOrigin(0.5, 0), room));
+    const tile = this.add.container(x, y, parts).setSize(room, size + 16);
     pressable(tile, () => this.play(scene));
   }
 

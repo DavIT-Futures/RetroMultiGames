@@ -1,6 +1,6 @@
 # Retro Multi Games
 
-Kilka prostych gier retro w jednej aplikacji. Na razie jest ich siedem: kółko i krzyżyk oraz gomoku (pięć w rzędzie) z komputerem na czterech poziomach trudności, klasyczny Snake, Kret, czyli ucieczka przed łasicami w losowanych tunelach, Picsblox, czyli układanie spadających klocków w pełne rzędy, które odkrywają obrazek, Boingbrix, czyli rozbijanie cegieł biało-czerwoną kulą, oraz Skid Kings, czyli wyścigi małych samochodzików na stu dziesięciu trasach i na nowych, losowanych bez końca, w dzień, w nocy, w deszczu, w burzy i w śniegu, pojedynczo albo w ośmiu mistrzostwach o puchary.
+Kilka prostych gier retro w jednej aplikacji. Na razie jest ich osiem: kółko i krzyżyk, gomoku (pięć w rzędzie) oraz warcaby z komputerem na czterech poziomach trudności, klasyczny Snake, Kret, czyli ucieczka przed łasicami w losowanych tunelach, Picsblox, czyli układanie spadających klocków w pełne rzędy, które odkrywają obrazek, Boingbrix, czyli rozbijanie cegieł biało-czerwoną kulą, oraz Skid Kings, czyli wyścigi małych samochodzików na stu dziesięciu trasach i na nowych, losowanych bez końca, w dzień, w nocy, w deszczu, w burzy i w śniegu, pojedynczo albo w ośmiu mistrzostwach o puchary.
 
 - **Strona projektu:** https://rmg.davit.com.pl/
 - **Aplikacja na Androida:** [najnowszy plik APK](https://github.com/DavIT-Futures/RetroMultiGames/releases/latest/download/RetroMultiGames.apk)
@@ -25,7 +25,8 @@ npm run dev
 - `src/title/pinballSong.ts` i `src/title/raceSong.ts`: nuty muzyki na ekran startowy i do menu Skid Kings. Instrumenty są w `src/title/tracker.ts`, a w `src/title/music.ts` to, co na którym ekranie gra.
 - `src/ticTacToe/`: kółko i krzyżyk: zasady i ruchy komputera.
 - `src/gomoku/`: gomoku: zasady i ruchy komputera.
-- `src/levels.ts`, `src/scores.ts` i `src/marks.ts`: poziomy, wyniki i znaki wspólne dla obu tych gier.
+- `src/checkers/`: warcaby klasyczne: zasady, ruchy komputera i rysunki bierek.
+- `src/levels.ts` i `src/scores.ts`: poziomy i wyniki wspólne dla gier z komputerem, a `src/marks.ts`: krzyżyki i kółka.
 - `src/snake/`: zasady Snake'a.
 - `src/mole/`: Kret: losowanie tuneli, zasady, rysunki postaci i tło z tunelami.
 - `src/blocks/`: zasady i rysunki Picsblox, a w `src/blocks/pictures/` odkrywane obrazki. Maluje je `node scripts/pictures/render.mjs` (potrzebuje Playwrighta), a kolejność poziomów jest w `src/blocks/pictures.ts`.
