@@ -1,5 +1,7 @@
 import { blockColors, paintBlock } from '../../src/blocks/art';
 import type { Kind } from '../../src/blocks/rules';
+import { paintBrick, paintPaddle } from '../../src/bricks/art';
+import type { BrickKind } from '../../src/bricks/rules';
 import { dither } from '../../src/pixels';
 import { clamp, lightOn, noise, Picture, ramp, random, shade, smoothstep, toRgb, type Ramp, type Rgb } from '../../src/race/paint';
 
@@ -597,6 +599,56 @@ function* blocks(picture: Picture): Generator<void> {
   small('J', [[1, 0], [1, 1], [1, 2], [0, 2]], 346, NAME + 14, 24);
 }
 
+/** Wielka kula w kratkę rozbija mur z cegieł nad paletką. */
+function* bricks(picture: Picture): Generator<void> {
+  const { height } = picture;
+  const wall = ramp(0x120c3c, 0x2c2078, 0x5040b8, 0x8c7ce8);
+  const [ballX, ballY, radius] = [215, 452, 74];
+  yield* rows(picture, 0, height, (x, y) => {
+    const isLine = x % 44 < 3 || y % 44 < 3;
+    const glow = clamp(1 - Math.hypot(x - ballX, y - ballY) / 330);
+    return shade(wall, 0.12 + glow * 0.42 + (isLine ? 0.24 : 0), x, y);
+  });
+  const size = { width: 92, height: 46 };
+  const kinds: BrickKind[][] = [['p', 'p', 'p', 'p', 'p'], ['b', 'b', 'b', 'b', 'b'], ['t', 't', '*', 't', 't'], ['y', 'y', '.' as BrickKind, 'y', 'y'], ['r', '.' as BrickKind, '.' as BrickKind, '.' as BrickKind, 'r']];
+  const places = kinds.flatMap((row, r) => row.flatMap((kind, c) => ((kind as string) === '.' ? [] : [{ kind, x: -10 + c * size.width, y: 185 + r * size.height }])));
+  for (const { x, y } of places) picture.fill(x + 16, y + 20, size.width, size.height, INK, 0.4);
+  for (const { kind, x, y } of places) paintBrick(picture, kind, false, x, y, size);
+  yield;
+  // Odłamki rozbitych cegieł.
+  const shards = new Sculpture(POSTER_WIDTH, height);
+  for (let i = 0; i < 16; i++) {
+    const angle = Math.PI * (1.08 + (i / 15) * 0.84);
+    const away = radius + 24 + random(i, 3) * 44;
+    shards.add({ x: ballX + Math.cos(angle) * away * 1.2, y: ballY + Math.sin(angle) * away, rx: 5 + random(i, 4) * 6, paint: i % 2 ? CORAL : ramp(0x8c5010, 0xf8c834, 0xfff4c0), shine: 0.5 });
+  }
+  shards.pasteOn(picture, 0.3);
+
+  for (let y = Math.floor(ballY - radius); y < ballY + radius + 40; y++) {
+    for (let x = Math.floor(ballX - radius); x < ballX + radius + 40; x++) {
+      const cover = clamp(radius - Math.hypot(x - ballX - 28, y - ballY - 34));
+      if (cover) picture.set(x, y, INK, 0.45 * cover);
+    }
+  }
+  const red = ramp(0x50041c, 0xb01030, 0xec2438, 0xff6c5c, 0xffd8c8);
+  const white = ramp(0x5c5c88, 0xb4b4d4, 0xf0f0fc, 0xffffff, 0xffffff);
+  const ball = new Sculpture(POSTER_WIDTH, height);
+  ball.add({
+    x: ballX,
+    y: ballY,
+    rx: radius,
+    shine: 0.5,
+    paint: (u, v, w) => {
+      const [across, up] = [u * 0.955 - v * 0.296, v * 0.955 + u * 0.296];
+      const lap = (Math.atan2(across, w) / Math.PI) * 8;
+      return (Math.floor(lap + 100) + Math.floor((Math.acos(clamp(up, -1, 1)) / Math.PI) * 8)) % 2 ? white : red;
+    },
+  });
+  ball.pasteOn(picture, 0);
+  yield;
+  picture.paste(paintPaddle(230, 46), 92, 556);
+}
+
 /** Wysokość wieżowca w danym miejscu. */
 const towerTop = (x: number, width: number, seed: number, base: number, spread: number): number =>
   Math.round(base + random(Math.floor(x / width), seed) * spread);
@@ -612,7 +664,7 @@ function windows(x: number, y: number, width: number, top: number, wall: Rgb, la
 }
 
 /** Kafelek jest zmniejszonym środkiem dużego rysunku, więc wychodzi gładki. */
-const POSTERS = { snake, mole, gomoku, blocks, ticTacToe } satisfies Record<string, Poster>;
+const POSTERS = { snake, mole, gomoku, blocks, bricks, ticTacToe } satisfies Record<string, Poster>;
 export const NAMES = Object.keys(POSTERS) as (keyof typeof POSTERS)[];
 
 export function paintPoster(name: keyof typeof POSTERS, height: number): Picture {

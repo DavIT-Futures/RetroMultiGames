@@ -44,6 +44,7 @@ const GAMES: SmallGame[] = [
   { name: 'mole', scene: 'mole', result: () => record(loadRecord('mole')), color: 0xf09cb0 },
   { name: 'gomoku', scene: 'gomokuLevel', result: () => wins('gomoku'), color: 0x74ccec },
   { name: 'blocks', scene: 'blocks', result: () => record(loadRecord('blocks')), color: 0x3fd6b8 },
+  { name: 'bricks', scene: 'bricks', result: () => record(loadRecord('bricks')), color: 0xff8a7c },
   { name: 'ticTacToe', scene: 'ticTacToeLevel', result: () => wins('ticTacToe'), color: 0x9c8cf4 },
 ];
 const TILE = 320;
@@ -218,7 +219,7 @@ export class TitleScene extends Phaser.Scene {
     const { width, height } = this.scale;
     addLabel(this, 44, top + 44, t({ en: 'More retro games', pl: 'Inne gry retro' }), 44).setOrigin(0, 0.5);
     const step = Math.min(206, (width - 40) / GAMES.length);
-    GAMES.forEach((game, i) => this.addTile(game, i, width / 2 + (i - (GAMES.length - 1) / 2) * step, top + 174, 180));
+    GAMES.forEach((game, i) => this.addTile(game, i, width / 2 + (i - (GAMES.length - 1) / 2) * step, top + 174, Math.min(180, step - 24)));
 
     const y = height - 50;
     if (this.addUpdate(width / 2, y - 6, width - 88)) return;

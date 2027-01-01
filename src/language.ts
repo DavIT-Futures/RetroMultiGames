@@ -63,5 +63,6 @@ export const GAME_NAMES = {
   mole: { en: 'Mole', pl: 'Kret' },
   gomoku: { en: 'Gomoku', pl: 'Gomoku' },
   blocks: { en: 'Picsblox', pl: 'Picsblox' },
+  bricks: { en: 'Boingbrix', pl: 'Boingbrix' },
   ticTacToe: { en: 'Tic Tac\nToe', pl: 'Kółko\ni krzyżyk' },
 } satisfies Record<string, Words>;

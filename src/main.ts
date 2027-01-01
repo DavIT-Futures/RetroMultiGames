@@ -5,6 +5,7 @@ import '@fontsource/saira-condensed/latin-ext-600.css';
 import * as Phaser from 'phaser';
 import { GAME_NAMES, markPage } from './language';
 import { BlocksScene } from './scenes/BlocksScene';
+import { BricksScene } from './scenes/BricksScene';
 import { ChampionshipScene } from './scenes/ChampionshipScene';
 import { CupListScene } from './scenes/CupListScene';
 import { GarageScene } from './scenes/GarageScene';
@@ -43,6 +44,7 @@ function start(): void {
       new LevelScene('gomoku', GAME_NAMES.gomoku, { en: 'Get five in a row', pl: 'Ułóż pięć w rzędzie' }),
       GomokuScene,
       BlocksScene,
+      BricksScene,
       RaceModeScene,
       RaceOptionsScene,
       CupListScene,

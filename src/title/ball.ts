@@ -4,14 +4,13 @@ import { clamp, lightOn, Picture, ramp, shade, type Rgb } from '../race/paint';
 /** Piłka w biało-czerwoną kratkę odbija się od krawędzi do krawędzi, jak w słynnym demie z pierwszej Amigi. */
 
 const SIZE = 168;
-const RADIUS = SIZE / 2 - 2;
 const RED = ramp(0x50041c, 0xb01030, 0xec2438, 0xff6c5c, 0xffd8c8);
 const WHITE = ramp(0x5c5c88, 0xb4b4d4, 0xf0f0fc, 0xffffff, 0xffffff);
 /** Tyle pól jest dookoła i od bieguna do bieguna. */
 const AROUND = 16;
 const DOWN = 8;
 /** Obrót o dwa pola wygląda tak samo jak początek, więc tyle klatek wystarcza na obrót bez końca. */
-const FRAMES = 14;
+export const BALL_FRAMES = 14;
 const TILT = -0.3;
 const GRAVITY = 1500;
 const SPEED = 230;
@@ -23,38 +22,42 @@ const STRONGEST = 1900;
 /** Obrót w polach na sekundę. */
 const SPIN = 5;
 
-function paint(scene: Phaser.Scene): void {
-  if (scene.textures.exists('title-ball')) return;
-  const picture = new Picture(SIZE * FRAMES, SIZE);
+/** Maluje piłkę o podanej średnicy, ze wszystkimi klatkami obrotu, i zwraca nazwę obrazka. */
+export function paintBall(scene: Phaser.Scene, size: number): string {
+  const name = `ball-${size}`;
+  if (scene.textures.exists(name)) return name;
+  const radius = size / 2 - 2;
+  const picture = new Picture(size * BALL_FRAMES, size);
   const [cos, sin] = [Math.cos(TILT), Math.sin(TILT)];
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
-      const [px, py] = [(x + 0.5 - SIZE / 2) / RADIUS, (y + 0.5 - SIZE / 2) / RADIUS];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const [px, py] = [(x + 0.5 - size / 2) / radius, (y + 0.5 - size / 2) / radius];
       const away = Math.hypot(px, py);
-      const cover = clamp((1 - away) * RADIUS + 0.5);
+      const cover = clamp((1 - away) * radius + 0.5);
       if (!cover) continue;
       const nz = Math.sqrt(Math.max(0, 1 - away * away));
       const light = lightOn(px, py, nz);
       const back = clamp((px + py) * 0.7 - 0.4) * 0.25;
       const bright = 0.2 + light * 0.56 + back + 0.6 * light ** 28;
       const [red, white] = [shade(RED, bright), shade(WHITE, bright)];
-      for (let frame = 0; frame < FRAMES; frame++) {
+      for (let frame = 0; frame < BALL_FRAMES; frame++) {
         // Cztery próbki na piksel wygładzają krawędzie kratki.
         let part = 0;
         for (const [dx, dy] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]] as const) {
-          const [sx, sy] = [px + dx / RADIUS, py + dy / RADIUS];
+          const [sx, sy] = [px + dx / radius, py + dy / radius];
           const sz = Math.sqrt(Math.max(0, 1 - sx * sx - sy * sy));
           const [across, up] = [sx * cos + sy * sin, sy * cos - sx * sin];
-          const lap = (Math.atan2(across, sz) / (2 * Math.PI)) * AROUND - (frame / FRAMES) * 2;
+          const lap = (Math.atan2(across, sz) / (2 * Math.PI)) * AROUND - (frame / BALL_FRAMES) * 2;
           const row = (Math.acos(clamp(up, -1, 1)) / Math.PI) * DOWN;
           if ((Math.floor(lap + 100) + Math.floor(row)) % 2) part += 0.25;
         }
         const color = red.map((value, i) => value + (white[i]! - value) * part) as unknown as Rgb;
-        picture.set(frame * SIZE + x, y, color, cover);
+        picture.set(frame * size + x, y, color, cover);
       }
     }
   }
-  picture.addFramesTo(scene, 'title-ball', SIZE);
+  picture.addFramesTo(scene, name, size);
+  return name;
 }
 
 interface Place {
@@ -84,11 +87,10 @@ export class Ball {
     private readonly scene: Phaser.Scene,
     private readonly place: Place,
   ) {
-    paint(scene);
     const { floor, size } = place;
     this.half = size / 2;
     this.shadow = scene.add.ellipse(0, floor, size * 0.9, size * 0.17, 0x080618, 0.4);
-    this.image = scene.add.image(this.half, floor - size * 2, 'title-ball', 0).setDisplaySize(size, size).setInteractive();
+    this.image = scene.add.image(this.half, floor - size * 2, paintBall(scene, SIZE), 0).setDisplaySize(size, size).setInteractive();
     this.image.on('pointerdown', () => this.kick());
     // Wydarzenia ekranu znikają razem z nim, więc nie trzeba ich tu wyłączać.
     scene.input.on('pointermove', (pointer: Phaser.Input.Pointer) => (this.mouse = pointer.wasTouch ? null : { x: pointer.worldX, y: pointer.worldY }));
@@ -173,7 +175,7 @@ export class Ball {
       this.jump(size * 1.3 + (ground === floor ? floor - step.y : 0));
     }
     this.spin = (this.spin + ((this.speedX / SPEED) * SPIN * seconds) / 2 + 1) % 1;
-    image.setFrame(Math.floor(this.spin * FRAMES) % FRAMES);
+    image.setFrame(Math.floor(this.spin * BALL_FRAMES) % BALL_FRAMES);
     const near = clamp(1 - (ground - half - image.y) / (size * 4));
     shadow.setPosition(image.x, ground + 2).setScale(0.6 + near * 0.4).setAlpha(0.25 + near * 0.75);
   }

@@ -1,5 +1,5 @@
-/** Rekordy gier na punkty, każda gra pod własnym kluczem. `blocksLevel` to najwyższy poziom, do którego gracz doszedł w Picsblox. */
-type ScoredGame = 'snake' | 'mole' | 'blocks' | 'blocksLevel' | 'planes';
+/** Rekordy gier na punkty, każda gra pod własnym kluczem. `blocksLevel` i `bricksLevel` to najwyższe poziomy, do których gracz doszedł w Picsblox i w Boingbrix. */
+type ScoredGame = 'snake' | 'mole' | 'blocks' | 'blocksLevel' | 'bricks' | 'bricksLevel' | 'planes';
 
 const key = (game: ScoredGame) => `retromultigames.${game}`;
 
