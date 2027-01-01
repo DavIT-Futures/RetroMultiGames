@@ -346,3 +346,29 @@ export function endingOf(game: Game): Ending | null {
   const now = seen[seen.length - 1];
   return seen.filter((key) => key === now).length >= 3 ? 'repeated' : null;
 }
+
+/** Czy strona ma jeszcze czym dać mata. Gdy nie ma, przekroczenie czasu przez przeciwnika daje tylko remis. */
+export function canMate({ cells }: Position, side: Side): boolean {
+  let light = 0;
+  for (const piece of cells) {
+    const kind = piece * side;
+    if (kind === PAWN || kind === ROOK || kind === QUEEN) return true;
+    if (kind === KNIGHT || kind === BISHOP) light++;
+  }
+  return light > 1;
+}
+
+/**
+ * Pola, na które bierka mogłaby pójść, gdyby przeciwnik zrobił jej miejsce. Ruch zaplanowany z góry może więc przejść przez zajęte pola
+ * i stanąć na własnej bierce, na przykład po to, żeby odbić. Czy jest dozwolony, okaże się po ruchu przeciwnika.
+ */
+export function plannedTargets(kind: number, from: number, side: Side): number[] {
+  if (kind === KNIGHT) return [...KNIGHT_STEPS[from]!];
+  if (kind === KING) return [...KING_STEPS[from]!, ...(from === (side === 1 ? 60 : 4) ? [from + 2, from - 2] : [])];
+  if (kind === PAWN) {
+    const [x, next] = [from & 7, from - side * SIZE];
+    if (next < 0 || next >= CELLS) return [];
+    return [next, ...(from >> 3 === (side === 1 ? 6 : 1) ? [next - side * SIZE] : []), ...(x > 0 ? [next - 1] : []), ...(x < 7 ? [next + 1] : [])];
+  }
+  return RAYS[from]!.slice(kind === BISHOP ? 4 : 0, kind === ROOK ? 4 : 8).flat();
+}

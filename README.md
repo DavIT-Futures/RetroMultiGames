@@ -26,7 +26,7 @@ npm run dev
 - `src/ticTacToe/`: kółko i krzyżyk: zasady i ruchy komputera.
 - `src/gomoku/`: gomoku: zasady i ruchy komputera.
 - `src/checkers/`: warcaby klasyczne: zasady, ruchy komputera i rysunki bierek.
-- `src/chess/`: szachy: zasady, ruchy komputera (liczone w wątku w tle), rysunki figur i zapis przerwanych partii.
+- `src/chess/`: szachy: zasady, ruchy komputera (liczone w wątku w tle), zegar, rysunki figur i zapis przerwanych partii.
 - `src/levels.ts` i `src/scores.ts`: poziomy i wyniki wspólne dla gier z komputerem, a `src/marks.ts`: krzyżyki i kółka.
 - `src/snake/`: zasady Snake'a.
 - `src/mole/`: Kret: losowanie tuneli, zasady, rysunki postaci i tło z tunelami.

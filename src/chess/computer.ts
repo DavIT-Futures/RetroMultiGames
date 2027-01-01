@@ -2,7 +2,7 @@ import type { Level } from '../levels';
 import { BISHOP, CELLS, fromOf, keyOf, KING, PAWN, promotionOf, QUEEN, replay, ROOK, toOf, type Game, type Move, type Position } from './rules.ts';
 
 const MATE = 1_000_000;
-const MAX_TIME_MS = 1200;
+export const MAX_TIME_MS = 1200;
 const MAX_PLY = 64;
 
 /** Jak głęboko liczy poziom, jak często gra byle co i o ile setnych pionka myli się w ocenie. */

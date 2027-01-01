@@ -5,14 +5,14 @@ import type { Game, Move } from './rules';
 /** Komputer myśli w wątku w tle, więc ekran się wtedy nie zacina. */
 let worker: Worker | null | undefined;
 let lastId = 0;
-let waiting: { id: number; game: Game; level: Level; onMove: (move: Move) => void } | null = null;
+let waiting: { id: number; game: Game; level: Level; maxTime: number; onMove: (move: Move) => void } | null = null;
 
 /** Liczy się tylko ostatnie pytanie. Odpowiedź na wcześniejsze przepada. */
-export function think(game: Game, level: Level, onMove: (move: Move) => void): void {
-  waiting = { id: ++lastId, game, level, onMove };
+export function think(game: Game, level: Level, maxTime: number, onMove: (move: Move) => void): void {
+  waiting = { id: ++lastId, game, level, maxTime, onMove };
   if (worker === undefined) worker = open();
-  if (worker) worker.postMessage({ id: lastId, game, level });
-  else answer(chooseMove(game, level));
+  if (worker) worker.postMessage({ id: lastId, game, level, maxTime });
+  else answer(chooseMove(game, level, maxTime));
 }
 
 export function stopThinking(): void {
@@ -36,7 +36,7 @@ function open(): Worker | null {
       console.warn('Szachy liczą bez wątku w tle', error.message);
       opened.terminate();
       worker = null;
-      if (waiting) answer(chooseMove(waiting.game, waiting.level));
+      if (waiting) answer(chooseMove(waiting.game, waiting.level, waiting.maxTime));
     };
     return opened;
   } catch (error) {

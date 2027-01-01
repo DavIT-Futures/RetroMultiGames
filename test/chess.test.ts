@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { isTicking, newClock, showTime, timeOf, withTime } from '../src/chess/clock.ts';
 import { chooseMove } from '../src/chess/computer.ts';
-import { endingOf, fromOf, newGame, play, Position, promotionOf, replay, toOf, type Game, type Move } from '../src/chess/rules.ts';
+import { canMate, endingOf, fromOf, newGame, plannedTargets, play, Position, promotionOf, replay, toOf, type Game, type Move } from '../src/chess/rules.ts';
 
 const nameOf = (cell: number) => `${'abcdefgh'[cell & 7]}${8 - (cell >> 3)}`;
 const write = (move: Move) => nameOf(fromOf(move)) + nameOf(toOf(move)) + (promotionOf(move) ? ' pnbrqk'[promotionOf(move)] : '');
@@ -81,4 +82,29 @@ test('na wyższym poziomie komputer wygrywa z łatwym', () => {
     assert.equal(endingOf(game), 'mate');
     assert.equal(replay(game).position.turn, -strong);
   }
+});
+
+test('zegar liczy każdej stronie osobno, a pod koniec pokazuje dziesiąte', () => {
+  const clock = withTime(newClock({ minutes: 3, increment: 2 }), -1, 9_940);
+  assert.deepEqual([timeOf(clock, 1), timeOf(clock, -1)], [180_000, 9_940]);
+  assert.deepEqual([180_000, 59_001, 9_999, 9_940, 50, 0].map(showTime), ['3:00', '1:00', '0:09.9', '0:09.9', '0:00.1', '0:00.0']);
+  assert.equal(timeOf(withTime(clock, 1, -5), 1), 0);
+  assert.deepEqual([0, 1, 2].map(isTicking), [false, false, true]);
+});
+
+test('po przekroczeniu czasu wygrywa tylko ten, kto ma czym dać mata', () => {
+  const can = (pieces: string) => canMate(new Position(`4k3/8/8/8/8/8/8/${pieces} w - - 0 1`), 1);
+  assert.deepEqual(['4K3', '4KB2', '4KN2', '4KBN1', '4KP2', 'R3K3'].map(can), [false, false, false, true, true, true]);
+});
+
+test('zaplanowany ruch może przejść przez zajęte pola', () => {
+  const cell = (name: string) => 'abcdefgh'.indexOf(name[0]!) + (8 - Number(name[1])) * 8;
+  const targets = (kind: number, from: string, side: 1 | -1) => plannedTargets(kind, cell(from), side).map(nameOf).sort();
+  assert.deepEqual(targets(1, 'e2', 1), ['d3', 'e3', 'e4', 'f3']);
+  assert.deepEqual(targets(1, 'a5', -1), ['a4', 'b4']);
+  assert.ok(targets(6, 'e1', 1).includes('g1') && !targets(6, 'e1', -1).includes('g1'));
+  assert.equal(targets(4, 'a1', 1).length, 14);
+  // Każdy dozwolony ruch da się też zaplanować.
+  const position = new Position('r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1');
+  for (const move of position.legalMoves()) assert.ok(plannedTargets(position.cells[fromOf(move)]!, fromOf(move), 1).includes(toOf(move)), write(move));
 });

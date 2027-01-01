@@ -85,11 +85,13 @@ const DRAWINGS: Record<number, Drawing> = {
   [KING]: {
     parts: [
       both('M0 60 L14 60 C15 71 23 73 25 81 L0 81'), foot(31),
-      both('M0 6 L3.6 6 L3.6 11.5 L9 11.5 L9 18.5 L3.6 18.5 L3.6 30 L0 30'),
-      both('M0 26 C9 26 20 28 25.5 33 C27 41 20 50 17.5 60 L0 60'),
-      band(21, 56, 64),
+      both('M0 6 L3.6 6 L3.6 11 L9 11 L9 18 L3.6 18 L3.6 30 L0 30'),
+      // Dwa łuki korony, a między nimi kropla pod krzyżem.
+      both('M0 42 C3 30 12 25.5 20 26 C31 27 36 38 30 47 C27 52 22 55 20 60 L0 60'),
+      both('M0 24 C5 25 7.5 29 6.5 34 C5.5 39 2 42 0 46'),
+      band(22, 57, 65),
     ],
-    strokes: [{ points: path('M28 37.5 C40 32.5 60 32.5 72 37.5'), width: 2 }],
+    strokes: [{ points: path('M27 52 C18 42 24 32 33 32.5 C41 33 47 41 49.5 55'), width: 1.8 }, { points: path('M73 52 C82 42 76 32 67 32.5 C59 33 53 41 50.5 55'), width: 1.8 }],
   },
   [KNIGHT]: {
     parts: [
