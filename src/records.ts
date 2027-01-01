@@ -1,4 +1,4 @@
-/** Rekordy gier na punkty, każda gra pod własnym kluczem. `blocksLevel` to najwyższy poziom, do którego gracz doszedł w Klockach. */
+/** Rekordy gier na punkty, każda gra pod własnym kluczem. `blocksLevel` to najwyższy poziom, do którego gracz doszedł w Picsblox. */
 type ScoredGame = 'snake' | 'mole' | 'blocks' | 'blocksLevel' | 'planes';
 
 const key = (game: ScoredGame) => `retromultigames.${game}`;

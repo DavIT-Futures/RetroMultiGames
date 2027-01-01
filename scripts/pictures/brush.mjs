@@ -1,4 +1,4 @@
-/** Pędzle wspólne dla obrazków z Klocków. Obrazek ma 640 na 1280 jednostek, a płótno jest dwa razy gęstsze. */
+/** Pędzle wspólne dla obrazków z Picsblox. Obrazek ma 640 na 1280 jednostek, a płótno jest dwa razy gęstsze. */
 export const WIDTH = 640;
 export const HEIGHT = 1280;
 const DENSITY = 2;

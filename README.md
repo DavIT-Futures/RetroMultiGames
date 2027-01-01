@@ -1,6 +1,6 @@
 # Retro Multi Games
 
-Kilka prostych gier retro w jednej aplikacji. Na razie jest ich sześć: kółko i krzyżyk oraz gomoku (pięć w rzędzie) z komputerem na czterech poziomach trudności, klasyczny Snake, Kret, czyli ucieczka przed łasicami w losowanych tunelach, Klocki, czyli układanie spadających klocków w pełne rzędy, które odkrywają obrazek, oraz Skid Kings, czyli wyścigi małych samochodzików na stu dziesięciu trasach i na nowych, losowanych bez końca, w dzień, w nocy, w deszczu, w burzy i w śniegu, pojedynczo albo w ośmiu mistrzostwach o puchary.
+Kilka prostych gier retro w jednej aplikacji. Na razie jest ich sześć: kółko i krzyżyk oraz gomoku (pięć w rzędzie) z komputerem na czterech poziomach trudności, klasyczny Snake, Kret, czyli ucieczka przed łasicami w losowanych tunelach, Picsblox, czyli układanie spadających klocków w pełne rzędy, które odkrywają obrazek, oraz Skid Kings, czyli wyścigi małych samochodzików na stu dziesięciu trasach i na nowych, losowanych bez końca, w dzień, w nocy, w deszczu, w burzy i w śniegu, pojedynczo albo w ośmiu mistrzostwach o puchary.
 
 - **Strona projektu:** https://rmg.davit.com.pl/
 - **Aplikacja na Androida:** [najnowszy plik APK](https://github.com/DavIT-Futures/RetroMultiGames/releases/latest/download/RetroMultiGames.apk)
@@ -28,7 +28,7 @@ npm run dev
 - `src/levels.ts`, `src/scores.ts` i `src/marks.ts`: poziomy, wyniki i znaki wspólne dla obu tych gier.
 - `src/snake/`: zasady Snake'a.
 - `src/mole/`: Kret: losowanie tuneli, zasady, rysunki postaci i tło z tunelami.
-- `src/blocks/`: zasady i rysunki Klocków, a w `src/blocks/pictures/` odkrywane obrazki. Maluje je `node scripts/pictures/render.mjs` (potrzebuje Playwrighta), a kolejność poziomów jest w `src/blocks/pictures.ts`.
+- `src/blocks/`: zasady i rysunki Picsblox, a w `src/blocks/pictures/` odkrywane obrazki. Maluje je `node scripts/pictures/render.mjs` (potrzebuje Playwrighta), a kolejność poziomów jest w `src/blocks/pictures.ts`.
 - `src/pixels.ts` i `src/joystick.ts`: malowanie grafiki w stylu Amigi 1200 (odcienie, raster, światło) i joystick w tej jakości.
 - `src/sidePanel.ts`: poziomy układ małych gier, z planszą po lewej i panelem po prawej.
 - `src/boards.ts`: gładkie plansze w ramach i tło ekranu dla małych gier, a `src/snake/art.ts`, `src/blocks/art.ts` i `src/mole/`: ich rysunki.

@@ -1,4 +1,4 @@
-// Maluje obrazki do Klocków: node scripts/pictures/render.mjs [folder] [nazwy...]
+// Maluje obrazki do Picsblox: node scripts/pictures/render.mjs [folder] [nazwy...]
 // Bez nazw maluje wszystkie. Domyślnie zapisuje je w src/blocks/pictures.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
