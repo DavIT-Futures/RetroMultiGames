@@ -1,6 +1,6 @@
 # Retro Multi Games
 
-Kilka prostych gier retro w jednej aplikacji. Na razie jest ich dziesięć: kółko i krzyżyk, gomoku (pięć w rzędzie), warcaby oraz szachy z komputerem na czterech poziomach trudności, klasyczny Snake, Kret, czyli ucieczka przed łasicami w losowanych tunelach, Picsblox, czyli układanie spadających klocków w pełne rzędy, które odkrywają obrazek, Ballblox, czyli rozbijanie cegieł biało-czerwoną kulą, Nova Hornet, czyli kosmiczna strzelanka z paskiem ulepszeń i bossami, oraz Skid Kings, czyli wyścigi małych samochodzików na stu dziesięciu trasach i na nowych, losowanych bez końca, w dzień, w nocy, w deszczu, w burzy i w śniegu, pojedynczo albo w ośmiu mistrzostwach o puchary.
+Kilka prostych gier retro w jednej aplikacji. Na razie jest ich dziesięć: kółko i krzyżyk, gomoku (pięć w rzędzie), warcaby oraz szachy z komputerem na czterech poziomach trudności, klasyczny Snake, Kret, czyli ucieczka przed łasicami w losowanych tunelach, Picsblox, czyli układanie spadających klocków w pełne rzędy, które odkrywają obrazek, Ballblox, czyli rozbijanie cegieł biało-czerwoną kulą, Nova Hornet, czyli kosmiczna strzelanka z bossami i seriami broni bez końca, oraz Skid Kings, czyli wyścigi małych samochodzików na stu dziesięciu trasach i na nowych, losowanych bez końca, w dzień, w nocy, w deszczu, w burzy i w śniegu, pojedynczo albo w ośmiu mistrzostwach o puchary.
 
 - **Strona projektu:** https://rmg.davit.com.pl/
 - **Aplikacja na Androida:** [najnowszy plik APK](https://github.com/DavIT-Futures/RetroMultiGames/releases/latest/download/RetroMultiGames.apk)
@@ -32,7 +32,7 @@ npm run dev
 - `src/mole/`: Kret: losowanie tuneli, zasady, rysunki postaci i tło z tunelami.
 - `src/blocks/`: zasady i rysunki Picsblox, a w `src/blocks/pictures/` odkrywane obrazki. Maluje je `node scripts/pictures/render.mjs` (potrzebuje Playwrighta), a kolejność poziomów jest w `src/blocks/pictures.ts`.
 - `src/bricks/`: Ballblox: zasady, rysunki, dźwięki i poziomy. Nowy poziom to rysunek ze znaków w `src/bricks/levels.ts`.
-- `src/hornet/`: Nova Hornet: zasady (`rules.ts`), fale i bossowie (`levels.ts`), dźwięki, okrzyki i gotowe obrazki (`art/`). Obrazki liczy na komputerze `scripts/hornet/make.sh`: bryły i światło są w `solid.ts`, statki i bossowie w `sprites.ts`, a tła w `scenery.ts`.
+- `src/hornet/`: Nova Hornet: zasady (`rules.ts`), serie broni (`weapons.ts`), fale i bossowie (`levels.ts`), dźwięki, okrzyki i gotowe obrazki (`art/`). Obrazki liczy na komputerze `scripts/hornet/make.sh`: bryły i światło są w `solid.ts`, statki i bossowie w `sprites.ts`, a tła w `scenery.ts`.
 - `src/beeper.ts`: proste dźwięki składane w kodzie, wspólne dla Ballblox i Nova Hornet.
 - `src/pixels.ts` i `src/joystick.ts`: malowanie grafiki w stylu Amigi 1200 (odcienie, raster, światło) i joystick w tej jakości.
 - `src/exit.ts`: krzyżyk w rogu każdego ekranu poza startowym, który wraca do wyboru gier. Nowe gry dostają go same.

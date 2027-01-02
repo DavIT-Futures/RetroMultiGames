@@ -7,24 +7,31 @@ import {
   BOSS_FALL,
   bossParts,
   buy,
+  dronePlaces,
+  ELITE_SCALE,
   HEIGHT,
+  HOLE,
   isBeamOn,
   isCleared,
+  isFull,
   isGateOpen,
   isOver,
-  MAX_LEVEL,
+  LASER,
   moveTo,
   newGame,
+  NOVA,
   offered,
+  stepsOf,
   tick,
-  UPGRADES,
+  waveRadius,
   type Boss,
   type Game,
   type GameEvent,
-  type Upgrade,
+  type ShotKind,
 } from '../hornet/rules';
 import { HornetSound } from '../hornet/sound';
-import { COMMON, GAME_NAMES, t, type Words } from '../language';
+import { markOf, mostOf, shapeOf, slotsOf, UPGRADE_NAMES, type Upgrade } from '../hornet/weapons';
+import { COMMON, GAME_NAMES, t } from '../language';
 import { addButton, addLabel, addPlate, addTitle, fitText, pressable, TEXT_COLORS } from '../race/ui';
 import { loadRecord, saveRecord } from '../records';
 import { fitScreen } from '../screen';
@@ -40,15 +47,6 @@ const TAP = { move: 22, time: 230 };
 /** Przez tyle od pokazania okienka klawisze nic nie robią, żeby nikt nie pominął go przypadkiem. */
 const BOX_DELAY = 700;
 
-const UPGRADE_NAMES: Record<Upgrade, Words> = {
-  speed: { en: 'Speed', pl: 'Silnik' },
-  guns: { en: 'Guns', pl: 'Działa' },
-  side: { en: 'Side', pl: 'Boki' },
-  homing: { en: 'Missiles', pl: 'Rakiety' },
-  plasma: { en: 'Plasma', pl: 'Plazma' },
-  shield: { en: 'Shield', pl: 'Tarcza' },
-};
-
 /** Ile klatek ma animacja i ile ich leci w sekundzie. */
 const FOE_FRAMES: Record<FoeKind, { image: string; frames: number; speed: number; scale?: number }> = {
   scout: { image: 'scout', frames: 8, speed: 11 },
@@ -63,6 +61,25 @@ const FOE_FRAMES: Record<FoeKind, { image: string; frames: number; speed: number
   pod: { image: 'pod', frames: 6, speed: 10 },
 };
 const BULLET_FRAMES = { orb: 2, bolt: 1, fire: 4 };
+const SHOT_FRAMES: Record<ShotKind, { image: string; frames: number }> = {
+  gun: { image: 'gun', frames: 1 },
+  side: { image: 'side', frames: 1 },
+  homing: { image: 'homing', frames: 1 },
+  plasma: { image: 'plasma', frames: 4 },
+  drone: { image: 'pellet', frames: 1 },
+  wave: { image: 'wave', frames: 1 },
+  bomb: { image: 'bomb', frames: 1 },
+  saw: { image: 'saw', frames: 1 },
+  flame: { image: 'blaze', frames: 4 },
+  flak: { image: 'flak', frames: 1 },
+  star: { image: 'star', frames: 1 },
+};
+const GOLD = 0xffc840;
+/** Tyle sekund świeci piorun. */
+const ZAP_TIME = 0.16;
+
+const SERIES = { en: 'Series', pl: 'Seria' };
+const nameOf = (series: number, name: Upgrade): string => t(UPGRADE_NAMES[name]) + markOf(series, name);
 
 type Phase = 'ready' | 'playing' | 'paused' | 'cleared' | 'over';
 
@@ -84,12 +101,15 @@ export class HornetScene extends Phaser.Scene {
   private world!: Phaser.GameObjects.Container;
   private plans: { tile: Phaser.GameObjects.TileSprite; speed: number }[] = [];
   private specks: { image: Phaser.GameObjects.Image; speed: number }[] = [];
-  private pools: Record<'foes' | 'barrels' | 'bullets' | 'shots' | 'capsules' | 'boss', Phaser.GameObjects.Image[]> = { foes: [], barrels: [], bullets: [], shots: [], capsules: [], boss: [] };
+  private pools: Record<'foes' | 'barrels' | 'bullets' | 'shots' | 'drones' | 'holes' | 'capsules' | 'boss', Phaser.GameObjects.Image[]> = emptyPools();
   private layers!: Record<'back' | 'foes' | 'shots' | 'ship' | 'bullets' | 'effects', Phaser.GameObjects.Container>;
   private ship!: Phaser.GameObjects.Image;
   private flame!: Phaser.GameObjects.Image;
   private shield!: Phaser.GameObjects.Image;
   private beam!: Phaser.GameObjects.Graphics;
+  /** Laser, pioruny i kręgi novy. */
+  private rays!: Phaser.GameObjects.Graphics;
+  private zaps: { points: { x: number; y: number }[]; left: number }[] = [];
   private sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
   private tilt = 2;
   private scoreText!: Phaser.GameObjects.Text;
@@ -116,7 +136,8 @@ export class HornetScene extends Phaser.Scene {
     this.keys.clear();
     this.plans = [];
     this.specks = [];
-    this.pools = { foes: [], barrels: [], bullets: [], shots: [], capsules: [], boss: [] };
+    this.pools = emptyPools();
+    this.zaps = [];
     this.barState = '';
     this.nextBoom = 0;
   }
@@ -235,6 +256,8 @@ export class HornetScene extends Phaser.Scene {
     this.layers.ship.add([this.flame, this.ship, this.shield]);
     this.beam = this.add.graphics();
     this.layers.back.add(this.beam);
+    this.rays = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
+    this.layers.shots.add(this.rays);
     this.sparks = this.add.particles(0, 0, SMALL, {
       frame: 'spark-0',
       emitting: false,
@@ -273,11 +296,11 @@ export class HornetScene extends Phaser.Scene {
     const frameOf = (name: string, frames: number, speed: number, time: number) => `${name}-${Math.floor(time * speed) % frames}`;
     this.fill('foes', game.foes, (image, foe) => {
       const { image: name, frames, speed, scale = 1 } = FOE_FRAMES[foe.kind];
-      image.setFrame(frameOf(name, frames, speed, foe.age + foe.id)).setPosition(foe.x, foe.y).setScale(scale).setFlipY(foe.onCeiling);
+      image.setFrame(frameOf(name, frames, speed, foe.age + foe.id)).setPosition(foe.x, foe.y).setScale(scale * (foe.isElite ? ELITE_SCALE : 1)).setFlipY(foe.onCeiling);
       const way = Math.atan2(foe.vy, foe.vx);
       image.setRotation(foe.kind === 'seeker' ? way - Math.PI : 0);
       if (foe.kind === 'seeker' && Math.cos(way) > 0) image.setFlipY(true);
-      flash(image, foe.hurt > 0, 0x646464);
+      flash(image, foe.hurt > 0, 0x646464, foe.isElite ? GOLD : undefined);
     });
     this.fill('barrels', game.foes.filter(({ kind }) => kind === 'turret'), (image, { x, y, onCeiling }) => {
       const from = y + (onCeiling ? 14 : -14);
@@ -285,8 +308,16 @@ export class HornetScene extends Phaser.Scene {
     });
     this.drawBoss(boss, now);
     this.fill('shots', game.shots, (image, shot) => {
-      image.setFrame(shot.kind === 'plasma' ? frameOf('plasma', 4, 16, now / 1000) : `${shot.kind}-0`).setPosition(shot.x, shot.y).setRotation(Math.atan2(shot.vy, shot.vx));
+      const { image: name, frames } = SHOT_FRAMES[shot.kind];
+      const scale = shot.kind === 'wave' ? waveRadius(shot) / 146 : shot.kind === 'flame' ? 0.5 + shot.age * 2.6 : 1;
+      const turn = shot.kind === 'saw' || shot.kind === 'star' ? shot.age * 18 : Math.atan2(shot.vy, shot.vx);
+      image.setFrame(frameOf(name, frames, 16, now / 1000 + shot.age)).setPosition(shot.x, shot.y).setRotation(turn).setScale(scale).setAlpha(shot.kind === 'flame' ? 1 - shot.age * 1.8 : 1);
     });
+    this.fill('holes', game.holes, (image, { x, y, age, radius }) => {
+      const size = Math.min(1, age * 4, (HOLE.time - age) * 3);
+      image.setFrame('vortex-0').setPosition(x, y).setRotation(-age * 5).setScale((radius / 105) * size).setAlpha(0.9);
+    });
+    this.drawRays(seconds);
     this.fill('bullets', game.bullets, (image, { kind, x, y, vx, vy }) => {
       image.setFrame(frameOf(kind, BULLET_FRAMES[kind], 12, now / 1000)).setPosition(x, y).setRotation(kind === 'bolt' ? Math.atan2(vy, vx) : 0);
     });
@@ -300,6 +331,7 @@ export class HornetScene extends Phaser.Scene {
     this.tilt += (2 - lean - this.tilt) * Math.min(1, seconds * 12);
     const isBlinking = ship.safe > 0 && game.won === null && now % 160 < 70;
     this.ship.setVisible(isHere).setPosition(ship.x, ship.y).setFrame(`ship-${Math.round(Phaser.Math.Clamp(this.tilt, 0, 4))}`).setAlpha(isBlinking ? 0.35 : 1);
+    this.fill('drones', isHere ? dronePlaces(game) : [], (image, { x, y }) => image.setFrame('drone-0').setPosition(x, y));
     this.flame.setVisible(isHere).setFrame(frameOf('flame', 4, 20, now / 1000)).setPosition(ship.x - 96, ship.y + 2).setScale(0.95 + powers.speed * 0.12, 1.25);
     this.shield.setVisible(isHere && powers.shield > 0).setPosition(ship.x, ship.y).setAlpha(0.16 + powers.shield * 0.13 + Math.sin(now / 160) * 0.04).setScale(0.96);
 
@@ -310,10 +342,36 @@ export class HornetScene extends Phaser.Scene {
     this.drawHint();
   }
 
+  private drawRays(seconds: number): void {
+    const { rays } = this;
+    const { ship, laser, powers, novas, width } = this.round.game;
+    const now = this.time.now;
+    rays.clear();
+    if (laser > 0) {
+      const half = LASER.half[shapeOf(powers, 'laser') - 1] ?? LASER.half[0]!;
+      const wide = half * Math.min(1, (LASER.time - laser) * 20 + 0.3, laser * 12) * (1 + Math.sin(now / 11) * 0.1);
+      for (const [size, color, alpha] of [[1.7, 0x1860ff, 0.3], [1, 0x28a8ff, 0.7], [0.5, 0xc0f8ff, 1]] as const) {
+        rays.fillStyle(color, alpha).fillRect(ship.x + 66, ship.y - wide * size, width, wide * size * 2).fillCircle(ship.x + 66, ship.y, wide * size * 1.3);
+      }
+    }
+    for (const { x, y, age } of novas) {
+      const part = Math.min(1, age / NOVA.time);
+      for (const [size, color, alpha] of [[34, 0x3878ff, 0.35], [14, 0x70e8ff, 0.7], [5, 0xffffff, 1]] as const) rays.lineStyle(size, color, alpha * (1 - part * 0.8)).strokeCircle(x, y, NOVA.reach * part);
+    }
+    this.zaps = this.zaps.filter((zap) => (zap.left -= seconds) > 0);
+    for (const { points, left } of this.zaps) {
+      for (const [size, color, alpha] of [[15, 0x5860ff, 0.35], [6, 0x98c8ff, 0.9], [2.5, 0xffffff, 1]] as const) {
+        rays.lineStyle(size, color, (alpha * left) / ZAP_TIME).beginPath().moveTo(points[0]!.x, points[0]!.y);
+        for (const { x, y } of points.slice(1)) rays.lineTo(x, y);
+        rays.strokePath();
+      }
+    }
+  }
+
   /** Ustawia obrazki według listy obiektów, a nadmiarowe chowa do następnego razu. */
   private fill<T>(name: keyof HornetScene['pools'], items: T[], draw: (image: Phaser.GameObjects.Image, item: T) => void): void {
     const pool = this.pools[name];
-    const layer = name === 'barrels' ? this.layers.back : name === 'foes' || name === 'boss' ? this.layers.foes : name === 'bullets' ? this.layers.bullets : this.layers.shots;
+    const layer = name === 'barrels' ? this.layers.back : name === 'foes' || name === 'boss' ? this.layers.foes : name === 'bullets' ? this.layers.bullets : name === 'drones' ? this.layers.ship : name === 'holes' ? this.layers.back : this.layers.shots;
     while (pool.length < items.length) {
       const image = this.add.image(0, 0, name === 'boss' ? bossSheet(levelOf(this.round.game.level).boss) : SMALL);
       layer.add(image);
@@ -406,11 +464,20 @@ export class HornetScene extends Phaser.Scene {
       case 'capsule':
         this.glow(event.x, event.y, 0x50ffd8, 1.1, 260);
         break;
-      case 'bonus':
-        this.float(event.x, event.y, `+${event.points}`, 54);
+      case 'zap':
+        this.zaps.push({ points: jagged(event.points), left: ZAP_TIME });
+        for (const { x, y } of event.points.slice(1)) this.glow(x, y, 0x98a8ff, 0.9, 180);
+        break;
+      case 'blast':
+        if (event.size > 100) this.explode(event.x, event.y, event.size * 0.6);
+        else this.glow(event.x, event.y, 0xc8ff80, 1, 200);
+        break;
+      case 'series':
+        this.banner(`${t(SERIES)} ${event.series}`, t({ en: 'New weapons, tougher enemies!', pl: 'Nowe bronie, silniejsi wrogowie!' }), 2000);
+        this.glow(game.ship.x, game.ship.y, 0xffe080, 5, 700);
         break;
       case 'upgrade':
-        this.float(game.ship.x, game.ship.y - 70, `${t(UPGRADE_NAMES[event.upgrade])}!`, 62);
+        this.float(game.ship.x, game.ship.y - 70, `${nameOf(event.series, event.upgrade)}!`, 62);
         this.glow(game.ship.x, game.ship.y, 0x70e8ff, 2, 380);
         break;
       case 'shield':
@@ -540,25 +607,27 @@ export class HornetScene extends Phaser.Scene {
 
   /** Rysuje pasek od nowa tylko wtedy, gdy coś się na nim zmieniło. */
   private drawBar(): void {
-    const { powers, cursor } = this.round.game;
-    const state = `${cursor} ${UPGRADES.map((name) => powers[name]).join()}`;
+    const { game } = this.round;
+    const { series, cursor } = game;
+    const slots = slotsOf(series);
+    const state = `${series} ${cursor} ${slots.map((name) => stepsOf(game, name)).join()}`;
     if (state === this.barState) return;
     this.barState = state;
     this.bar.removeAll(true);
     const { width, height } = this.bar;
-    const step = width / UPGRADES.length;
-    UPGRADES.forEach((name, i) => {
+    const step = width / slots.length;
+    slots.forEach((name, i) => {
       const isChosen = i === cursor;
-      const isFull = powers[name] >= MAX_LEVEL[name];
-      const plate = addPlate(this, 0, 0, step - 8, height, isChosen ? 'bright' : isFull ? 'chosen' : 'quiet');
-      const label = fitText(addLabel(this, 0, -height * 0.14, t(UPGRADE_NAMES[name]), height > 120 ? 46 : 42, isChosen ? TEXT_COLORS.dark : powers[name] ? TEXT_COLORS.plain : TEXT_COLORS.soft), step - 26);
+      const steps = stepsOf(game, name);
+      const plate = addPlate(this, 0, 0, step - 8, height, isChosen ? 'bright' : isFull(game, name) ? 'chosen' : 'quiet');
+      const label = fitText(addLabel(this, 0, -height * 0.14, nameOf(series, name), height > 120 ? 46 : 42, isChosen ? TEXT_COLORS.dark : steps ? TEXT_COLORS.plain : TEXT_COLORS.soft), step - 26);
       const pips = this.add.graphics();
-      const most = MAX_LEVEL[name];
+      const most = mostOf(series, name);
       for (let pip = 0; pip < most; pip++) {
-        const isOn = pip < powers[name];
+        const isOn = pip < steps;
         pips.fillStyle(isOn ? (isChosen ? 0x0c5464 : 0x5cf0d8) : isChosen ? 0x3cb0a8 : 0x3c386c).fillRoundedRect((pip - most / 2) * 27 + 3, height * 0.17, 21, 13, 4);
       }
-      const cell = this.add.container((i - (UPGRADES.length - 1) / 2) * step, 0, [plate, label, pips]);
+      const cell = this.add.container((i - (slots.length - 1) / 2) * step, 0, [plate, label, pips]);
       this.bar.add(cell);
       if (isChosen) {
         cell.setScale(1.14);
@@ -568,6 +637,10 @@ export class HornetScene extends Phaser.Scene {
         this.tweens.add({ targets: glow, alpha: 0.4, duration: 360, yoyo: true, repeat: -1 });
       }
     });
+    // Numer serii na górnej krawędzi paska.
+    const words = addCaption(this, 0, 0, `${t(SERIES)} ${series}`, 32, TEXT_COLORS.accent);
+    const back = this.add.rectangle(0, 0, words.width + 36, 38, 0x141036).setStrokeStyle(3, 0xa8b4f0);
+    this.bar.add(this.add.container(-width / 2 + back.width / 2 + 14, -height / 2 - 6, [back, words]));
   }
 
   private drawHint(): void {
@@ -577,7 +650,7 @@ export class HornetScene extends Phaser.Scene {
     let words = '';
     if (phase === 'playing') {
       const press = hasTouch ? t({ en: 'Tap to buy', pl: 'Dotknij, by kupić' }) : t({ en: 'Click to buy', pl: 'Kliknij, by kupić' });
-      if (upgrade && (!hasBought || !this.isWide)) words = `${press}: ${t(UPGRADE_NAMES[upgrade])}`;
+      if (upgrade && (!hasBought || !this.isWide)) words = `${press}: ${nameOf(game.series, upgrade)}`;
       else if (!upgrade && !this.isWide) words = hasTouch ? t({ en: 'Slide your finger anywhere', pl: 'Przesuwaj palcem gdziekolwiek' }) : t({ en: 'The ship follows your mouse', pl: 'Statek leci za myszą' });
     }
     setWords(this.hint, words);
@@ -590,7 +663,7 @@ export class HornetScene extends Phaser.Scene {
     const { top, unit } = this.view;
     const x = width / 2;
     const y = top + HEIGHT * unit * 0.45;
-    const size = { width: Math.min(1000, width - 60), height: phase === 'ready' ? 690 : 500 };
+    const size = { width: Math.min(1000, width - 60), height: phase === 'ready' ? 750 : 500 };
     this.add.rectangle(x, top + (HEIGHT * unit) / 2, width, HEIGHT * unit, 0x05040f, 0.45);
     addPlate(this, x, y, size.width, size.height, 'quiet');
     const up = y - size.height / 2;
@@ -615,9 +688,9 @@ export class HornetScene extends Phaser.Scene {
     fitText(addCaption(this, x, up + 220, words[shown], 58), size.width - 80);
     if (phase === 'ready') {
       const help = this.sys.game.device.input.touch
-        ? t({ en: 'Slide your finger to fly. The ship fires by itself.\nCapsules move the light on the bar below.\nTap to buy the glowing upgrade.', pl: 'Przesuwaj palcem, a statek poleci i sam strzela.\nKapsuły przesuwają światło na pasku poniżej.\nDotknij, by kupić podświetlone ulepszenie.' })
-        : t({ en: 'The ship follows your mouse and fires by itself.\nCapsules move the light on the bar below.\nClick to buy the glowing upgrade.', pl: 'Statek leci za myszą i sam strzela.\nKapsuły przesuwają światło na pasku poniżej.\nKliknij, by kupić podświetlone ulepszenie.' });
-      fitText(addLabel(this, x, up + 375, help, 50, TEXT_COLORS.soft), size.width - 80);
+        ? t({ en: 'Slide your finger to fly. The ship fires by itself.\nCapsules move the light on the bar below.\nTap to buy the glowing upgrade.\nBuy them all to open a new series of weapons!', pl: 'Przesuwaj palcem, a statek poleci i sam strzela.\nKapsuły przesuwają światło na pasku poniżej.\nDotknij, by kupić podświetlone ulepszenie.\nKup wszystko, a dostaniesz nową serię broni!' })
+        : t({ en: 'The ship follows your mouse and fires by itself.\nCapsules move the light on the bar below.\nClick to buy the glowing upgrade.\nBuy them all to open a new series of weapons!', pl: 'Statek leci za myszą i sam strzela.\nKapsuły przesuwają światło na pasku poniżej.\nKliknij, by kupić podświetlone ulepszenie.\nKup wszystko, a dostaniesz nową serię broni!' });
+      fitText(addLabel(this, x, up + 400, help, 50, TEXT_COLORS.soft), size.width - 80);
     }
     const labels = { ready: { en: 'Start!', pl: 'Start!' }, paused: COMMON.resume, cleared: { en: 'Next level', pl: 'Następny poziom' }, over: COMMON.playAgain };
     const buttons = [{ label: t(labels[shown]), highlighted: true, onPress: () => this.pressMain() }];
@@ -720,9 +793,27 @@ export class HornetScene extends Phaser.Scene {
   }
 }
 
+const emptyPools = (): HornetScene['pools'] => ({ foes: [], barrels: [], bullets: [], shots: [], drones: [], holes: [], capsules: [], boss: [] });
+
+/** Łamana linia pioruna przez podane punkty. */
+function jagged(points: { x: number; y: number }[]): { x: number; y: number }[] {
+  const line = [points[0]!];
+  points.slice(1).forEach((to, i) => {
+    const from = points[i]!;
+    const steps = Math.max(2, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 45));
+    for (let step = 1; step < steps; step++) {
+      const shift = () => (Math.random() - 0.5) * 48;
+      line.push({ x: from.x + ((to.x - from.x) * step) / steps + shift(), y: from.y + ((to.y - from.y) * step) / steps + shift() });
+    }
+    line.push(to);
+  });
+  return line;
+}
+
 /** Trafiony obiekt na chwilę jaśnieje. Boss tylko trochę, bo trafia się go bez przerwy. */
-function flash(image: Phaser.GameObjects.Image, isHurt: boolean, light: number): void {
+function flash(image: Phaser.GameObjects.Image, isHurt: boolean, light: number, color?: number): void {
   if (isHurt) image.setTint(light).setTintMode(Phaser.TintModes.ADD);
+  else if (color) image.setTint(color).setTintMode(Phaser.TintModes.MULTIPLY);
   else if (image.isTinted) image.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
 }
 
@@ -733,6 +824,6 @@ function setWords(text: Phaser.GameObjects.Text, words: string): void {
 
 /** Z menu gra zaczyna się od najwyższego poziomu, do którego gracz doszedł. Po przejściu poziomu zostają punkty, statki i broń. */
 function newRound(level = Math.max(1, loadRecord('hornetLevel')), before?: Game): Round {
-  const carried = before && { score: before.score, lives: before.lives, powers: before.powers, cursor: before.cursor, nextLife: before.nextLife };
+  const carried = before && { score: before.score, lives: before.lives, powers: before.powers, series: before.series, cursor: before.cursor, nextLife: before.nextLife };
   return { game: newGame(level, TALL_WIDTH, carried), phase: 'ready', record: loadRecord('hornet'), newRecord: false, hasBought: !!before };
 }

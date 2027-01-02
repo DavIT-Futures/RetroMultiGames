@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { edgeHeight, LEVELS, PERIOD } from '../src/hornet/levels.ts';
-import { addFoe, BEAM, bossParts, buy, FOES, gapAt, HEIGHT, isCleared, isOver, moveTo, newGame, offered, tick, UPGRADES, type Game } from '../src/hornet/rules.ts';
+import { addFoe, BEAM, bossParts, buy, FOES, gapAt, HEIGHT, isCleared, isOver, moveTo, newGame, offered, stepsOf, tick, type Game } from '../src/hornet/rules.ts';
+import { firepower, markOf, mostOf, slotsOf } from '../src/hornet/weapons.ts';
 
 /** Zawsze te same „losowe” liczby. */
 function seeded(seed: number): () => number {
@@ -34,17 +35,57 @@ test('kapsuły przesuwają podświetlenie, a kupno zużywa je i ulepsza statek',
   assert.equal(buy(game), false);
 });
 
-test('pasek omija pełne ulepszenia, a gdy wszystko jest kupione, daje punkty', () => {
+/** Kupuje wszystko, co zostało w obecnej serii. */
+function finishSeries(game: Game): void {
+  const { series } = game;
+  while (game.series === series) {
+    game.cursor = slotsOf(series).findIndex((name) => name !== 'shield' && stepsOf(game, name) < mostOf(series, name));
+    assert.ok(buy(game));
+  }
+}
+
+test('komplet otwiera następną serię i tak bez końca', () => {
   const game = calm();
-  game.powers = { speed: 3, guns: 4, side: 3, homing: 3, plasma: 3, shield: 2 };
-  game.capsules.push({ x: 200, y: 500, age: 0 });
+  let [power, seen] = [firepower(game.powers), new Set<string>()];
+  for (let series = 1; series < 40; series++) {
+    assert.equal(game.series, series);
+    const names = slotsOf(series).map((name) => name + markOf(series, name));
+    for (const [i, name] of names.entries()) if (slotsOf(series)[i] !== 'shield') assert.ok(!seen.has(name), `${name} drugi raz`);
+    seen = new Set([...seen, ...names]);
+    finishSeries(game);
+    assert.ok(firepower(game.powers) > power);
+    power = firepower(game.powers);
+  }
+  assert.equal(types(game).filter((type) => type === 'series').length, 39);
+});
+
+test('strata statku zabiera broń tylko z obecnej serii', () => {
+  const game = calm();
+  finishSeries(game);
+  Object.assign(game.powers, { drones: 2, laser: 1, shield: 0 });
+  game.bullets.push({ kind: 'orb', x: 200, y: 500, vx: 0, vy: 0 });
   tick(game, 1 / 60);
-  assert.equal(offered(game), 'shield');
-  buy(game);
-  game.capsules.push({ x: 200, y: 500, age: 0 });
-  tick(game, 1 / 60);
-  assert.equal(offered(game), null);
-  assert.equal(game.score, 1000);
+  assert.equal(game.lives, 2);
+  assert.deepEqual([game.powers.guns, game.powers.plasma, game.powers.drones, game.powers.laser, game.series], [4, 3, 1, 0, 2]);
+});
+
+test('każda broń z osobna rani wroga', () => {
+  for (const name of [1, 2, 3].flatMap(slotsOf).filter((name) => name !== 'speed' && name !== 'shield' && name !== 'side')) {
+    const game = calm();
+    game.powers.guns = 0;
+    game.powers[name] = 2;
+    const foe = addFoe(game, 'gunship', 520, 500, 0, () => 0.5);
+    const { hp } = foe;
+    // Bomby lecą na boki, a nie przed siebie.
+    const near = name === 'bombs' ? 150 : 0;
+    for (let i = 0; i < 60 * 9 && foe.hp === hp; i++) {
+      Object.assign(foe, { x: 520, age: 1 });
+      [game.ship.y, game.ship.toY] = [foe.y - near, foe.y - near];
+      game.ship.safe = 1;
+      tick(game, 1 / 60, () => 0.5);
+    }
+    assert.ok(foe.hp < hp, name);
+  }
 });
 
 test('pocisk najpierw zużywa tarczę, a potem statek', () => {
@@ -107,8 +148,7 @@ function pilot(game: Game): void {
   const want = offered(game);
   if (want) {
     const { powers } = game;
-    const isGood = { speed: powers.speed < 1, guns: true, side: powers.side < 1 || powers.guns > 2, homing: powers.guns > 1, plasma: true, shield: true }[want];
-    if (isGood) buy(game);
+    if (want !== 'shield' || powers.shield < 2) buy(game);
   }
   const parts = boss ? bossParts(game, boss) : [];
   const target = parts[0] ?? game.foes.filter(({ x }) => x > ship.x + 100 && x < game.width).sort((a, b) => a.x - b.x)[0];
@@ -142,9 +182,9 @@ function pilot(game: Game): void {
 test('każdy poziom da się przejść, a świat zostaje w ryzach', () => {
   for (const width of [1120, 1920]) {
     let carried: Game | undefined;
-    for (let level = 1; level <= LEVELS.length + 1; level++) {
+    for (let level = 1; level <= LEVELS.length * 2; level++) {
       const random = seeded(level * 11 + width);
-      const game: Game = newGame(level, width, carried && { score: carried.score, lives: 3, powers: carried.powers, cursor: carried.cursor, nextLife: carried.nextLife });
+      const game: Game = newGame(level, width, carried && { score: carried.score, lives: 3, powers: carried.powers, series: carried.series, cursor: carried.cursor, nextLife: carried.nextLife });
       let [time, lost, shields, most, fight] = [0, 0, 0, 0, 0];
       while (!isCleared(game) && time < 400) {
         game.lives = 3;
@@ -162,7 +202,7 @@ test('każdy poziom da się przejść, a świat zostaje w ryzach', () => {
       }
       assert.ok(isCleared(game), `poziom ${level} nieprzechodzony po ${Math.round(time)} s`);
       assert.ok(!isOver(game));
-      console.log(`szerokość ${width}, poziom ${level}: ${Math.round(time)} s, boss ${Math.round(fight)} s, stracone statki ${lost}, tarcze ${shields}, punkty ${game.score}, najwięcej obiektów ${most}, broń ${UPGRADES.map((name) => game.powers[name]).join('')}`);
+      console.log(`szerokość ${width}, poziom ${level}: ${Math.round(time)} s, boss ${Math.round(fight)} s, stracone statki ${lost}, tarcze ${shields}, punkty ${game.score}, najwięcej obiektów ${most}, seria ${game.series}, siła ${firepower(game.powers).toFixed(2)}`);
       carried = game;
     }
   }

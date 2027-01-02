@@ -21,6 +21,26 @@ export class HornetSound extends Beeper {
         if (event.kind === 'gun') this.tone('triangle', 980, 0.1, 0.07, 0, 340);
         else if (event.kind === 'homing') this.tone('sawtooth', 160, 0.07, 0.22, 0, 420);
         else if (event.kind === 'plasma') this.tone('sine', 620, 0.24, 0.24, 0, 130);
+        else if (event.kind === 'laser') this.tone('sawtooth', 300, 0.1, 0.42, 0, 190);
+        else if (event.kind === 'wave') this.tone('sine', 240, 0.26, 0.3, 0, 420);
+        else if (event.kind === 'bomb') this.tone('sine', 520, 0.14, 0.3, 0, 150);
+        else if (event.kind === 'saw') this.tone('triangle', 330, 0.14, 0.3, 0, 620);
+        else if (event.kind === 'flak') this.burst(0.16, 0.07, 1800);
+        else if (event.kind === 'nova') this.tone('sine', 90, 0.5, 0.6, 0, 360);
+        else if (event.kind === 'hole') this.tone('sine', 210, 0.4, 1.4, 0, 48);
+        break;
+      case 'zap':
+        this.burst(0.2, 0.09, 4200);
+        this.tone('sawtooth', 420, 0.09, 0.12, 0, 90);
+        break;
+      case 'blast':
+        if (event.size < 100) break;
+        this.burst(0.4, 0.16, 1100);
+        this.tone('sine', 110, 0.4, 0.3, 0, 36);
+        break;
+      case 'series':
+        [0, 4, 7, 12, 16].forEach((step, i) => this.tone('triangle', frequencyOf(60 + step), 0.36, 0.24, 0.1 + i * 0.09));
+        this.shout('series');
         break;
       case 'boom':
         // Kilka wybuchów w tej samej chwili to jeden dźwięk.
@@ -39,7 +59,6 @@ export class HornetSound extends Beeper {
       case 'capsule':
         [0, 7].forEach((step, i) => this.tone('triangle', frequencyOf(72 + step), 0.34, 0.12, i * 0.06));
         break;
-      case 'bonus':
       case 'life':
         [0, 4, 7, 12].forEach((step, i) => this.tone('triangle', frequencyOf(67 + step), 0.34, 0.16, i * 0.06));
         if (event.type === 'life') this.shout('life');
@@ -93,7 +112,7 @@ export class HornetSound extends Beeper {
     let wave = samples.get(name);
     if (!wave) samples.set(name, (wave = synthesizeShout(SHOUTS[name], context.sampleRate)));
     const start = Math.max(context.currentTime, this.speaking);
-    if (start > context.currentTime + 0.6) return;
+    if (start > context.currentTime + (name === 'series' ? 1.2 : 0.6)) return;
     const buffer = context.createBuffer(1, wave.length, context.sampleRate);
     buffer.copyToChannel(wave, 0);
     const source = new AudioBufferSourceNode(context, { buffer });

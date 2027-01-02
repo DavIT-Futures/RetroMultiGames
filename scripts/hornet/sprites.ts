@@ -151,6 +151,27 @@ const missile = (): Part[] => [
   [tube(-19, -15, 0, 0, 3.6), lamp(0xffd070)],
 ];
 
+/** Dron: mały pomocnik statku, w jego kolorach. */
+const drone = (): Part[] => [
+  [blend(4, egg(0, 0, 0, 17, 9, 11), rod([8, 0, 0], [24, 0, 0], 4.5, 3)), panels(0xe8eef8, 9, 0.5)],
+  [mirrorZ(slab([[6, 8], [-10, 21], [-17, 21], [-10, 6]], 'xz', 0, 1.8)), CORAL],
+  [ball(2, 6, 0, 6), GLASS],
+  [tube(-20, -13, 0, 0, 5.5), lamp(0x8cf4ff, 1)],
+];
+
+const bomb = (): Part[] => [
+  [egg(0, 0, 0, 15, 12, 12), panels(0x5470d8, 9, 0.7)],
+  [hoop(2, 0, 0, 12.5, 2.4, 'x'), lamp(0x9cffe8)],
+  [join(slab([[-22, -11], [-22, 11], [-10, 5], [-10, -5]], 'xy', 0, 1.4), slab([[-22, -11], [-22, 11], [-10, 5], [-10, -5]], 'xz', 0, 1.4)), paint(0xe8eef8, 0.5)],
+];
+
+/** Piła: płaska tarcza z zębami, zwrócona do widza. */
+const saw = (): Part[] => [
+  [cut(tube(-3, 3, 0, 0, 27), ...[0, 1, 2, 3].map((i) => turn(tube(-9, 9, 15, 0, 5), 'x', (i * Math.PI) / 2))), paint(0xd4e0f4, 0.9)],
+  [join(...Array.from({ length: 12 }, (_, i) => turn(turn(slab([[24, -7], [38, 6], [24, 7]], 'xy', 0, 1.6), 'y', Math.PI / 2), 'x', (i / 12) * 2 * Math.PI))), paint(0x70f0e0, 0.8)],
+  [tube(-6, 6, 0, 0, 7, 2), lamp(0x8cf4ff)],
+];
+
 /** Żelazny Krab. Szczypce otwierają się i zamykają. */
 function crab(frame: number): Part[] {
   const open = [0, 0.22, 0.42, 0.22][frame]!;
@@ -355,6 +376,35 @@ export const SPRITES: Record<string, Sprite> = {
   plasma: one('small', 96, 84, 4, (i) => flat(96, 84, (x, y) => {
     const wave = 1 + 0.1 * Math.sin(Math.atan2(y, x) * 5 + turnOf(i, 4));
     return light(Math.hypot((x - 6) / (x > 6 ? 24 : 36), y / 25) * wave, 0xffffff, 0xc060ff, 0.55);
+  })),
+  drone: one('small', 60, 52, 1, () => render(drone(), view(60, 52))),
+  pellet: one('small', 44, 18, 1, () => flat(44, 18, (x, y) => light(Math.hypot(x / 16, y / 4), 0xffffff, 0x7898ff))),
+  bomb: one('small', 56, 36, 1, () => render(bomb(), view(56, 36))),
+  saw: one('small', 84, 84, 1, () => render(saw(), view(84, 84, { roll: 0, yaw: Math.PI / 2 }))),
+  // Fala uderzeniowa: cienki, świecący łuk wygięty do przodu.
+  wave: one('small', 96, 300, 1, () => flat(96, 300, (x, y) => {
+    const up = y / 146;
+    if (Math.abs(up) >= 1) return [[0, 0, 0], 0];
+    const d = x - 30 + 52 * up * up;
+    const thick = 15 * (1 - up * up) ** 0.6;
+    return [mixColor([1, 1, 1], rgb(0x40e8d8), smooth(0, 1, Math.abs(d) / thick)), (d > 0 ? smooth(thick, thick * 0.4, d) : clamp(1 + d / (thick * 3)) ** 1.6) * (1 - up * up) ** 0.4];
+  })),
+  // Niebieskie płomienie gracza nie mylą się z ognistymi pociskami wrogów.
+  blaze: one('small', 64, 64, 4, (i) => flat(64, 64, (x, y) => {
+    const d = (Math.hypot(x, y) / 27) * (0.65 + 0.8 * clouds(x / 9 + i * 7, y / 9 + 3, i, 3));
+    return [mixColor(rgb(0xe8fcff), rgb(0x3878ff), smooth(0.15, 0.85, d)), smooth(1, 0.5, d)];
+  })),
+  flak: one('small', 48, 48, 1, () => flat(48, 48, (x, y) => light(Math.hypot(x, y) / (13 + 3.5 * Math.cos(Math.atan2(y, x) * 8)), 0xffffff, 0xa0f040))),
+  star: one('small', 40, 40, 1, () => flat(40, 40, (x, y) => light(Math.hypot(x, y) / (9.5 + 4.5 * Math.cos(Math.atan2(y, x) * 5)), 0xffffff, 0xa0f040))),
+  vortex: one('small', 256, 256, 1, () => flat(256, 256, (x, y) => {
+    const d = Math.hypot(x, y) / 126;
+    if (d >= 1) return [[0, 0, 0], 0];
+    const arms = 0.5 + 0.5 * Math.sin(Math.atan2(y, x) * 3 + 9 * Math.sqrt(d));
+    const mist = clouds(x / 22 + 4, y / 22 + 4, 1, 3);
+    const core = smooth(0.2, 0.15, d);
+    const rim = smooth(0.13, 0.2, d) * smooth(0.34, 0.2, d);
+    const color = mixColor(mixColor(rgb(0x5c38e0), rgb(0x78e8ff), arms * mist * 1.3), [1, 1, 1], rim * 0.9);
+    return [mixColor(color, rgb(0x08041c), core), Math.max(core, clamp(rim + arms * (0.35 + mist) * (1 - d) ** 0.8))];
   })),
   orb: one('small', 40, 40, 2, (i) => flat(40, 40, (x, y) => light(Math.hypot(x, y) / (10.5 + i), 0xffffff, 0xff4c9c), 0.5)),
   bolt: one('small', 52, 28, 1, () => flat(52, 28, (x, y) => light(Math.hypot(x / 18, y / 7), 0xffffff, 0xffa030), 0.5)),
