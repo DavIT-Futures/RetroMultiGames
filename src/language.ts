@@ -38,7 +38,7 @@ function load(): Language {
 
 /** Napisy, które powtarzają się w kilku grach. */
 export const COMMON = {
-  menu: { en: 'Menu', pl: 'Menu' },
+  otherGames: { en: 'Other games', pl: 'Inne gry' },
   levels: { en: 'Levels', pl: 'Poziomy' },
   tracks: { en: 'Tracks', pl: 'Trasy' },
   pause: { en: 'Pause', pl: 'Pauza' },

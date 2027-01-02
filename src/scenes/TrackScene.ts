@@ -110,7 +110,8 @@ export class TrackScene extends Phaser.Scene {
 
     const from = isWide ? 20 : Math.round(menuEnd) + 4;
     const cardsLeft = Math.round(isWide ? left + layout.menu + 30 : left);
-    const cardsWidth = isWide ? width - cardsLeft - 44 : ROW_WIDTH;
+    // W poziomie z prawej zostaje miejsce na krzyżyk.
+    const cardsWidth = isWide ? width - cardsLeft - 124 : ROW_WIDTH;
     this.addMenu(isWide, left, layout.menu, height);
     this.addList(cardsLeft, from, cardsWidth, Math.round(height - (isWide ? 20 : 178) - from), isWide ? CARD_HEIGHT.wide : CARD_HEIGHT.tall);
     onResize(this, () => this.scene.restart());

@@ -520,7 +520,7 @@ export class HornetScene extends Phaser.Scene {
       const footerY = height - 90 - (height - 1920) * 0.2;
       this.hint = addCaption(this, middle, (bottom + 176 + footerY - 62) / 2, '', 52);
       const main = phase === 'playing' ? { label: t(COMMON.pause), onPress: () => this.show('paused') } : undefined;
-      addFooter(this, null, footerY, { label: t(COMMON.menu), onPress: () => this.leave() }, main);
+      addFooter(this, null, footerY, { label: t(COMMON.otherGames), onPress: () => this.leave() }, main);
     }
 
     const length = Math.min(620, width * 0.5);
@@ -625,7 +625,7 @@ export class HornetScene extends Phaser.Scene {
     const canRestart = phase === 'over' || phase === 'ready';
     if (canRestart && game.level > 1) buttons.unshift({ label: t({ en: 'From level 1', pl: 'Od poziomu 1' }), highlighted: false, onPress: () => this.begin(newRound(1)) });
     // W pionie powrót do menu jest na dole ekranu.
-    if (this.isWide) buttons.unshift({ label: t(COMMON.menu), highlighted: false, onPress: () => this.leave() });
+    if (this.isWide) buttons.unshift({ label: t(COMMON.otherGames), highlighted: false, onPress: () => this.leave() });
     const step = Math.min(480, (size.width - 50) / buttons.length);
     buttons.forEach((button, i) => addButton(this, { ...button, x: x + (i - (buttons.length - 1) / 2) * step, y: y + size.height / 2 - 105, width: step - 24 }));
   }
@@ -639,6 +639,11 @@ export class HornetScene extends Phaser.Scene {
 
   private begin(round: Round): void {
     this.scene.restart({ ...round, phase: 'playing' });
+  }
+
+  /** W poziomie w trakcie gry w rogu jest pauza. */
+  get isCornerTaken(): boolean {
+    return this.isWide && this.round.phase === 'playing';
   }
 
   private leave(): void {

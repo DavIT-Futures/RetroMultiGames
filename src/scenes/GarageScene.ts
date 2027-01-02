@@ -96,7 +96,8 @@ export class GarageScene extends Phaser.Scene {
     this.addBars(isWide ? carX - 45 : carX, info + 150);
 
     const y = height - 110 - spare * 0.08;
-    this.addCars(listX, isWide ? 40 : info + 344, y - 80);
+    // Na węższym poziomym ekranie lista zaczyna się niżej, pod krzyżykiem w rogu.
+    this.addCars(listX, isWide ? (width < 2130 ? 110 : 40) : info + 344, y - 80);
 
     addButton(this, { x: listX - 290, y, width: 370, label: this.mode === 'cup' ? t({ en: 'Back', pl: 'Wróć' }) : t(COMMON.tracks), onPress: () => this.scene.start(this.mode === 'cup' ? 'raceCup' : 'raceTracks') });
     addButton(this, {

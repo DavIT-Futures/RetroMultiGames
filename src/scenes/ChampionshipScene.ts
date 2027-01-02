@@ -33,7 +33,7 @@ export class ChampionshipScene extends Phaser.Scene {
     // Na poziomym ekranie tabela jest z lewej, a następny wyścig z prawej.
     const [tableX, nextX] = isWide ? [width / 2 - ROW.width / 2 - 20, width / 2 + ROW.width / 2 + 20] : [width / 2, width / 2];
     addPanel(this);
-    fitText(addTitle(this, width / 2, top + 50, t(championship.name), 104), width - 80);
+    fitText(addTitle(this, width / 2, top + 50, t(championship.name), 104), width - 230);
     const level = t(CLASSES[championship.level].name);
     const difficulty = season.round ? `, AI: ${t(AI_LEVELS[season.difficulty].name).toLowerCase()}` : '';
     const race = t({

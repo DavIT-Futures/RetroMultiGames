@@ -3,6 +3,7 @@ import '@fontsource/russo-one/latin-ext.css';
 import '@fontsource/saira-condensed/latin-600.css';
 import '@fontsource/saira-condensed/latin-ext-600.css';
 import * as Phaser from 'phaser';
+import { addExits } from './exit';
 import { GAME_NAMES, markPage } from './language';
 import { BlocksScene } from './scenes/BlocksScene';
 import { BricksScene } from './scenes/BricksScene';
@@ -66,7 +67,10 @@ function start(): void {
     ],
   });
   // Ekrany powstają dopiero, gdy gra jest gotowa.
-  game.events.once(Phaser.Core.Events.READY, () => followScenes(game));
+  game.events.once(Phaser.Core.Events.READY, () => {
+    followScenes(game);
+    addExits(game);
+  });
   watchForUpdates((update) => game.registry.set('update', update));
 }
 

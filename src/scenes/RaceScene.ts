@@ -437,6 +437,12 @@ export class RaceScene extends Phaser.Scene {
     else this.startDriving();
   }
 
+  /** W trakcie jazdy w rogu jest pauza, a krzyżyk pojawia się dopiero po niej. */
+  get isCornerTaken(): boolean {
+    const { phase } = this.round;
+    return this.isLoading || phase === 'countdown' || phase === 'racing';
+  }
+
   private get isWide(): boolean {
     return this.scale.width > this.scale.height;
   }

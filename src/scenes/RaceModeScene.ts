@@ -36,7 +36,7 @@ export class RaceModeScene extends Phaser.Scene {
       this.addCard(mode, x, y, cardWidth, cardHeight, isWide);
     });
 
-    addButton(this, { x: width / 2 - 250, y: height - 104, width: 480, label: t(COMMON.menu), onPress: () => this.scene.start('title') });
+    addButton(this, { x: width / 2 - 250, y: height - 104, width: 480, label: t(COMMON.otherGames), onPress: () => this.scene.start('title') });
     addButton(this, { x: width / 2 + 250, y: height - 104, width: 480, label: t({ en: 'Options', pl: 'Opcje' }), onPress: () => this.scene.start('raceOptions') });
     onResize(this, () => this.scene.restart());
   }

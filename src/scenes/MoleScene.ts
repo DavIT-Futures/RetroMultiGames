@@ -263,7 +263,7 @@ export class MoleScene extends Phaser.Scene {
 
   private addFooter(): void {
     const { phase } = this.round;
-    const menu = { label: t(COMMON.menu), onPress: () => this.scene.start('title') };
+    const menu = { label: t(COMMON.otherGames), onPress: () => this.scene.start('title') };
     const main = {
       label: t(phase === 'playing' ? COMMON.pause : phase === 'over' ? COMMON.playAgain : COMMON.resume),
       highlighted: phase !== 'playing',

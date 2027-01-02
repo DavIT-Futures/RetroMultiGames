@@ -35,6 +35,7 @@ npm run dev
 - `src/hornet/`: Nova Hornet: zasady (`rules.ts`), fale i bossowie (`levels.ts`), dźwięki, okrzyki i gotowe obrazki (`art/`). Obrazki liczy na komputerze `scripts/hornet/make.sh`: bryły i światło są w `solid.ts`, statki i bossowie w `sprites.ts`, a tła w `scenery.ts`.
 - `src/beeper.ts`: proste dźwięki składane w kodzie, wspólne dla Ballblox i Nova Hornet.
 - `src/pixels.ts` i `src/joystick.ts`: malowanie grafiki w stylu Amigi 1200 (odcienie, raster, światło) i joystick w tej jakości.
+- `src/exit.ts`: krzyżyk w rogu każdego ekranu poza startowym, który wraca do wyboru gier. Nowe gry dostają go same.
 - `src/sidePanel.ts`: poziomy układ małych gier, z planszą po lewej i panelem po prawej.
 - `src/boards.ts`: gładkie plansze w ramach i tło ekranu dla małych gier, a `src/snake/art.ts`, `src/blocks/art.ts` i `src/mole/`: ich rysunki.
 - `src/race/`: Skid Kings: trasy (`tracks.ts`), nowe trasy bez końca (`newTracks.ts`, kształty układa `trackMaker.ts`), mistrzostwa (`championship.ts`), gładkie rysowanie (`paint.ts`), malowanie tras i aut w tle (`studio.ts`, `painter.ts`), napisy i przyciski (`ui.ts`), rzeźba terenu (`relief.ts`), koleiny i guma (`wear.ts`), auta (`garage.ts`), jazda i rywale (`rules.ts`), pora dnia i pogoda (`weather.ts`), rysunki tras, aut i pulpitu oraz zapis wyników.

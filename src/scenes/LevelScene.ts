@@ -58,7 +58,7 @@ export class LevelScene extends Phaser.Scene {
       x: width / 2,
       y: height - (isWide ? 95 : 150),
       width: 460,
-      label: t(COMMON.menu),
+      label: t(COMMON.otherGames),
       onPress: () => this.scene.start('title'),
     });
     onResize(this, () => this.scene.restart());

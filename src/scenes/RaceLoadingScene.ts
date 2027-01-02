@@ -82,7 +82,7 @@ export class RaceLoadingScene extends Phaser.Scene {
     const x = isWide ? width - 60 - 440 : width / 2;
     const column = isWide ? 880 : 960;
     const top = isWide ? 60 : 70 + spare * 0.2;
-    fitText(addTitle(this, x, top + 60, t(this.track.name), 120), column);
+    fitText(addTitle(this, x, top + 60, t(this.track.name), 120), isWide ? column - 100 : 850);
     addConditions(this, x, top + 210, column, this.track);
     const box = isWide ? { x: (width - 60 - column) / 2 + 10, y: height / 2, width: width - column - 180, height: height - 120 } : { x, y: top + 710 + spare * 0.15, width: column, height: 820 };
     this.addMap(box);
